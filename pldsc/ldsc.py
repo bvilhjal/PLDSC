@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import warnings
 import numpy as np
-from ._numba import HAVE_NUMBA, _jit
+from ._numba import HAVE_NUMBA, _jit, _jit_parallel, _pinned_threads, prange
 from ._common import _as_n_vector, _integer_at_least, _finite_control
 
 @dataclass
@@ -71,78 +71,85 @@ def _weights(pred_mean, ell_w):
 
 
 def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
-                    h2_out, int_out, singular):
+                    h2_out, int_out, singular, n_chunks):
     """Every delete-a-block IRLS fit of :func:`ldsc_h2`, without masked copies.
 
     Free-intercept fits cache weights, then center in a second pass to avoid
     cancellation. Fixed-intercept fits need only one pass. Exactly singular
-    subsets are flagged for the caller's minimum-norm route.
+    subsets are flagged for the caller's minimum-norm route. Each chunk
+    reuses its own weights buffer across its deletions.
     """
     m = x.shape[0]
-    weights = np.empty(0 if constrained else m)
+    nb = starts.size
     x0, y0 = np.min(x), np.min(y)       # both are non-negative in ldsc_h2
-    for b in range(starts.shape[0]):
-        lo = starts[b]
-        hi = stops[b]
-        first_x = x[0 if lo > 0 else hi]
-        varies = False
-        slope = 0.0
-        intercept = 0.0
-        for it in range(n_iter + 1):
-            sw = 0.0
-            swx = 0.0
-            swxx = 0.0
-            swy = 0.0
-            swxy = 0.0
-            # The kept rows are the two stretches either side of [lo, hi).
-            for part in range(2):
-                a = 0 if part == 0 else hi
-                e = lo if part == 0 else m
-                for i in range(a, e):
-                    xi = x[i]
-                    if it == 0:
-                        pred = 1.0
-                    else:
-                        pred = intercept + slope * xi
-                        if pred < 1.0:
-                            pred = 1.0
-                    li = ell_w[i]
-                    if li < 1.0:
-                        li = 1.0
-                    w = (1.0 / (2.0 * pred * pred)) * (1.0 / li)
-                    yi = y[i]
-                    if constrained:
-                        swxx += w * xi * xi
-                        swxy += w * xi * (yi - c)
-                    else:
-                        varies = varies or xi != first_x
-                        sw += w
-                        swx += w * (xi - x0)
-                        swy += w * (yi - y0)
-                        weights[i] = w
-            if constrained:
-                slope = swxy / swxx
-                intercept = c
-            else:
-                mx, my = swx / sw, swy / sw
+    for chunk in prange(n_chunks):
+        chunk = np.int64(chunk)
+        first = chunk * nb // n_chunks
+        last = (chunk + 1) * nb // n_chunks
+        weights = np.empty(0 if constrained else m)
+        for b in range(first, last):
+            lo = starts[b]
+            hi = stops[b]
+            first_x = x[0 if lo > 0 else hi]
+            varies = False
+            slope = 0.0
+            intercept = 0.0
+            for it in range(n_iter + 1):
+                sw = 0.0
+                swx = 0.0
+                swxx = 0.0
+                swy = 0.0
+                swxy = 0.0
+                # The kept rows are the two stretches either side of [lo, hi).
                 for part in range(2):
                     a = 0 if part == 0 else hi
                     e = lo if part == 0 else m
                     for i in range(a, e):
-                        dx = (x[i] - x0) - mx
-                        wx = weights[i] * dx
-                        swxx += wx * dx
-                        swxy += wx * ((y[i] - y0) - my)
-                if not varies or swxx == 0.0:
-                    singular[b] = True
-                    break
-                slope = swxy / swxx
-                intercept = y0 + my - slope * (x0 + mx)
-        h2_out[b] = slope
-        int_out[b] = intercept
+                        xi = x[i]
+                        if it == 0:
+                            pred = 1.0
+                        else:
+                            pred = intercept + slope * xi
+                            if pred < 1.0:
+                                pred = 1.0
+                        li = ell_w[i]
+                        if li < 1.0:
+                            li = 1.0
+                        w = (1.0 / (2.0 * pred * pred)) * (1.0 / li)
+                        yi = y[i]
+                        if constrained:
+                            swxx += w * xi * xi
+                            swxy += w * xi * (yi - c)
+                        else:
+                            varies = varies or xi != first_x
+                            sw += w
+                            swx += w * (xi - x0)
+                            swy += w * (yi - y0)
+                            weights[i] = w
+                if constrained:
+                    slope = swxy / swxx
+                    intercept = c
+                else:
+                    mx, my = swx / sw, swy / sw
+                    for part in range(2):
+                        a = 0 if part == 0 else hi
+                        e = lo if part == 0 else m
+                        for i in range(a, e):
+                            dx = (x[i] - x0) - mx
+                            wx = weights[i] * dx
+                            swxx += wx * dx
+                            swxy += wx * ((y[i] - y0) - my)
+                    if not varies or swxx == 0.0:
+                        singular[b] = True
+                        break
+                    slope = swxy / swxx
+                    intercept = y0 + my - slope * (x0 + mx)
+            h2_out[b] = slope
+            int_out[b] = intercept
 
 
 _jackknife_fits_jit = _jit(_jackknife_fits)
+_jackknife_fits_par = _jit_parallel(_jackknife_fits)
 
 
 #: High-chi-square exclusion for LD-score regression: drop a variant whose
@@ -173,7 +180,8 @@ def ldsc_chi2_keep(chisq, n_eff):
 
 
 def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
-            constrain_intercept=None, n_iter=2, ldsc_compat=False, w_ld=None):
+            constrain_intercept=None, n_iter=2, ldsc_compat=False, w_ld=None,
+            ncores=1):
     """Estimate SNP heritability by LD Score regression.
 
     Parameters
@@ -208,6 +216,10 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
     w_ld : array_like (m,), optional
         Over-counting LD scores for ``ldsc_compat`` (ldsc ``--w-ld``);
         default ``ld_scores``. Not used otherwise.
+    ncores : int, default 1
+        Number of Numba threads for the default estimator's jackknife.
+        The free-intercept fit uses one weights vector per active thread.
+        The NumPy fallback and ``ldsc_compat`` are serial.
 
     Returns
     -------
@@ -234,6 +246,7 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
     intercept separately. With fewer than two jackknife groups the slope SE
     is unavailable. A constrained intercept has SE zero by definition.
     """
+    ncores = _integer_at_least("ncores", ncores, 1)
     if ldsc_compat:
         from .ldsc_compat import ldsc_h2_compat
         if n_iter != 2:
@@ -310,12 +323,13 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
         int_jk = np.empty(nb)
         singular = np.zeros(nb, dtype=np.bool_)
         if HAVE_NUMBA:
-            # Visit retained ranges directly, reusing one weights buffer.
             constrained = constrain_intercept is not None
-            _jackknife_fits_jit(
-                x, chisq, ell_w, starts, stops, n_iter, constrained,
-                float(constrain_intercept) if constrained else 0.0,
-                h2_jk, int_jk, singular)
+            args = (x, chisq, ell_w, starts, stops, n_iter, constrained,
+                    float(constrain_intercept) if constrained else 0.0,
+                    h2_jk, int_jk, singular)
+            with _pinned_threads(min(ncores, nb)) as n_threads:
+                kernel = _jackknife_fits_par if n_threads > 1 else _jackknife_fits_jit
+                kernel(*args, n_threads)
         else:
             singular[:] = True
         for b in np.flatnonzero(singular):

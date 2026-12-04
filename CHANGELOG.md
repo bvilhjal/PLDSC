@@ -7,6 +7,25 @@ version 1.0.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-04
+
+### Added
+
+- `ncores` for `ldsc_h2` and `ldsc_h2_sumstats`, and `pldsc h2 --ncores`,
+  to parallelize the default estimator's Numba jackknife. Both LDSC
+  commands default to one thread.
+
+### Changed
+
+- Compute windowed LD scores in bounded matrix-product tiles and reduce
+  scratch space for intercept-only residualization. Validate dense int8
+  LD blocks directly in their encoded representation.
+
+### Fixed
+
+- Identify ldsc-munged input from Allelign's column mapping so the fallback
+  works independently of its error message wording.
+
 ## [0.1.3] - 2026-11-23
 
 ### Added

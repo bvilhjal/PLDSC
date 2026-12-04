@@ -51,7 +51,7 @@ def test_cli_fits_match_python_and_record_processing(gwas_files, tmp_path):
     reference, scores, one, two, ell = gwas_files
     common = ["--reference", reference, "--ld-scores", scores, "--m-snps", "120",
               "--n-blocks", "8", "--no-chi2-cap", "--include-long-range-ld-grch37", "--allow-low-coverage"]
-    run = _command("h2", "--sumstats", one, "--column", "n_eff=N_EFF", *common)
+    run = _command("h2", "--sumstats", one, "--column", "n_eff=N_EFF", "--ncores", "2", *common)
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
     expected = ldsc_h2_sumstats(one, reference, ell, m_snps=120, n_blocks=8,
@@ -61,6 +61,7 @@ def test_cli_fits_match_python_and_record_processing(gwas_files, tmp_path):
     assert out["n_retained"] == len(expected.reference_index)
     assert out["qc"][0]["n_drop_lowMAF"] == 1
     assert out["options"]["read_options"][0]["n_eff"] == "N_EFF"
+    assert out["options"]["ncores"] == 2
 
     target = tmp_path / "rg.json"
     run = _command("rg", "--sumstats1", one, "--sumstats2", two, "--n-eff2", "7000",

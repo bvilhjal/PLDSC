@@ -34,6 +34,8 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from .ld import _windowed_squared_scores
+
 FloatMatrix = NDArray[np.float64]
 FloatVector = NDArray[np.float64]
 
@@ -175,15 +177,7 @@ def windowed_scores(
         raise ValueError("coord must have one value per variant")
     if np.any(np.diff(coord) < 0):
         raise ValueError("coord must be nondecreasing")
-    out = np.zeros(M)
-    for j in range(M):
-        lo = np.searchsorted(coord, coord[j] - window, side="left")
-        hi = np.searchsorted(coord, coord[j] + window, side="right")
-        r2 = (Xn[:, lo:hi].T @ Xn[:, j]) ** 2
-        if not include_self:
-            r2[j - lo] = 0.0
-        out[j] = r2.sum()
-    return out
+    return _windowed_squared_scores(Xn, coord, window, include_self=include_self)
 
 
 # ---------------------------------------------------------- structure share

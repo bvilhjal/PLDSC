@@ -85,7 +85,6 @@ def _parser():
                 p.add_argument(f"--sumstats{i}", required=True, help=f"GWAS file for trait {i}")
                 p.add_argument(f"--column{i}", action="append", type=_column, default=[], metavar="FIELD=COLUMN")
                 p.add_argument(f"--n-eff{i}", type=float, help=f"constant effective N for trait {i}")
-            p.add_argument("--ncores", type=int, default=1, help="parallel jackknife workers (default: 1)")
         p.add_argument("--reference", help="sorted .bim or .pvar variant table")
         p.add_argument("--ld-scores", help=".npy vector in reference row order")
         p.add_argument("--m-snps", type=int,
@@ -95,6 +94,8 @@ def _parser():
                        help="bundled LD reference (one of " + ", ".join(available_ld_references())
                             + ") instead of --reference/--ld-scores")
         p.add_argument("--n-blocks", type=int, help=f"jackknife blocks (default: {blocks}; 200 with --ldsc-compat)")
+        p.add_argument("--ncores", type=int, default=1,
+                       help="threads for the Numba jackknife (default 1; --ldsc-compat is serial)")
         p.add_argument("--n-iter", type=int, default=2, help="weight updates (default: 2)")
         p.add_argument("--constrain-intercept", type=float, help="fixed intercept (cross-trait for rg)")
         p.add_argument("--min-n-ratio", type=float, default=0.7, help="minimum N relative to median (default: 0.7)")
@@ -331,14 +332,15 @@ def _run(args):
     qc_options = {"min_n_ratio": args.min_n_ratio, "min_maf": args.min_maf, "min_info": args.min_info}
     common = dict(m_snps=m_snps, n_blocks=args.n_blocks, n_iter=args.n_iter,
                   constrain_intercept=args.constrain_intercept, drop_ambiguous=not args.allow_ambiguous,
-                  chi2_cap=not (args.no_chi2_cap or args.ldsc_compat), ldsc_compat=args.ldsc_compat)
+                  chi2_cap=not (args.no_chi2_cap or args.ldsc_compat), ldsc_compat=args.ldsc_compat,
+                  ncores=args.ncores)
     if args.analysis == "h2":
         result = ldsc_h2_sumstats(paths[0], variants_input, scores, read_options=options[0],
                                  qc_options=qc_options, w_ld=w_ld, **common)
     else:
         result = ldsc_rg_sumstats(paths[0], paths[1], variants_input, scores, read_options1=options[0],
                                   read_options2=options[1], qc_options1=qc_options, qc_options2=qc_options,
-                                  ncores=args.ncores, w_ld=w_ld, **common)
+                                  w_ld=w_ld, **common)
     n_retained, n_reference = len(result.reference_index), int(np.shape(scores)[0])
     if n_retained < args.min_snps and not args.allow_low_coverage:
         raise ValueError(
@@ -352,8 +354,7 @@ def _run(args):
                    "ld_reference": reference_record},
         "options": {**common, "read_options": options, "qc_options": qc_options,
                     "estimator": _estimator_label(args),
-                    "w_ld": (args.w_ld_scores or "regression LD scores") if args.ldsc_compat else None,
-                    "ncores": args.ncores if args.analysis == "rg" else None},
+                    "w_ld": (args.w_ld_scores or "regression LD scores") if args.ldsc_compat else None},
         "long_range_ld": long_range_ld,
         "estimate": asdict(result.estimate), "qc": result.qc, "alignment": result.alignment,
         "n_common": result.n_common, "n_chi2_dropped": result.n_chi2_dropped,

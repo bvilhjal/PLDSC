@@ -51,6 +51,20 @@ class LocalLdScoreTests(unittest.TestCase):
 
         np.testing.assert_allclose(observed, expected, rtol=0, atol=1e-12)
 
+    def test_intercept_only_preserves_near_constant_float_panel(self):
+        rng = np.random.default_rng(42)
+        genotypes = rng.uniform(0.7, 1.3, size=12) + 2e-14 * rng.standard_normal((16, 12))
+        original = genotypes.copy()
+        genotypes.flags.writeable = False
+        residuals = residualize_genotypes(genotypes)
+        unit = residuals / np.linalg.norm(residuals, axis=0)
+        squared = np.square(np.clip(unit.T @ unit, -1.0, 1.0))
+        np.fill_diagonal(squared, 0.0)
+        got = local_ld_scores(genotypes, np.zeros(12), window_cm=0.0,
+                              finite_sample_correction=False, include_self=False)
+        np.testing.assert_allclose(got, squared.sum(axis=1), rtol=0, atol=1e-14)
+        np.testing.assert_array_equal(genotypes, original)
+
     def test_covariate_projection_removes_structure_induced_correlation(self):
         ancestry = np.array([-1, -1, -1, -1, 1, 1, 1, 1], dtype=float)
         first_noise = np.array([1, -1, 0, 0, 1, -1, 0, 0], dtype=float)

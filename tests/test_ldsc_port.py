@@ -55,6 +55,13 @@ def test_dense_and_lowrank_scores_and_reference_correction():
         ld_scores(np.array([[1.0, 0.5], [0.0, 1.0]]))
 
 
+def test_dense_int8_validation_rejects_one_step_asymmetry_and_reserved_value():
+    with pytest.raises(ValueError, match="symmetric"):
+        ld_scores(np.array([[127, -127], [-126, 127]], dtype=np.int8))
+    with pytest.raises(ValueError, match="bounded"):
+        ld_scores(np.array([[127, -128], [-128, 127]], dtype=np.int8))
+
+
 def test_lowrank_tiled_and_quantized_scores(monkeypatch):
     import importlib
     score_module = importlib.import_module("pldsc.ld_scores")
@@ -76,6 +83,30 @@ def test_known_line_univariate_and_varying_n():
     assert r.h2 == pytest.approx(0.35, abs=1e-12)
     assert r.intercept == pytest.approx(1.2, abs=1e-12)
     assert r.h2_se < 1e-12
+
+
+def test_univariate_jackknife_parallel_and_numpy_agree(monkeypatch):
+    from pldsc import ldsc as module
+
+    ell, n1, _, z, _ = _data(161)
+    cases = []
+    for intercept in (None, 1.0):
+        args = (z * z, ell, n1)
+        kwargs = dict(m_snps=400, n_blocks=9, constrain_intercept=intercept)
+        serial = ldsc_h2(*args, **kwargs)
+        assert ldsc_h2(*args, ncores=2, **kwargs) == serial
+        cases.append((args, kwargs, serial))
+    # Deleting the first variant leaves a constant predictor. Its
+    # minimum-norm refit runs after collecting the compiled deletions.
+    args = (np.array([2.0, 3.0, 4.0]), np.array([4.0, 2.0, 2.0]), 1000)
+    kwargs = dict(m_snps=20, n_blocks=3)
+    serial = ldsc_h2(*args, **kwargs)
+    assert ldsc_h2(*args, ncores=2, **kwargs) == serial
+    cases.append((args, kwargs, serial))
+
+    monkeypatch.setattr(module, "HAVE_NUMBA", False)
+    for args, kwargs, serial in cases:
+        _assert_results_close(ldsc_h2(*args, ncores=2, **kwargs), serial)
 
 
 def test_provider_parity():

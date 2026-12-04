@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import gzip
 import math
 from os import PathLike
+from pathlib import Path
 
 import numpy as np
 import allelign
@@ -138,13 +139,16 @@ def _read(path, read_options):
     try:
         return allelign.read_sumstats(path, **options)
     except ValueError as exc:
-        if "no effect column" not in str(exc):
-            raise
-        munged = {k: v for k, v in options.items() if k in ("id", "ea", "oa", "n_eff")}
-        if len(munged) != len(options):
+        if options.keys() - _MUNGED_FIELDS.keys() or not Path(path).is_file():
             raise
         try:
-            return read_ldsc_munged(path, **munged)
+            missing = allelign.inspect_columns(path, **options)["missing"]
+        except (OSError, ValueError):
+            raise exc from None
+        if "beta/or" not in missing or "ea" in missing or "oa" in missing:
+            raise
+        try:
+            return read_ldsc_munged(path, **options)
         except ValueError as munged_exc:
             raise ValueError(f"{exc}; nor is it an ldsc munged file ({munged_exc})") from None
 
@@ -177,7 +181,7 @@ def _w_ld(w_ld, scores):
 def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None,
                      qc_options=None, drop_ambiguous=True, chi2_cap=None,
                      n_blocks=None, n_iter=2, constrain_intercept=None,
-                     ldsc_compat=False, w_ld=None):
+                     ldsc_compat=False, w_ld=None, ncores=1):
     """Read/QC/align a GWAS and estimate SNP heritability.
 
     ``variants`` is an allelign Variants table or .bim/.pvar path; ``ld_scores``
@@ -189,6 +193,7 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     See :func:`allelign.qc_sumstats` for ``qc_options`` and the returned logs.
     Reference and GWAS coordinates must use the same genome build. See
     ``docs/LDSC.md`` for inputs, examples, and interpretation.
+    ``ncores`` controls the Numba jackknife as in :func:`ldsc_h2`.
 
     ``ldsc_compat=True`` uses the reference ldsc estimator (see
     :mod:`pldsc.ldsc_compat`); the chi-square cap then defaults to off, as in
@@ -208,7 +213,7 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     estimate = ldsc_h2(z[keep] ** 2, scores[idx], h.n_eff[keep], m_snps=m_snps,
                        n_blocks=n_blocks, n_iter=n_iter,
                        constrain_intercept=constrain_intercept, ldsc_compat=ldsc_compat,
-                       w_ld=None if w is None else w[idx])
+                       w_ld=None if w is None else w[idx], ncores=ncores)
     return SumstatsLDSCResult(estimate, idx, (qc,), (h.log,), len(h), int((~keep).sum()))
 
 

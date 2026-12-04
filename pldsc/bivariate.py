@@ -6,30 +6,13 @@ estimator; ``ldsc_compat=True`` runs the latter (:mod:`pldsc.ldsc_compat`).
 The two traits must be harmonized and sorted in genomic order.
 """
 from __future__ import annotations
-from contextlib import contextmanager
 from dataclasses import dataclass
 import warnings
 import numpy as np
-from ._numba import HAVE_NUMBA, _set_threads
+from ._numba import HAVE_NUMBA, _pinned_threads
 from ._common import _as_n_vector, _finite_control, _integer_at_least
 from .ldsc import _weights, _wls
 from ._ldsc_kernels import _jackknife_fits, _jackknife_fits_par
-
-@contextmanager
-def _pinned_threads(ncores):
-    """Pin Numba's thread mask for one parallel launch, then restore it."""
-    if not HAVE_NUMBA or ncores <= 1:
-        yield
-        return
-    from numba import get_num_threads, set_num_threads
-
-    previous = get_num_threads()
-    _set_threads(ncores)
-    try:
-        yield
-    finally:
-        set_num_threads(previous)
-
 
 def _require_slope_information(x, constrain):
     """Raise when a slope is not identified by the selected design."""
@@ -136,22 +119,6 @@ class LDSCRgResult:
     def __repr__(self):
         return (f"LDSCRgResult(rg={self.rg:+.3f} ± {self.rg_se:.3f}, "
                 f"gcov={self.gcov:+.4f}, h2=({self.h2[0]:.3f}, {self.h2[1]:.3f}))")
-
-
-def ldsc_chi2_mask(beta_hat, n_eff, *, cap=80.0, n_scale=0.001):
-    """LDSC chi-square exclusion mask for standardized effects.
-
-    Retain rows whose exact z² is at most max(cap, n_scale * N). Apply this
-    only to the regression rows; keep m_snps at the full score-map count.
-    """
-    b = _as_finite_vector(beta_hat, "beta_hat")
-    n = _as_sample_size(n_eff, "n_eff", b.size)
-    cap = _as_finite_scalar(cap, "cap", positive=True)
-    n_scale = _as_finite_scalar(n_scale, "n_scale")
-    if n_scale < 0.0:
-        raise ValueError("n_scale must be finite and >= 0")
-    z = _z_from_standardized(b, n, "beta_hat")
-    return (z * z) <= np.maximum(cap, n_scale * n)
 
 
 def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
@@ -336,9 +303,10 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
 
 
 def ldsc_rg_z(z1, z2, ld_scores, n_eff1, n_eff2, **kwargs):
-    """Cross-trait LDSC on signed z scores, with the same options as ldsc_rg.
+    """Cross-trait LDSC on signed z scores.
 
-    Unlike ldsc_rg, these are original signed z scores, not LDpred3-standardized
-    effects. Both arrays must refer to the same effect allele and genomic order.
+    Use z scores from the original GWAS effects and standard errors. Both
+    arrays must refer to the same effect allele and genomic order. See
+    :func:`ldsc_rg` for the keyword options and return values.
     """
     return ldsc_rg(z1, z2, ld_scores, n_eff1, n_eff2, _input_is_z=True, **kwargs)

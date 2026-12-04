@@ -145,12 +145,20 @@ def ld_scores(blocks, *, n_ref=None):
             arr = np.asarray(R)
             if arr.shape != (k, k) or (arr.dtype != np.int8 and not np.issubdtype(arr.dtype, np.floating)):
                 raise ValueError("dense LD block must be a square float or int8 matrix")
-            scale = 1.0 / _Q8 if arr.dtype == np.int8 else 1.0
+            quantized = arr.dtype == np.int8
+            scale = 1.0 / _Q8 if quantized else 1.0
             row_count = max(1, min(512, (8 << 20) // (8 * k)))
             for start in range(0, k, row_count):
                 rows = arr[start:start + row_count]
-                if (not np.all(np.isfinite(rows)) or np.max(np.abs(rows.astype(float) * scale)) > 1.0 + 2e-5
-                        or not np.allclose(rows, arr[:, start:start + row_count].T, atol=2e-5 / scale, rtol=2e-5)):
+                transpose = arr[:, start:start + row_count].T
+                if quantized:
+                    # The encoded range is [-127, 127], and the symmetry
+                    # tolerance is smaller than one quantization step.
+                    valid = rows.min() >= -_Q8 and np.array_equal(rows, transpose)
+                else:
+                    valid = (np.all(np.isfinite(rows)) and np.max(np.abs(rows.astype(float))) <= 1.0 + 2e-5
+                             and np.allclose(rows, transpose, atol=2e-5, rtol=2e-5))
+                if not valid:
                     raise ValueError("dense LD block must be finite, symmetric and bounded")
             if not np.allclose(np.diag(arr) * scale, 1.0, atol=2e-5, rtol=2e-5):
                 raise ValueError("dense LD block must have unit diagonal")

@@ -29,7 +29,7 @@ from typing import Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .ld import _as_genotype_matrix, _residualize
+from .ld import _as_genotype_matrix, _residualize, _window_bounds
 
 FloatArray = NDArray[np.float64]
 BoolArray = NDArray[np.bool_]
@@ -84,12 +84,6 @@ class ReferenceBias:
 
     kappa: float
     offset: float
-
-
-def _window_bounds(positions: FloatArray, idx: IntArray, window_cm: float):
-    lo = np.searchsorted(positions, positions[idx] - window_cm, side="left")
-    hi = np.searchsorted(positions, positions[idx] + window_cm, side="right")
-    return lo, hi
 
 
 def _check_positions(positions_cm: ArrayLike, m: int, window_cm: float) -> FloatArray:
@@ -220,7 +214,7 @@ def cross_ancestry_ld_scores(
 
     J = idx.size
     scores = np.zeros((A, A, J))
-    lo_all, hi_all = _window_bounds(positions, idx, window_cm)
+    lo_all, hi_all = _window_bounds(positions, positions[idx], window_cm)
     for start in range(0, J, block_size):
         stop = min(start + block_size, J)
         cols = idx[start:stop]
@@ -463,7 +457,7 @@ def pooled_ld_scores(
 
     J = idx.size
     out = np.zeros(J)
-    lo_all, hi_all = _window_bounds(positions, idx, window_cm)
+    lo_all, hi_all = _window_bounds(positions, positions[idx], window_cm)
     for start in range(0, J, block_size):
         stop = min(start + block_size, J)
         cols = idx[start:stop]

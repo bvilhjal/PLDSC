@@ -8,10 +8,11 @@ from numpy.typing import ArrayLike, NDArray
 
 FloatMatrix = NDArray[np.float64]
 FloatVector = NDArray[np.float64]
+IntVector = NDArray[np.intp]
 
 
-def _as_genotype_matrix(genotypes: ArrayLike) -> FloatMatrix:
-    values = np.asarray(genotypes, dtype=np.float64)
+def _as_genotype_matrix(genotypes: ArrayLike, *, copy: bool = False) -> FloatMatrix:
+    values = np.array(genotypes, dtype=np.float64, copy=True if copy else None)
     if values.ndim != 2:
         raise ValueError("genotypes must have shape (samples, variants)")
     if values.shape[0] < 3 or values.shape[1] == 0:
@@ -132,6 +133,68 @@ def effective_pair_df(
     return trace**2 / trace_sq
 
 
+def _window_bounds(
+    positions: FloatVector, centers: FloatVector, window: float
+) -> tuple[IntVector, IntVector]:
+    lower = np.searchsorted(positions, centers - window, side="left")
+    upper = np.searchsorted(positions, centers + window, side="right")
+    return lower, upper
+
+
+def _windowed_squared_scores(
+    unit: FloatMatrix,
+    positions: FloatVector,
+    window: float,
+    *,
+    include_self: bool,
+    clip: bool = False,
+    pair_df: float | None = None,
+) -> FloatVector:
+    """Sum the valid entries of tiles of the windowed correlation matrix."""
+    lower, upper = _window_bounds(positions, positions, window)
+    m = positions.size
+    scores = np.zeros(m)
+    if m == 0:
+        return scores
+    widths = upper - lower
+    if np.all(widths == 1):
+        if not include_self:
+            return scores
+        if clip:
+            return np.ones(m)
+        return np.einsum("ij,ij->j", unit, unit) ** 2
+    # For narrow windows, use fewer query columns to limit the number of
+    # out-of-window entries computed by the matrix product.
+    col_block = min(256, max(16, int(np.median(widths))))
+    row_block = 2048
+    for start in range(0, m, col_block):
+        stop = min(start + col_block, m)
+        first, last = int(lower[start]), int(upper[stop - 1])
+        for lo in range(first, last, row_block):
+            hi = min(lo + row_block, last)
+            rows = np.arange(lo, hi)
+            outside = ((rows[None, :] < lower[start:stop, None])
+                       | (rows[None, :] >= upper[start:stop, None]))
+            diagonal = np.arange(max(start, lo), min(stop, hi))
+            self_index = (diagonal - start, diagonal - lo)
+
+            squared = unit[:, start:stop].T @ unit[:, lo:hi]
+            if clip:
+                np.clip(squared, -1.0, 1.0, out=squared)
+                squared[self_index] = 1.0
+            # Padded entries should neither propagate NaNs nor take a
+            # finite-sample correction. Their accumulated score is zero.
+            squared[outside] = 0.0 if pair_df is None else 1.0
+            np.square(squared, out=squared)
+            if pair_df is not None:
+                squared -= (1.0 - squared) / pair_df
+                squared[outside] = 0.0
+            if not include_self:
+                squared[self_index] = 0.0
+            scores[start:stop] += squared.sum(axis=1)
+    return scores
+
+
 def local_ld_scores(
     genotypes: ArrayLike,
     positions_cm: ArrayLike,
@@ -181,7 +244,7 @@ def local_ld_scores(
         One LD score per input variant.
     """
 
-    values = _as_genotype_matrix(genotypes)
+    values = _as_genotype_matrix(genotypes, copy=covariates is None)
     positions = np.asarray(positions_cm, dtype=np.float64)
     if positions.ndim != 1 or positions.shape[0] != values.shape[1]:
         raise ValueError("positions_cm must contain one value per variant")
@@ -194,10 +257,22 @@ def local_ld_scores(
     if pair_df is not None and (not np.isfinite(pair_df) or pair_df <= 0.0):
         raise ValueError("pair_df must be finite and positive")
 
-    residuals, residual_df = _residualize(values, covariates)
+    # Column norms via a contraction avoid a panel-sized array of squares.
+    input_norms = np.sqrt(np.einsum("ij,ij->j", values, values))
+    if covariates is None:
+        # Retain the least-squares intercept arithmetic for near-constant
+        # variants, using bounded RHS batches and subtracting into our copy.
+        design = _design_matrix(values.shape[0], None)
+        block_size = 512
+        for start in range(0, values.shape[1], block_size):
+            block = values[:, start:start + block_size]
+            coefficients, _, _, _ = np.linalg.lstsq(design, block, rcond=None)
+            block -= coefficients[0]
+        residuals, residual_df = values, values.shape[0] - 1
+    else:
+        residuals, residual_df = _residualize(values, covariates)
     denominator = float(residual_df - 1) if pair_df is None else float(pair_df)
-    norms = np.linalg.norm(residuals, axis=0)
-    input_norms = np.linalg.norm(values, axis=0)
+    norms = np.sqrt(np.einsum("ij,ij->j", residuals, residuals))
     tolerance = (
         np.finfo(np.float64).eps
         * max(values.shape)
@@ -208,23 +283,8 @@ def local_ld_scores(
         indices = ", ".join(map(str, invalid.tolist()))
         raise ValueError(f"variants have zero residual variance at indices: {indices}")
 
-    normalized = residuals / norms
-    scores = np.empty(values.shape[1], dtype=np.float64)
-
-    for variant in range(values.shape[1]):
-        left = np.searchsorted(
-            positions, positions[variant] - window_cm, side="left"
-        )
-        right = np.searchsorted(
-            positions, positions[variant] + window_cm, side="right"
-        )
-        correlations = normalized[:, left:right].T @ normalized[:, variant]
-        squared = np.clip(correlations, -1.0, 1.0) ** 2
-        squared[variant - left] = 1.0
-        if finite_sample_correction:
-            squared = squared - (1.0 - squared) / denominator
-        if not include_self:
-            squared[variant - left] = 0.0
-        scores[variant] = np.sum(squared)
-
-    return scores
+    residuals /= norms
+    return _windowed_squared_scores(
+        residuals, positions, window_cm, include_self=include_self, clip=True,
+        pair_df=denominator if finite_sample_correction else None,
+    )

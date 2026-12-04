@@ -98,6 +98,17 @@ class WindowedScoreTests(unittest.TestCase):
         without = windowed_scores(Xn, coord, 100.0, include_self=False)
         np.testing.assert_allclose(with_self - without, 1.0, rtol=0, atol=1e-9)
 
+    def test_dense_window_crosses_both_tile_boundaries(self):
+        # Identical columns give one per neighbour. Repeated coordinates and
+        # variants at exactly one unit exercise the inclusive window edges.
+        n_tied = 2050
+        coord = np.r_[np.zeros(n_tied), 1.0, 2.0, 3.0]
+        unit = np.ones((1, coord.size))
+        expected = np.r_[np.full(n_tied, n_tied), n_tied + 1, 2, 1]
+        np.testing.assert_array_equal(
+            windowed_scores(unit, coord, 1.0, include_self=False), expected
+        )
+
     def test_rejects_unsorted_coord(self):
         Xn, _ = unit_columns(standardize(_toy_genotypes(seed=8, n=40, m=10)))
         with self.assertRaisesRegex(ValueError, "nondecreasing"):

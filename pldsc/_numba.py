@@ -1,4 +1,6 @@
 """Optional Numba acceleration; NumPy remains the reference fallback."""
+from contextlib import contextmanager
+
 try:
     import numba
     HAVE_NUMBA = not numba.config.DISABLE_JIT
@@ -38,9 +40,6 @@ if HAVE_NUMBA:
         return _compile(function, True)
 
     prange = numba.prange
-
-    def _set_threads(ncores):
-        numba.set_num_threads(min(ncores, numba.config.NUMBA_NUM_THREADS))
 else:
     def _jit(function):
         return function
@@ -48,5 +47,17 @@ else:
     _jit_parallel = _jit
     prange = range
 
-    def _set_threads(ncores):
-        pass
+
+@contextmanager
+def _pinned_threads(ncores):
+    """Yield the worker count and restore Numba's mask after a parallel launch."""
+    if not HAVE_NUMBA or ncores <= 1:
+        yield 1
+        return
+    active = min(ncores, numba.config.NUMBA_NUM_THREADS)
+    previous = numba.get_num_threads()
+    numba.set_num_threads(active)
+    try:
+        yield active
+    finally:
+        numba.set_num_threads(previous)

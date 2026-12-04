@@ -5,7 +5,7 @@ and genetic correlation with bivariate LDSC. The default implementations
 adapt the regression kernels of LDpred3 and bipred; they are **not** the
 estimator of the reference `ldsc` software, and their defaults differ from
 it ([LDSC equivalence](#ldsc-equivalence)). Optional Numba compilation
-accelerates the delete-block jackknife; bivariate fits can also run its blocks
+accelerates the delete-block jackknife and lets both fits run its blocks
 in parallel. Allelign reads, filters and harmonizes GWAS summary statistics.
 The [unified report](../report/methods.md) ([PDF](../report/methods.pdf))
 explains the regressions and their uncertainty, then tests how their
@@ -119,10 +119,9 @@ The commands fail closed (exit status 2) when fewer than 200,000 SNPs remain
 for the regression, the count below which ldsc warns that estimates are
 unreliable. Change the threshold with `--min-snps`, or add
 `--allow-low-coverage` to report the fit anyway, as the 4,000-variant demo
-above does. To see all
-options, run `pldsc h2 --help` or `pldsc rg --help`. `ncores` parallelizes
-bivariate jackknife fits when Numba is installed; it does not accelerate every
-part of file loading.
+above does. To see all options, run `pldsc h2 --help` or `pldsc rg --help`.
+Both commands accept `--ncores` for the default estimator's Numba jackknife.
+The default is one thread.
 
 ### Use your own files
 
@@ -487,10 +486,12 @@ the liability scale. Neither estimator implements partitioned h², liability
 conversion or ldsc's file munging; see [LDSC equivalence](#ldsc-equivalence)
 for what the compat mode does reproduce.
 
-The Numba kernels avoid materializing a separate dataset for each deletion;
-`ncores` parallelizes bivariate deletions. Compilation and cache setup affect
-the first call, and speed depends on input size, blocks, hardware and thread
-settings. A paired warm timing and parity driver against LDpred3 and bipred
+The Numba kernels avoid materializing a separate dataset for each deletion.
+Set `ncores` in the Python API to parallelize deletions in the default h²
+and r_g fits. Each univariate worker uses one float64 weight per regression
+variant as scratch space. Compilation and cache setup affect the first call,
+and speed depends on input size, blocks, hardware and thread settings.
+A paired warm timing and parity driver against LDpred3 and bipred
 is available when those sibling packages are installed. On macOS it requires
 AC power and Low Power Mode off:
 
