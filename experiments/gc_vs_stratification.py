@@ -1,6 +1,6 @@
 """Does a raw-loading regressor separate genomic control from stratification?
 
-Strategy-review probe (2026-09-24, docs/STRATEGY.md §3, consumer C3). The
+Strategy-review probe (2026-09-24, §3 of that day's docs/STRATEGY.md, consumer C3). The
 sibling package ppb rescales z by the LDSC intercept (`z_true = z_obs /
 sqrt(intercept)`, ppb docs/CALIBRATION.md C2-C3) and records that the
 intercept "is one number standing for two mechanisms": genomic-control (GC)
@@ -31,7 +31,7 @@ within 0.02 of 1/lambda = 0.833 while the two-term intercept is off by more
 than 0.05. Otherwise the ppb use of the raw loading is dropped from the
 strategy.
 
-Outcome (recorded in docs/STRATEGY.md §3.1): the default run (4 x 100) FAILS
+Outcome (recorded in experiments/RESULTS.md): the default run (4 x 100) FAILS
 that rule, -0.044 against a 0.02 tolerance -- but the tolerance was smaller
 than the design's own Monte Carlo SE (~0.023), and the GC arms are exact
 rescalings of the no-GC arms (dividing chi2 by lambda divides every OLS

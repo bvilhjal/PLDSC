@@ -872,7 +872,7 @@ functional annotations ≤ 0.055; 10/2/0 annotations above 0.1/0.15/0.2.
 
 ## `gc_vs_stratification.py` — strategy probe: does a raw-loading regressor separate GC from stratification?
 
-Strategy review (2026-09-24, [docs/STRATEGY.md](../docs/STRATEGY.md) §3.1). The
+Strategy review (2026-09-24, §3.1 of that day's [docs/STRATEGY.md](../docs/STRATEGY.md), now in git history). The
 sibling ppb rescales z by the LDSC intercept, and its docs say the intercept
 cannot separate genomic-control (GC) deflation from stratification. Question:
 does adding the raw loading, `χ² ~ 1 + ℓ + a`, fix that? Toy: admixed, N=1200,

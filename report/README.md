@@ -2,19 +2,17 @@
 
 Read the [PDF](methods.pdf) or the [Markdown edition](methods.md).
 Sections 1–6 cover ordinary LDSC, multi-ancestry meta-analysis, known-truth
-simulations, 1000 Genomes panels and the GBMI asthma application. Sections 7–9
-cover mixed models, relatives, enrichment and family mechanisms. Section 6.1
-tests prediction on held-out asthma chromosomes. Section 10 measures power
-against known truth and specifies an independent-cohort test. Section 11 asks
-what Cochran's Q adds, in simulation and in asthma. Section 12 links the experiments and inputs.
-The main text keeps the key equations and their interpretation. The appended
-[Supplementary Methods S1–S7](methods.md#supplementary-methods) contain the
-regression details, score derivations, mixed-model identity, biological
-variance calculations, all three propositions and proofs about Q, and the
-within-ancestry heterogeneity decomposition. Both editions include the supplement;
-main-text equations are numbered (1)–(10), supplementary equations (S1)–(S11).
-The [reproduction record](reproduction.txt) contains the reviewed runs'
-numerical output and the SHA-256 digests of the empirical inputs.
+simulations, the 1000 Genomes panels and the GBMI asthma application,
+including a prediction test on held-out chromosomes (Section 6.1).
+Sections 7–9 cover the earlier work on mixed models, relatives, enrichment
+and family mechanisms. Section 10 measures power against known truth and
+plans an independent-cohort test, Section 11 asks what Cochran's Q adds, and
+Section 12 lists the drivers and inputs. The main text keeps the key
+equations, numbered (1)–(10), and what they mean; the appended
+[Supplementary Methods S1–S7](methods.md#supplementary-methods), with
+equations (S1)–(S11), hold the regression details, derivations and proofs.
+The [reproduction record](reproduction.txt) contains the numerical output of
+the rerun analyses and the SHA-256 digests of the empirical inputs.
 
 ## Rebuild the report
 
@@ -32,9 +30,9 @@ tectonic methods.tex
 ## Reproduce the figures
 
 From the repository root, install PLDSC with its `plot` extra and run
-`python report/reference_figure.py`. The four figures use distributed inputs.
+`python report/reference_figure.py`.
 
-**Table 1. Inputs distributed with each figure.**
+Each figure can be rebuilt from inputs distributed in the repository:
 
 | Figure | Inputs |
 |:--|:--|

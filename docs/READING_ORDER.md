@@ -13,8 +13,8 @@ is an executable walkthrough.
 
 ## Multi-ancestry research
 
-Read [MULTI_ANCESTRY.md](MULTI_ANCESTRY.md) for the model, results and
-limitations, then [STRATEGY.md](STRATEGY.md) for the research questions and
+The report holds the results. Read [MULTI_ANCESTRY.md](MULTI_ANCESTRY.md) for the
+full derivations, the complete chr22 grid and the corrections, then [STRATEGY.md](STRATEGY.md) for the research questions and
 pre-stated gates. The [experiment index](../experiments/README.md) links the
 scripts, results and data requirements. [D1_ANNOTATION_GATE.md](D1_ANNOTATION_GATE.md),
 [PROJECT_DIRECTIONS.md](PROJECT_DIRECTIONS.md),

@@ -1,95 +1,84 @@
 # PLDSC strategy: LD Score regression on multi-ancestry data
 
-Date: 2026-09-25. This replaces the three-track version of 2026-09-24, which
-remains in git history. The GC-versus-stratification probe that version ran
-is recorded in [the experiment results](../experiments/RESULTS.md).
-
-This file preserves the original order of work and decision thresholds.
-The [unified report](../report/methods.md) records the subsequent asthma
-chromosome prediction study in Section 6.1, the power experiment in
-Section 10 and a design for replication in a separate cohort.
+Date: 2026-09-25; §2, §4 and §7 updated 2026-12-04. This file keeps the
+research question, the order of work and the pre-stated gates; the
+[unified report](../report/methods.md) holds the results and
+[MULTI_ANCESTRY.md](MULTI_ANCESTRY.md) the derivations. The 2026-09-24
+version is in git history, and the GC-versus-stratification probe it ran is
+recorded in [the experiment results](../experiments/RESULTS.md).
 
 ## 1. The direction
 
-**PLDSC asks one question: what goes wrong when LDSC-based tools run on
-multi-ancestry data, how large is the error, and what is the fix?**
+PLDSC asks what goes wrong when LDSC-based tools run on multi-ancestry data,
+how large the error is, and what the fix is. We chose this for four reasons.
 
-Four reasons for choosing this question:
-
-1. **It is the only regime where this project's own measurements are
-   material.** The windowed structure share is about 0% in EUR and 29% in the
-   1000G multi-ancestry panel (METHOD §10). The new result in §2 is larger still.
-2. **The field is there.** Multi-ancestry meta-analyses routinely run LDSC
-   with European LD scores. GBMI did so, with a heuristic justification
-   (landscape check, 2026-09-24).
-3. **The sibling family is going there.** LDpred3-atw is the cross-ancestry
-   successor. SMARTpred's ready-made references are UKB-EUR, and it gates on
-   the LDSC intercept. LDpred3 initializes h² from LDSC.
-4. **The claims are measurements and corrections.** Those are the only kind
-   of claim that has survived this project's prior-art sweeps.
-
-The estimator line (`P_c`, the theory note) stays concluded.
+1. It is the only regime where our own measurements are material: the
+   windowed structure share is about 0% in EUR and 29% in the 1000G
+   multi-ancestry panel (METHOD §10).
+2. Multi-ancestry meta-analyses routinely run LDSC with European LD scores;
+   GBMI did so with a heuristic justification.
+3. The sibling family is going there: LDpred3-atw is cross-ancestry,
+   SMARTpred gates on the LDSC intercept with UKB-EUR references, and LDpred3
+   initializes h² from LDSC.
+4. Measurements and corrections are the only claims that have survived this
+   project's prior-art sweeps.
 
 ## 2. Where it stands
 
-**Table 1. Built and measured (2026-09-25).**
+Table 1. Built and measured (2026-12-04).
 
-| piece | where | status |
-|---|---|---|
-| Math: the LD score a meta-analysis follows (MA2), the bias factor κ of a single-ancestry score (MA6), the noise-floor asymmetry (MA8), pooled ≡ inverse-variance meta (MA12) | [MULTI_ANCESTRY.md](MULTI_ANCESTRY.md) | derived |
-| Code: `cross_ancestry_ld_scores`, `meta_weights`, `meta_ld_scores`, `single_reference_bias`, `pooled_ld_scores` | `pldsc/multiancestry.py` | 15 unit tests (81 in the suite), including two exact in-sample identities |
-| Simulation with out-of-sample panels | [multiancestry_meta_sim.py](../experiments/multiancestry_meta_sim.py) | default run FAILED its pre-stated calibration rule (small-panel errors-in-variables). The post-failure rerun passed; predicted κ matched within 0.004 |
-| First real-data step, 1000G chr22 | [multiancestry_1000g_meta.py](../experiments/multiancestry_1000g_meta.py) | pre-stated kill rule: **KEEP** |
-| Step 3, GBMI asthma (2026-10-08) | [gbmi_asthma_casualty.py](../experiments/gbmi_asthma_casualty.py) | gate **not met robustly**. The change from 0.133 to 0.156 is 1.9 EUR-fit SEs (1.8–2.2 across the valid ρ bracket). EUR–EAS ρ is 0.755 (SE 0.046). The matched per-stratum estimates average 0.154 (MULTI_ANCESTRY Table 7). |
-| Step 1, genome-wide κ (2026-10-08) | [multiancestry_genome_kappa.py](../experiments/multiancestry_genome_kappa.py) | gate **PASS**: AFR κ 0.737 / 0.726. The bridge to the thinned-VCF protocol missed its tolerance (0.039 > 0.03), so the headline stays chr22's (MULTI_ANCESTRY Table 6) |
-| Effect-model sensitivity (2026-11-17) | [multiancestry_alpha_kappa.py](../experiments/multiancestry_alpha_kappa.py) | genome-wide rule **PASS**: shared per-allele effects with α = −0.38 move rule-cell AFR κ by −0.020 / −0.015 (tolerance 0.03); every shift is negative, so A1 is conservative (MULTI_ANCESTRY §7) |
-
-**The headline so far.** Take a meta-analysis that is 75% EUR and 25% from one
-other 1000G superpopulation, with trans-ancestry genetic correlation ρ = 0.8.
-The panel plug-in calculation gives these relative slope differences:
-
-| other 25% | panel plug-in difference |
+| piece | status |
 |---|---|
-| AFR | 25% |
-| EAS | 16% |
-| SAS | 13% |
-| AMR | 9–10% |
+| Math: MA2, MA6, MA8, MA12 ([MULTI_ANCESTRY.md](MULTI_ANCESTRY.md)) | derived; 17 unit tests, two exact in-sample identities |
+| Simulation (report Table 2) | default run FAILED its calibration rule; the larger-panel rerun passed, predicted κ within 0.004 |
+| 1000G chr22 (report §4) | kill rule: KEEP |
+| Step 1, genome-wide κ, 2026-10-08 (report §5) | gate PASS (AFR κ 0.737 / 0.726); bridge FAILED (0.039 > 0.03), so the headline stays chr22's |
+| Effect model, 2026-11-17 (report Table 4) | genome-wide rule PASS (α = −0.38 moves AFR κ by −0.020 / −0.015, tolerance 0.03); A1 is conservative |
+| Step 3, GBMI asthma, 2026-10-08 (report §6) | gate missed: 0.133 to 0.156 is 1.9 EUR-fit SEs (1.8–2.2 across the ρ bracket); EUR–EAS ρ 0.755 (SE 0.046) |
+| Held-out chromosomes, 2026-11-19 (report §6.1) | no improvement: error fell by 0.0007% (95% interval −0.020% to +0.022%) |
+| Power, 2026-11-19 (report §10) | 57.8% at a 25% second group; only a balanced mixture reached 80% |
+| Cochran's Q, 2026-11-23 (report §11) | simulation rules passed. Asthma (no prior rule): Z and Q matched the two-strata covariance under sample-size weights but fell 22% below it under IVW, 19% (1.6 SE) with three stratum intercepts; cause unknown |
 
-These are κ = 0.75 / 0.84 / 0.87 / 0.90–0.91. They are stable to SNP
-density (±0.015) and to LDSC-style weights. The plug-in difference persists at
-ρ = 1 (κ = 0.79 for EUR + AFR). Finite-panel errors mean these values are not
-calibrated estimates of absolute heritability bias (MULTI_ANCESTRY §3–4).
+The headline so far. For a meta-analysis of 75% EUR and 25% from one other
+1000G superpopulation, with ρ = 0.8, the chr22 panel plug-in κ is
+0.75 / 0.84 / 0.87 / 0.90–0.91 for AFR / EAS / SAS / AMR (slope differences
+of 25%, 16%, 13% and 9–10%). These are stable to SNP density (±0.015) and
+weights, and persist at ρ = 1 (κ = 0.79 for EUR + AFR). The reference choice
+therefore rescales reported h² predictably; as a panel plug-in value, κ does
+not calibrate absolute bias (MULTI_ANCESTRY §7).
 
-Two negatives from the same run:
-
-- The within and cross parts correlate 0.80–0.99 across SNPs
-  (MULTI_ANCESTRY Table 5), potentially making joint estimation imprecise.
-- The first κ computation overstated the loss. It had two defects, which a
-  post-rule robustness check found. The pre-stated verdict and the corrected
-  numbers are both recorded (MULTI_ANCESTRY Table 4).
+Choosing between the scores is much harder. Only 1.98% of the matched
+predictor's chr22 variation remains after rescaling the EUR predictor, and
+even an exact matched score would gain only 0.0082% in asthma prediction. In
+other words, a study dominated by one group can show a large slope change yet
+not tell the scores apart. That needs a balanced cohort (report §10.1) or
+Cochran's Q (report §11), because the pooled statistic alone barely
+identifies ρ (MULTI_ANCESTRY Table 5).
 
 ## 3. The project
 
-**Table 2. One question, three parts.**
+Table 2. One question, three parts.
 
-| part | question | status | existing PLDSC work |
-|---|---|---|---|
-| **1. LD scores (core)** | Which LD score does a multi-ancestry GWAS follow, and what does the EUR score cost in h² and r_g? | math, code and chr22 done | spectral engine, cM windows, the 29% measurement |
-| 2. Enrichment | Do ancestry-informative annotations (LLD_AFR, allele age) show false S-LDSC enrichment in multi-ancestry data? | pending: the D1(b) kill-test, rule already written | [D1_ANNOTATION_GATE](D1_ANNOTATION_GATE.md), raw-loading control |
-| 3. Intercept | How much do relatives in the LD panel shift the intercept? | small effect (D2: ~0.005 typical, ~0.03 at biobank slope); one section | `effective_pair_df` |
+| part | question | status |
+|---|---|---|
+| 1. LD scores (core) | Which LD score does a multi-ancestry GWAS follow, and what does the EUR score cost in h² and r_g? | h² done (report §2–6, 10–11); r_g and the cohort test open |
+| 2. Enrichment | Do ancestry-informative annotations (LLD_AFR, allele age) show false S-LDSC enrichment in multi-ancestry data? | pending the D1(b) kill-test with the raw-loading control ([D1_ANNOTATION_GATE](D1_ANNOTATION_GATE.md)) |
+| 3. Intercept | How much do relatives in the LD panel shift the intercept? | small: ~0.005 typical, ~0.03 at biobank slope (report §8; `effective_pair_df`) |
 
 ## 4. Next steps, each with its gate
 
-**Table 3. Order of work.**
+Table 3. Order of work; steps 7–8 come from report §10–11.
 
-| # | task | cost | gate |
+| # | task | status | gate |
 |---|---|---|---|
-| 1 | **Gate passed 2026-10-08 on bigsnpr's 1000G set (Table 1). Left: the thinned-VCF bridge, which needs 1a and the download below.** κ genome-wide: all 22 autosomes via `scripts/fetch_1000g.py` (S3 mirror, ~15 GB; the EBI FTP is blocked here). **1a, part of the cost:** the VCF→cache step is `parse_and_cache`'s nested pure-Python loop (`realdata_1000g_benchmarks.py`), built for thinned chr21/22/10 only — a fast, progress-reporting, resumable parser is a real sub-task, not a detail; the download alone is the 1–2 days | 1–2 days + parser | the rule-cell AFR κ stays ≤ 0.90; otherwise chr22 was unrepresentative and the claim shrinks |
-| 2 | Prior-art sweep scoped to MA2, MA6, MA8 and the measured κ (Popcorn, S-LDXR, MAMA, the 2026 meta-LDSC preprint, Momin 2023, cov-LDSC); verify the snippet-level citations. Generalizing `workflows/scripts/pldsc-prior-art-sweep.js` from the archived claims to MA2/MA6/MA8/κ **is** this step | 1 day | if MA2/κ are in print, the paper becomes the measurement plus the casualty |
-| 3 | **Asthma run 2026-10-08 (Table 1): 1.9 SE at the central bracket, so asthma alone is a practice note. Six more traits have EUR, AFR, EAS and AMR metas (COPD, Gout, HF, IPF, Stroke, VTE). Any multi-trait test has to fix its traits and its multiplicity rule before it runs.** Estimate available ρ values from ancestry-stratified sumstats and use valid correlation matrices for sensitivity analyses of unavailable pairs. First verify per-trait stratified availability in the manifest. | 1–2 weeks | h² moves by more than 2 SE, or the paper becomes a practice note |
-| 4 | Genetic correlation: the cross-trait version of MA2, and what EUR scores do to r_g between two meta-analyses | 1 week | only if step 3 survives |
-| 5 | Part 2 (the D1(b) kill-test) | 1–2 weeks | as written in D1_ANNOTATION_GATE |
-| 6 | Family integration: SMARTpred "reference fit" (κ from a GWAS's reported ancestry mix) and LDpred3-atw Phase 0 | 1 week | after steps 1–3 |
+| 1 | κ genome-wide | done. Open: the thinned-VCF bridge, which needs the ~15 GB download (`scripts/fetch_1000g.py`) and a fast VCF→cache parser (1a) | rule-cell AFR κ ≤ 0.90 |
+| 2 | Prior-art sweep on MA2, MA6, MA8 and κ (generalize `workflows/scripts/pldsc-prior-art-sweep.js`) | partial: Xue & Zhao 2025 has the phenomenon but neither MA2 nor κ ([PRIOR_ART](PRIOR_ART.md)) | if MA2/κ are in print, the paper becomes the measurement plus the casualty |
+| 3 | GBMI casualty | asthma done (1.9 SE). Open: COPD, Gout, HF, IPF, Stroke, VTE, with traits and multiplicity rule fixed first | h² moves by more than 2 SE |
+| 4 | Cross-trait version of MA2 for r_g | on hold: step 3's gate was missed | only if step 3 survives |
+| 5 | Part 2, the D1(b) kill-test | open | as in D1_ANNOTATION_GATE |
+| 6 | SMARTpred "reference fit" and LDpred3-atw Phase 0 | open | after steps 1–3 |
+| 7 | Independent-cohort test, e.g. All of Us (report §10.1) | open | SE(θ⊥) ≤ \|s\|/2.8 planned before outcomes |
+| 8 | Cochran's Q beyond asthma (report §11) | open: the IVW shortfall, between- versus within-ancestry Q | a rule stated before each new trait |
 
 ## 5. Landscape (single-agent check, 2026-09-24; snippet-level unless noted)
 
@@ -116,22 +105,19 @@ Two negatives from the same run:
 
 ## 6. What we stop
 
-- New estimators or constructions, including the local-ancestry LD score.
-  Four sweeps have closed every construction claim this project has made.
-- `P_c` as a contribution.
-- Prior-art sweeps on theory claims.
-- The standalone WHEN_STRUCTURE_MATTERS note. Its content folds into Part 1's
-  pooled case (MA11–MA12), where the 29% structure share is the residual after
-  imperfect ancestry adjustment.
+We stop new estimators and constructions, including the local-ancestry LD
+score and `P_c`, because four sweeps have closed every construction claim this
+project made. We also stop prior-art sweeps on theory claims and the
+standalone WHEN_STRUCTURE_MATTERS note, which folds into Part 1's pooled case
+(MA11–MA12).
 
 ## 7. Risks
 
-**Table 4.**
-
-| risk | consequence | mitigation |
-|---|---|---|
-| chr22 is unrepresentative | κ moves | step 1: genome-wide κ is within 0.025 of chr22 (MULTI_ANCESTRY Table 6) |
-| MA2 or κ is already in print (MAMA, S-LDXR supplements) | novelty shrinks to the measurement | step 2 before writing; the casualty is the differentiator |
-| No published meta moves by > 2 SE | no casualty | publish as a practice note with the κ table and a `pldsc` function |
-| ρ is unknown for most traits, and its precision from a meta alone is untested (MULTI_ANCESTRY Table 5) | panel plug-in κ is a sensitivity analysis, not a calibrated bias estimate | step 3 estimates ρ from ancestry-stratified sumstats and uses positive-semidefinite brackets for unavailable pairs |
-| The model assumptions (A1 effect scale, η = 1, one genetic map) | κ shifts | Effect model done (2026-11-17): shared per-allele effects with α = −0.38 move genome-wide AFR κ by −0.020 / −0.015, within the pre-stated 0.03 (MULTI_ANCESTRY §7); the map remains |
+| risk | status and mitigation |
+|---|---|
+| chr22 is unrepresentative | genome-wide κ is within 0.025 of chr22 (MULTI_ANCESTRY Table 6); bridge open |
+| MA2 or κ is already in print | the phenomenon is (Xue & Zhao 2025); step 2 |
+| No published meta moves by > 2 SE | realized for asthma: a practice note with the κ table and a `pldsc` function, unless step 3 changes it |
+| One group dominates, so the scores cannot be told apart | confirmed (report §6.1, §10); step 7 |
+| ρ is unknown for most traits | stratified estimates or positive-semidefinite brackets; Q for pooled releases (step 8) |
+| Model assumptions (A1, η = 1, one map) | effect model within 0.03; η = 0.8 / 1.25 gives AFR 0.716 / 0.761; the map remains |

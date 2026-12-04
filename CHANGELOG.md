@@ -7,6 +7,11 @@ version 1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Revised the report, README and guides for readability and removed
+  duplicated passages. No estimate, rule or conclusion changed.
+
 ## [0.1.4] - 2026-12-04
 
 ### Added
