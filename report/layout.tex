@@ -20,10 +20,10 @@
 \captionsetup{labelformat=empty,justification=raggedright,singlelinecheck=false,
   font=normalsize,skip=0pt}
 \AtBeginEnvironment{longtable}{\setlength{\LTcapwidth}{\linewidth}
-  \Needspace{16\baselineskip}\small}
+  \Needspace{12\baselineskip}\small}
 \newcommand{\tightlist}{\setlength{\itemsep}{0.35em}\setlength{\parskip}{0pt}}
-\newcommand{\pandocbounded}[1]{#1}
-\setkeys{Gin}{width=\linewidth,keepaspectratio}
+% Figures are drawn at their printed width (183 mm) and included unscaled.
+\newcommand{\pandocbounded}[1]{\makebox[\linewidth][c]{#1}}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\sffamily PLDSC}

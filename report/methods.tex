@@ -20,10 +20,10 @@
 \captionsetup{labelformat=empty,justification=raggedright,singlelinecheck=false,
   font=normalsize,skip=0pt}
 \AtBeginEnvironment{longtable}{\setlength{\LTcapwidth}{\linewidth}
-  \Needspace{16\baselineskip}\small}
+  \Needspace{12\baselineskip}\small}
 \newcommand{\tightlist}{\setlength{\itemsep}{0.35em}\setlength{\parskip}{0pt}}
-\newcommand{\pandocbounded}[1]{#1}
-\setkeys{Gin}{width=\linewidth,keepaspectratio}
+% Figures are drawn at their printed width (183 mm) and included unscaled.
+\newcommand{\pandocbounded}[1]{\makebox[\linewidth][c]{#1}}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\sffamily PLDSC}
@@ -46,17 +46,17 @@
 \section{Which LD score matches a GWAS?}\label{which-ld-score-matches-a-gwas}
 
 \textbf{PLDSC methods, simulations and applications}\\
-PLDSC 0.1.4, 4 December 2026
+PLDSC 0.1.4, 6 December 2026
 
 A variant can show association because it tags causal variants nearby, and an LD score measures how much tagging each variant does. The same variant, however, tags different neighbours in different populations, and a GWAS can combine those populations in several ways. In this report we ask how much the choice of LD reference changes what we learn about SNP heritability from the resulting summary statistics.
 
 Consider a study with 75\% European and 25\% African participants and a cross-ancestry effect correlation of 0.8. On 1000 Genomes chromosome 22, regressing the matched score for this study on the European score gives a slope of 0.750, so a European-reference estimate is 0.75 times the matched one. Yet only 2\% of the matched score's variation remains after fitting an intercept and rescaling the European score. In other words, the reference can change the reported heritability substantially while the data hold little information about which model describes the GWAS better (Figure 1).
 
-The GBMI asthma data show the same pattern on a real trait. Changing the reference moved the heritability estimate from 0.133 to 0.156 under our central assumptions about sharing between ancestries. When we then used each score to predict association statistics on chromosomes left out of the fit, the matched score reduced the prediction error by only 0.0007\% (95\% interval \(-0.020\%\) to +0.022\%). A known-truth experiment explains why even a genome-wide study struggles to choose between the scores when one ancestry group dominates the sample.
+The GBMI asthma data show the same pattern on a real trait. Changing the reference moved the heritability estimate from 0.133 to 0.156 under our central assumptions about sharing between ancestries. In predicting association statistics on chromosomes left out of the fit, the matched score reduced the error by only 0.0007\% (95\% interval \(-0.020\%\) to +0.022\%); an exactly correct one would have gained 0.008\%. A known-truth experiment shows why even a genome-wide study struggles to choose between the scores when one ancestry group dominates. In practice, the LD reference for a mixed-ancestry meta-analysis is an assumption that sets the scale of the reported heritability, and we recommend reporting it with the estimate.
 
-A fixed-effect meta-analysis usually also reports Cochran's \(Q\), and \(Q\) carries much of the information that the pooled statistic lacks. In simulations on 1000 Genomes LD, the pooled statistic and \(Q\) together recovered the cross-ancestry genetic covariance without ancestry-specific files. For asthma, the same fit matched the estimate from the two ancestry strata under sample-size weights, but fell 22\% below it under the inverse-variance weights that consortia use. Refitting with three stratum intercepts, which stops unequal European and East Asian intercepts from leaking into the covariance, still left it 19\% (1.6 SE) below, and we do not know why. Heterogeneity among the 14 European asthma datasets put their shared genetic signal at 0.91 (SE 0.04) of a dataset's heritability; averaged over 14 datasets, that is too little to explain why the EUR--EAS correlation is 0.74 rather than one.
+A fixed-effect meta-analysis usually also reports Cochran's \(Q\), and \(Q\) carries much of the information that the pooled statistic lacks. In simulations on 1000 Genomes LD, the pooled statistic and \(Q\) together recovered the cross-ancestry genetic covariance without ancestry-specific files. For asthma, the same fit matched the estimate from the two ancestry strata under sample-size weights, but under the inverse-variance weights that consortia use it fell 19\% (1.6 SE) below, even with a separate intercept for each stratum, and we do not know why. Within one ancestry, \(Q\) measures how much datasets differ: the 14 European asthma datasets shared 0.91 (SE 0.04) of a dataset's heritability, and averaged over 14 datasets that is too little to explain why the EUR--EAS correlation is 0.74 rather than one.
 
-Table 1 maps the questions to the sections. The main text gives the key equations and what they mean; \hyperref[supplementary-methods]{Supplementary Methods S1--S7} hold the derivations, proofs and fitting details.
+Table 1 maps the questions to the sections; \hyperref[supplementary-methods]{Supplementary Methods S1--S7} hold the derivations, proofs and fitting details.
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4048}}
@@ -80,12 +80,12 @@ Evidence in this report
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-What does the software estimate? & The univariate and cross-trait slopes, their scale and uncertainty. \hyperref[1-ordinary-ldsc-and-its-estimands]{Section 1} \\
+What does the software estimate? & Univariate and cross-trait slopes, their scale and uncertainty. \hyperref[1-ordinary-ldsc-and-its-estimands]{Section 1} \\
 Which score describes a meta-analysis? & Matched score, simulation against known truth and two reference protocols. \hyperref[2-how-a-meta-analysis-changes-the-score]{Sections 2--5} \\
-Does the choice matter for a published result? & The same asthma statistics fitted with both scores, followed by a chromosome prediction test. \hyperref[6-what-changed-in-the-gbmi-asthma-analysis]{Section 6} \\
+Does it matter for a real trait? & Asthma fitted with both scores, then a chromosome prediction test. \hyperref[6-what-changed-in-the-gbmi-asthma-analysis]{Section 6} \\
 What else can create the same signal? & Mixed models, relatives, enrichment, assortative mating and parental effects. \hyperref[7-a-matched-mixed-model-score-and-the-reason-to-archive-it]{Sections 7--9} \\
-How could the model be falsified? & Power and false positives against known truth, followed by a cohort-level test. \hyperref[10-when-can-the-two-scores-be-distinguished]{Section 10} \\
-What does the heterogeneity statistic add? & A second moment equation, a known-truth experiment with stated rules and an asthma analysis. \hyperref[11-what-does-cochrans-q-add]{Section 11} \\
+How could the model be falsified? & Power and false positives against known truth; a cohort test. \hyperref[10-when-can-the-two-scores-be-distinguished]{Section 10} \\
+What does Cochran's \(Q\) add? & A second moment equation, a simulation with stated rules, and asthma. \hyperref[11-what-does-cochrans-q-add]{Section 11} \\
 \end{longtable}
 
 \subsection{1. Ordinary LDSC and its estimands}\label{1-ordinary-ldsc-and-its-estimands}
@@ -117,7 +117,9 @@ We now consider one trait measured in independent ancestry strata. Within each s
 
 The score needs both within-group tagging and tagging shared across groups. Let \(r^a_{jk}\) be the signed genotype correlation in group \(a\), and define the cross-group score \(\ell_j^{ab}=\sum_k r^a_{jk}r^b_{jk}\). Its diagonal is the ordinary LD score. An off-diagonal score is large when the same alleles tag the same causal variants in both groups with concordant signs.
 
-Popcorn distinguishes effects per allele from effects per genotype SD. PLDSC's baseline uses the latter (genetic-impact scale). S-LDXR models per-allele effects, with allele-frequency factors in its scores. Its reported correlation cannot in general be inserted unchanged into the baseline. \href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Brown et al.} and \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{Shi et al.}. The central phenomenon of this report is already in print: in simulations of EUR- and EAS-like data, \href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao} (Annals of Statistics, 2025, Section 5.3) found that LD scores from pooled samples bias LDSC heritability and genetic correlation, and that heritability from meta-analysed statistics is biased. Our increment is the composition-weighted score for a given meta-analysis, and a measurement of how large the change is on real panels and a real trait.
+Popcorn distinguishes effects per allele from effects per genotype SD. PLDSC's baseline uses the latter (genetic-impact scale). S-LDXR models per-allele effects, with allele-frequency factors in its scores. Its reported correlation cannot in general be inserted unchanged into the baseline. \href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Brown et al.} and \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{Shi et al.}.
+
+The central phenomenon of this report is already in print: in simulations of EUR- and EAS-like data, \href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao} (Annals of Statistics, 2025, Section 5.3) found that LD scores from pooled samples bias LDSC heritability and genetic correlation, and that heritability from meta-analysed statistics is biased. Our increment is the composition-weighted score for a given meta-analysis, and a measurement of how large the change is on real panels and a real trait.
 
 Let the meta-analysis report \(z_j=\sum_a c_{aj}z_{aj}\), where \(\sum_a c_{aj}^2=1\), and \(N_a\) is the effective size contributed by group \(a\) at variant \(j\), with total \(N_j\). Set \(\eta_a=h_a^2/h^2\) relative to a specified reference heritability \(h^2\). The matched score in Equation (3) combines the within- and cross-group tagging with these weights:
 
@@ -212,9 +214,9 @@ The first empirical study uses phased 1000 Genomes phase 3 genotypes, every tent
 
 Mean within-panel scores across the 9,654 candidates are 9.76 in EUR, 7.32 in AFR and 8.64 in EAS. The EUR--AFR cross score averages 5.08, compared with 6.68 for EUR--EAS. These means illustrate the tagging differences, but the slope in Equation (4) depends on how the scores covary across variants rather than on their means. Figure 1 shows the two scores for individual SNPs and how much the matched pattern changes as the EUR share declines, holding \(\rho=0.8\), \(\eta=1\) and the sample-size weighting scheme fixed.
 
-\pandocbounded{\includegraphics[keepaspectratio,alt={On chromosome 22 the 75\% EUR and 25\% AFR score lies close to a line of slope 0.750. A matrix shows residual variation for twelve compositions.}]{reference_composition.png}}
+\pandocbounded{\includegraphics[keepaspectratio,alt={On chromosome 22 the 75\% EUR and 25\% AFR score lies close to a line of slope 0.750. A matrix shows residual variation for twelve compositions.}]{figures/reference_composition.pdf}}
 
-\textbf{Figure 1. A large slope change can leave little variation with which to test the choice of reference.} In A, each dot is one of 7,837 SNPs. Both axes include the factor \(N_j/\bar N\). The dashed line marks equal scores and the solid line is the fitted regression with a free intercept. In B, each cell gives \(100[1-\operatorname{corr}(x_L,x_R)^2]\). The outlined cell is the mixture shown in A. All points and cells come from the \href{../examples/mini}{distributed bundle} and \href{reference_figure.py}{figure code}.
+\textbf{Figure 1. A large slope change can leave little variation with which to test the choice of reference.} a, Matched against EUR LD score for 7,837 chromosome 22 SNPs, for a study of 75\% EUR and 25\% AFR participants with \(\rho=0.8\); both scores include the factor \(N_j/\bar N\). Grey dashed line, equal scores; rust line, ordinary least-squares fit with a free intercept. b, Percentage of the matched score's variation that remains after fitting an intercept and rescaling the EUR score, \(100[1-\operatorname{corr}(x_L,x_R)^2]\), for twelve compositions; the outlined cell is the study in a. Points and cells come from the \href{../examples/mini}{distributed bundle} and the \href{reference_figure.py}{figure code}; \href{figures/reference_composition_source_data.csv}{plotted values}.
 
 At 25\% AFR the slope is 0.750, but only 1.98\% of matched-score variation is distinct from the EUR predictor. At 50\% AFR the figures are 0.592 and 8.54\%. A small slope and a high correlation are compatible because correlation ignores changes in scale. Residual score variance measures the opportunity to compare predicted patterns. It includes sampling noise from the panel and does not by itself measure power or biological signal.
 
@@ -311,7 +313,7 @@ On chromosome 22, the rule covering both \(\alpha\) values and both fits missed 
 
 The Global Biobank Meta-analysis Initiative (GBMI) reported liability-scale SNP heritability of 0.085 for asthma using UK Biobank European LD scores. We ask a narrower question, using the May 2021 all-biobank summary statistics and five ancestry-specific releases: what happens when only the predictor changes, on a common set of 953,596 regression SNPs? The estimated effective-sample composition was approximately 80\% EUR and 14\% EAS, with each remaining group contributing at most 3\%. \href{https://doi.org/10.1016/j.xgen.2022.100192}{GBMI consortium analysis} and \href{https://doi.org/10.1016/j.xgen.2022.100212}{GBMI asthma study}.
 
-We joined the GRCh38 GWAS files to GRCh37 scores by rsID, excluded flagged SNPs, checked direct or swapped stratum alleles against the all-biobank file, and inferred effective \(N_j\) from standard errors and allele frequency. Both fits used identical SNPs, weights, blocks and all-biobank \(N_j\). The matched predictor used stratum-specific information for IVW and assumed equal heritabilities. Only EUR--EAS met the two marginal \(h^2\) signal requirements for estimating \(\rho\) (\(0.755\), SE \(0.046\)). Other pairs shared a sensitivity value. The upper bound 0.901 kept the full and all delete-block correlation matrices positive semidefinite.
+We joined the GRCh38 GWAS files to GRCh37 scores by rsID, excluded flagged SNPs, checked direct or swapped stratum alleles against the all-biobank file, and inferred effective \(N_j\) from standard errors and allele frequency. Both fits used identical SNPs, weights, blocks and all-biobank \(N_j\). The matched predictor used stratum-specific information for IVW and assumed equal heritabilities. Only EUR--EAS met the two marginal \(h^2\) signal requirements for estimating \(\rho\) (\(0.755\), SE \(0.046\)). The other pairs could not be estimated, so we gave them one common value and varied it; 0.901 is the largest value that kept the full correlation matrix and every delete-block matrix positive semidefinite.
 
 Table 5 applies that bracket to the same all-biobank statistics.
 
@@ -363,13 +365,13 @@ At GBMI's prevalence of about 0.085, the conversion factor from the balanced sca
 
 We returned to the same 953,596 asthma SNPs for an exploratory prediction test. This time all cross-ancestry correlations were fixed at 0.8, including EUR--EAS. For each score we fitted an intercept and slope on 21 autosomes, then predicted \(z^2\) on the chromosome left out. Both fits used the same inverse-LD weights and predictors \(N_j\ell_j/M\) or \(N_jL_j/M\). As in Table 5, extreme \(z^2\) were screened before the folds were formed, using each file's median effective \(N\) among eligible SNPs. Figure 2 compares the estimates and prediction errors.
 
-\pandocbounded{\includegraphics[keepaspectratio,alt={Asthma heritability estimates rise with the matched score. Prediction error changes vary in sign across chromosomes and the pooled interval spans zero.}]{asthma_prediction.png}}
+\pandocbounded{\includegraphics[keepaspectratio,alt={Asthma heritability estimates rise with the matched score. Prediction error changes vary in sign across chromosomes and the pooled interval spans zero.}]{figures/asthma_prediction.pdf}}
 
-\textbf{Figure 2. Changing the heritability scale has little effect on held-out asthma prediction.} A gives the genome-wide estimates with 95\% chromosome-jackknife intervals. B gives each chromosome's percentage reduction in weighted squared prediction error relative to EUR. Positive values favour the matched score. The diamond pools errors across SNPs. For its interval, each chromosome deletion refits every remaining training fold; both panels use a \(t_{21}\) critical value. \href{asthma_score_shape.json}{Chromosome counts, cross-products and held-out errors}.
+\textbf{Figure 2. Changing the heritability scale has little effect on held-out asthma prediction.} a, Genome-wide SNP heritability from the EUR score (rust) and the matched score (teal), on 953,596 SNPs with every cross-ancestry correlation fixed at 0.8; error bars, 95\% chromosome-jackknife intervals. b, Percentage reduction in weighted squared prediction error relative to the EUR score, for each chromosome held out of the fit; teal values favour the matched score. The diamond pools the errors over all SNPs, with a 95\% interval in which each chromosome deletion refits every remaining training fold. The dashed teal segment is the expected reduction if the matched score were exactly right (Supplementary Method S3). Both intervals use a \(t_{21}\) critical value. \href{asthma_score_shape.json}{Chromosome counts, cross-products and held-out errors}; \href{figures/asthma_prediction_source_data.csv}{plotted values}.
 
 The EUR and matched fits gave 0.1329 and 0.1547. The matched score had lower error on 13 of 22 chromosomes. The pooled reduction was 0.0007\% (95\% interval \(-0.020\%\) to +0.022\%). Only 0.734\% of the matched predictor's weighted variation remained after rescaling EUR. The coefficient on that remainder was 0.082 (95\% interval \(-0.126\) to 0.290). This interval covers both zero and the marginal matched slope. The residual slope minus the marginal matched slope was \(-0.073\) (95\% interval \(-0.283\) to 0.138).
 
-\textbf{How much improvement could one expect?} If the measured matched score described the mean exactly, with slope \(b=0.1547\), its expected squared-error advantage over the best affine EUR prediction would be \(b^2\operatorname{Var}_w(u)\), where \(u\) is the residual score in Equation (7). On these SNPs this amounts to 0.0082\% of the observed EUR prediction error, also inside the interval, so even a perfect matched score could not have shown a clear advantage here. This benchmark uses the fitted slope and conditions on the reference panel. Note that the folds share participants, phenotype definition, QC and reference panel; a separate cohort (Section 10.1) and an independent heritability estimate would answer different questions.
+\textbf{How much improvement could one expect?} If the measured matched score described the mean exactly, with slope \(b=0.1547\), its expected squared-error advantage over the best affine EUR prediction would be \(b^2\operatorname{Var}_w(u)\), where \(u\) is the residual score in Equation (7). On these SNPs this amounts to 0.0082\% of the observed EUR prediction error (the dashed segment in Figure 2b), inside the interval, so even a perfect matched score could not have shown a clear advantage here. This benchmark uses the fitted slope and conditions on the reference panel. Note that the folds share participants, phenotype definition, QC and reference panel; a separate cohort (Section 10.1) and an independent heritability estimate would answer different questions.
 
 \subsection{7. A matched mixed-model score and the reason to archive it}\label{7-a-matched-mixed-model-score-and-the-reason-to-archive-it}
 
@@ -493,9 +495,9 @@ If \(E[z^2]=a+b x_R\), Equation (7) gives zero. If \(E[z^2]=a+s x_L\), it gives 
 
 \textbf{An experiment with two known answers.} We simulated 16,384 independent two-SNP blocks. Each block had a different pair of population LD correlations. A Gaussian summary-statistic model generated the two correlated \(z\) statistics from their exact joint distribution. The null GWAS followed group E LD while the candidate score used both groups. The alternative GWAS followed the matched score with \(\rho=0.8\) and \(s=1\). At each composition we ran 1,000 replicates, drawing new GWAS statistics and independent reference panels each time. The 32-region jackknife grouped the two SNPs of each block together. Figure 3 compares the resulting test to its targets.
 
-\pandocbounded{\includegraphics[keepaspectratio,alt={False positive rates near five percent at all mixtures. Power rises from about 12 percent to 99 percent as the second group share increases.}]{score_shape_power.png}}
+\pandocbounded{\includegraphics[keepaspectratio,alt={False positive rates near five percent at all mixtures. Power rises from about 12 percent to 99 percent as the second group share increases.}]{figures/score_shape_power.pdf}}
 
-\textbf{Figure 3. Composition determines power in this fixed-sample simulation.} A gives two-sided rejection rates when \(\theta_\perp=0\). B gives power when \(\theta_\perp=1\). Bars give 95\% Wilson intervals for Monte Carlo proportions. Dashed lines mark the nominal 5\% false-positive rate and 80\% power target. Estimates across panel sizes use paired GWAS draws. \href{score_shape_simulation.json}{All 18 cells} and \href{../experiments/score_shape_sim.py}{simulation driver}.
+\textbf{Figure 3. Composition determines power in this fixed-sample simulation.} a, Two-sided rejection rate of \(\theta_\perp=0\) when the GWAS follows group E's LD, so that \(\theta_\perp=0\) is true. b, Rejection rate when the GWAS follows the matched score, so that \(\theta_\perp=1\). Markers give the LD reference: population LD (ink diamonds), 6,000 people per group (slate circles) and 400 people per group (pale squares). Each cell has 1,000 replicates; error bars, 95\% Wilson intervals. Dashed lines mark the nominal 5\% false-positive rate and the 80\% power target. The panel sizes share their GWAS draws. \href{score_shape_simulation.json}{All 18 cells} and \href{../experiments/score_shape_sim.py}{simulation driver}; \href{figures/score_shape_power_source_data.csv}{plotted values}.
 
 With exact LD, power was 11.8\%, 57.8\% and 99.0\% as the second group increased from 10\% to 25\% to 50\%. With 400 reference people per group it was 12.1\%, 58.3\% and 98.8\%. Across all cells interval coverage was 95.2--96.1\%, within the stated 92--98\% target. Only the balanced mixture reached 80\% power. The two-SNP blocks isolate this mechanism. Longer LD, ascertainment, unequal heritabilities and per-SNP variation in cohort contributions need their own calibration.
 
@@ -662,9 +664,9 @@ The third rule passed: every corrected median was within 0.05 of truth and every
 
 \textbf{Asthma.} The GBMI releases allow both analyses for EUR and EAS on 937,544 SNPs. For the first we rebuilt a two-ancestry meta-analysis from the strata, kept \(Z\), \(Q\) and the weights, and fitted Equation (9). For the second we recovered each ancestry's \(Q_a\) from its released heterogeneity p-value. The dataset sizes follow exactly from the per-variant case and control counts and the direction strings: 14 EUR datasets with median \(S=0.145\) and 5 EAS datasets with median \(S=0.524\). No rule was stated before this analysis. A first pass used sample-size weights and suggested full agreement; the IVW fit was specified afterwards. Figure 4 and Table 10 give the estimates.
 
-\pandocbounded{\includegraphics[keepaspectratio,alt={Estimates of the genetic covariance from both strata, from Z and Q and from Z alone, for two simulated mixtures and for asthma under two weightings, followed by uncorrected and corrected correlations.}]{heterogeneity.png}}
+\pandocbounded{\includegraphics[keepaspectratio,alt={Estimates of the genetic covariance from both strata, from Z and Q with one or three intercepts and from Z alone, for three simulated settings and for asthma under two weightings, followed by uncorrected and corrected correlations.}]{figures/heterogeneity.pdf}}
 
-\textbf{Figure 4. Cochran's \(Q\) restores most of the information about cross-ancestry covariance, and its within-ancestry counterpart bounds what cohort differences can explain.} A gives \(\hat g\) divided by the truth in simulation (\(\rho=0.74\)) and by the two-strata estimate for asthma; the \(Z\)-and-\(Q\) fit has one intercept per equation. B gives the correlation before and after the correction; the simulation rows have a within-ancestry correlation of 0.8. Bars are the SD (A) or robust SD (B) across replicates in simulation and jackknife standard errors for asthma. \href{asthma_heterogeneity.json}{Asthma estimates} and \href{reference_figure.py}{figure code}.
+\textbf{Figure 4. Cochran's \(Q\) restores most of the information about cross-ancestry covariance, and its within-ancestry counterpart bounds what cohort differences can explain.} a, \(\hat g\) relative to the truth in simulation (\(\rho=0.74\), 200 replicates per row; the third row has stratum intercepts 1.08 and 1.0) and to the two-strata estimate for asthma, from both strata (ink diamonds), \(Z\) and \(Q\) with one intercept per equation (open teal circles) or three stratum intercepts (filled teal circles), and \(Z\) alone (rust squares). b, Cross-ancestry correlation before (rust squares) and after (teal circles) the within-ancestry correction; simulation rows have within-ancestry correlation 0.8 and 100 replicates, and ticks mark the truth. Simulation points are means (a) or medians (b) with the SD (a) or robust SD (b) across replicates; asthma error bars are jackknife standard errors. \href{asthma_heterogeneity.json}{Asthma estimates}, \href{reference_figure.py}{figure code} and \href{figures/heterogeneity_source_data.csv}{plotted values}.
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
@@ -699,7 +701,9 @@ EUR--EAS correlation, uncorrected & 0.738 (0.043) \\
 EUR--EAS correlation, both sides corrected & 0.793 (0.070) \\
 \end{longtable}
 
-Adding \(Q\) reduced the standard error of \(g\) about 3.6-fold relative to \(Z\) alone under either weighting. The sample-size-weighted fit reproduced the two-strata estimate, but the IVW fit was 0.027 lower (paired SE 0.012), a shortfall of 22\%. That fit had one free intercept per equation, and under IVW weights the share \(c_E^2\) varies across SNPs, so unequal stratum intercepts leak into the slopes (Proposition 2). With the three stratum intercepts, the IVW estimate was 0.1008 (0.0187), still 0.024 below the two-strata estimate (paired SE 0.015), a shortfall of 19\%. The fitted intercepts were 1.061, 0.998 and 0.018, and the refit moved \(g\) by only +0.003 (paired SE 0.007). The leak therefore explains little of the shortfall; what remains is 1.6 standard errors from zero, and we have not established its cause. Under sample-size weights the three-intercept fit gave 0.1220 (0.0233). Mean \(Q\) was 1.084, against 1.049 predicted by identical effects with different LD.
+Adding \(Q\) reduced the standard error of \(g\) about 3.6-fold relative to \(Z\) alone under either weighting. The sample-size-weighted fit reproduced the two-strata estimate, but the IVW fit was 0.027 lower (paired SE 0.012), a shortfall of 22\%.
+
+That fit had one free intercept per equation, and under IVW weights the share \(c_E^2\) varies across SNPs, so unequal stratum intercepts leak into the slopes (Proposition 2). With the three stratum intercepts, the IVW estimate was 0.1008 (0.0187), still 0.024 below the two-strata estimate (paired SE 0.015), a shortfall of 19\%. The fitted intercepts were 1.061, 0.998 and 0.018, and the refit moved \(g\) by only +0.003 (paired SE 0.007). The leak therefore explains little of the shortfall; what remains is 1.6 standard errors from zero, and we have not established its cause. Under sample-size weights the three-intercept fit gave 0.1220 (0.0233). Mean \(Q\) was 1.084, against 1.049 predicted by identical effects with different LD.
 
 The European datasets disagree a little: \(h^2-\tau=0.014\) (SE 0.007). But a 14-dataset meta-analysis averages most of that away, and correcting the European side moved the correlation from 0.738 to 0.744. The East Asian side has five datasets, one of which dominates, and its ceiling is unresolved. Idiosyncratic differences among European biobanks therefore do not explain the shortfall from one. A difference shared by all datasets of one ancestry remains possible, whether in biology, environment or case definition, and this design cannot remove it. \href{../experiments/gbmi_asthma_heterogeneity.py}{Asthma driver}.
 
@@ -707,7 +711,7 @@ The European datasets disagree a little: \(h^2-\tau=0.014\) (SE 0.007). But a 14
 
 \subsection{12. Reproducing and using the report}\label{12-reproducing-and-using-the-report}
 
-\textbf{Software.} Sections 1--10 were run on the \href{https://github.com/bvilhjal/PLDSC/tree/f47cf8031d527834d7c6243bed6a50c861cd51c2}{0.1.1 source revision f47cf80} with the drivers in Table 11, Python 3.14.6, NumPy 2.4.6 and allelign 0.3.1. Section 11 was run on 20 November 2026 on the \href{https://github.com/bvilhjal/PLDSC/tree/d49f156}{0.1.2 revision d49f156}, with allelign 0.3.2 and SciPy 1.18.0 for the asthma driver, and rerun on 23 November with the three-intercept fits. Figures 1--4 use the \texttt{plot} extra and can be rebuilt without downloading the GWAS files.
+\textbf{Software.} Sections 1--10 were run on the \href{https://github.com/bvilhjal/PLDSC/tree/f47cf8031d527834d7c6243bed6a50c861cd51c2}{0.1.1 source revision f47cf80} with the drivers in Table 11, Python 3.14.6, NumPy 2.4.6 and allelign 0.3.1. Section 11 was run on 20 November 2026 on the \href{https://github.com/bvilhjal/PLDSC/tree/d49f156}{0.1.2 revision d49f156}, with allelign 0.3.2 and SciPy 1.18.0 for the asthma driver, and rerun on 23 November with the three-intercept fits. Figures 1--4 use the \texttt{plot} extra and can be rebuilt without downloading the GWAS files; the \href{reference_figure.py}{figure code} draws them at their printed width and writes the plotted values beside each one.
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.3500}}
@@ -752,14 +756,14 @@ These methods give the mathematical and fitting details behind the main-text equ
 
 \subsubsection{S1. Regression weights and uncertainty}\label{s1-regression-weights-and-uncertainty}
 
-\textbf{Fitting and uncertainty.} PLDSC uses one-step iteratively reweighted regression with two weight updates by default. Let \(d_j=\max(\ell_j,1)\), \(\mu_{tj}\) be the fitted marginal mean floored at one, and \(q_j\) the fitted cross mean. The marginal weight is \(1/(2d_j\mu_{tj}^2)\). The cross weight is \(1/[d_j\max(\mu_{1j}\mu_{2j}+q_j^2,10^{-6})]\). Each genomic deletion refits the weights and, for \(r_g\), all three slopes. For \(B\) contiguous blocks and delete-block estimates \(\theta_{-b}\) with mean \(\bar\theta_-\), Equation (S1) gives the reported uncertainty.
+\textbf{Weights and the jackknife.} PLDSC uses one-step iteratively reweighted regression with two weight updates by default. Let \(d_j=\max(\ell_j,1)\), \(\mu_{tj}\) be the fitted marginal mean floored at one, and \(q_j\) the fitted cross mean. The marginal weight is \(1/(2d_j\mu_{tj}^2)\). The cross weight is \(1/[d_j\max(\mu_{1j}\mu_{2j}+q_j^2,10^{-6})]\). For \(B\) contiguous blocks and delete-block estimates \(\theta_{-b}\) with mean \(\bar\theta_-\), Equation (S1) gives the reported uncertainty.
 
 \[
 \operatorname{SE}_{\rm JK}(\hat\theta)=
 \sqrt{\frac{B-1}{B}\sum_{b=1}^{B}(\theta_{-b}-\bar\theta_-)^2}. \tag{S1}
 \]
 
-The defaults are 100 blocks for one trait and 200 for two. Estimates can fall outside their population ranges. A nonpositive marginal heritability makes \(r_g\) undefined. An invalid deletion makes its SE undefined. A fixed cross intercept in the bivariate fit leaves the two marginal intercepts free.
+An invalid deletion makes its SE undefined. A fixed cross intercept in the bivariate fit leaves the two marginal intercepts free.
 
 \textbf{The reference estimator.} An opt-in mode (\texttt{-\/-ldsc-compat}) runs the estimator of the reference ldsc software instead: final weights held fixed in a 200-block jackknife, separate over-counting scores, no \(\chi^2\) cap, a two-step fit for \(h^2\) (intercept from variants with \(\chi^2<30\)) and one-step fits for \(r_g\). ldsc applies its two-step default only to \texttt{-\/-h2}; in \texttt{-\/-rg} it never takes effect, so published \(r_g\) estimates, and the heritabilities printed beside them, are one-step. On a committed fixture the mode agrees with ldsc's own regression code to rounding error. \href{../docs/LDSC.md\#ldsc-equivalence}{Comparison with ldsc}.
 
@@ -846,7 +850,7 @@ For equal parental effects \(\gamma_m=\gamma_f=\gamma\) and no other phenotypic 
 
 \subsubsection{S6. What Cochran's Q keeps and discards}\label{s6-what-cochrans-q-keeps-and-discards}
 
-Equation (8) is a rotation of \((z_E,z_F)\), and \(Q\) is Cochran's heterogeneity statistic. Write \(x_a=N_a\ell^{aa}/M\), \(x_\times=\sqrt{N_EN_F}\,\ell^{EF}/M\) and \(g=\rho h_Eh_F\), and let \(a_E\), \(a_F\) and \(a_{EF}\) be the stratum intercepts and the cross-stratum intercept (\(a_{EF}=0\) without sample overlap or shared confounding). Substituting Equation (S2), the three stratum moments at a SNP are \(A=E[z_E^2]\simeq a_E+x_Eh_E^2\), \(B=E[z_F^2]\simeq a_F+x_Fh_F^2\) and \(C=E[z_Ez_F]\simeq a_{EF}+x_\times g\), and the rotation gives
+Equation (8) is a rotation of \((z_E,z_F)\), and \(Q\) is Cochran's heterogeneity statistic. The stratum moments \(A\), \(B\) and \(C\) of Section 11 follow from Equation (S2), with \(a_{EF}=0\) without sample overlap or shared confounding, and the rotation gives
 
 \[
 \begin{aligned}

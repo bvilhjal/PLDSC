@@ -1,33 +1,122 @@
-"""Render the report figures from the distributed chr22 scores and aggregate results."""
+"""Draw the report figures from the distributed chr22 scores and aggregate results.
+
+Run from the repository root with the ``plot`` extra installed:
+
+    python report/reference_figure.py
+
+The figures are drawn at their printed size: 183 mm wide, lettering of 5-7 pt in one
+sans-serif face, 8 pt bold panel letters and strokes of 0.25-1 pt.  ``figures/<name>.pdf``
+is the vector master that the LaTeX build includes unscaled; ``figures/<name>.png``
+(300 dpi) serves the Markdown edition, and ``figures/<name>_source_data.csv`` holds every
+plotted number.  On the same plotting stack, unchanged inputs rewrite identical files.
+
+Colour carries one meaning in every figure: teal is the matched score and the analyses
+that keep its information (Z and Q, the corrected correlation), rust is the European
+reference and the analyses that lose information (Z alone, the uncorrected correlation),
+ink is the standard they are compared with (both strata, population LD, the truth), and
+shades of slate are panel sizes.
+"""
+import csv
 import json
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import Rectangle
-from matplotlib.ticker import MaxNLocator
+import matplotlib
+matplotlib.use("pdf")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+from matplotlib import font_manager  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
 
-from pldsc import meta_ld_scores, meta_weights, single_reference_bias
+from pldsc import meta_ld_scores, meta_weights, single_reference_bias  # noqa: E402
 
 
 HERE = Path(__file__).resolve().parent
-INK, TEAL, RUST, GREY, GRID = "#1E3641", "#007668", "#A6472B", "#596C77", "#DCE4E6"
+FIG = HERE / "figures"
+INK, TEAL, RUST, GREY, GRID = "#1E3641", "#006B5F", "#C0582B", "#596C77", "#DCE4E6"
+SLATE, PALE = "#5B7083", "#9AA9B3"
 GROUPS = ("AFR", "EAS", "SAS", "AMR")
+WIDTH = 183 / 25.4                 # printed width in inches (two journal columns)
+LABEL, SMALL, LETTER = 7.0, 6.0, 8.0
+T21 = 2.0796138447                 # two-sided 95% t quantile with 21 df
 
 
-def frame(ax, title, grid_axis="y"):
-    ax.set_title(title, loc="left", fontsize=11, fontweight="bold", color=INK, pad=10)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#9AA9AF")
-    ax.tick_params(length=3, color="#8A9CA4")
-    ax.grid(axis=grid_axis, color=GRID, linewidth=0.6)
-    ax.set_axisbelow(True)
+def _sans():
+    for family in ("Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"):
+        try:
+            font_manager.findfont(font_manager.FontProperties(family=family), fallback_to_default=False)
+            return family
+        except ValueError:
+            continue
+    return "DejaVu Sans"
 
 
-def save(fig, name):
-    fig.savefig(HERE / name, dpi=300, facecolor="white")
+SANS = _sans()
+plt.rcParams.update({
+    "font.family": "sans-serif", "font.sans-serif": [SANS],
+    "mathtext.fontset": "custom", "mathtext.rm": SANS, "mathtext.it": f"{SANS}:italic",
+    "mathtext.bf": f"{SANS}:bold", "mathtext.sf": SANS,
+    "font.size": LABEL, "axes.labelsize": LABEL, "axes.titlesize": LABEL,
+    "xtick.labelsize": SMALL, "ytick.labelsize": SMALL, "legend.fontsize": SMALL,
+    "text.color": INK, "axes.labelcolor": INK, "xtick.color": INK, "ytick.color": INK,
+    "axes.spines.top": False, "axes.spines.right": False,
+    "axes.edgecolor": GREY, "axes.linewidth": 0.5,
+    "xtick.major.size": 2.5, "ytick.major.size": 2.5, "xtick.major.width": 0.5, "ytick.major.width": 0.5,
+    "lines.linewidth": 0.9, "lines.markersize": 3.2, "patch.linewidth": 0.5,
+    "grid.color": GRID, "grid.linewidth": 0.4,
+    "axes.unicode_minus": True, "legend.frameon": False, "pdf.fonttype": 42,
+})
+BAR = dict(elinewidth=0.75, capsize=1.6, capthick=0.75, lw=0.75)
+
+
+def row_figure(height_mm, width_ratios, wspace=0.08):
+    """One row of panels on a 183 mm page, with room above for the panel letters."""
+    height = height_mm / 25.4
+    fig, axes = plt.subplots(1, len(width_ratios), figsize=(WIDTH, height),
+                             gridspec_kw={"width_ratios": width_ratios}, layout="constrained")
+    fig.get_layout_engine().set(rect=(0.0, 0.0, 1.0, 1.0 - 13 / 72 / height), wspace=wspace,
+                                w_pad=2 / 72, h_pad=2 / 72)
+    return fig, axes
+
+
+def panel(ax, letter, heading):
+    """Register a panel letter and its short heading; save() places them."""
+    ax.panel_label = (letter, heading)
+
+
+def label_panels(fig):
+    """Bold 8 pt letters at each panel's left edge, on one baseline across the row."""
+    labelled = [ax for ax in fig.axes if hasattr(ax, "panel_label")]
+    fig.draw_without_rendering()
+    fig.set_layout_engine("none")
+    width, height = fig.bbox.width, fig.bbox.height
+    y = max(ax.get_window_extent().y1 for ax in labelled) / height + 5 / 72 / fig.get_figheight()
+    for ax in labelled:
+        letter, heading = ax.panel_label
+        x = ax.get_tightbbox().x0 / width
+        fig.text(x, y, letter, fontsize=LETTER, fontweight="bold", ha="left", va="baseline")
+        fig.text(x + 10 / 72 / fig.get_figwidth(), y, heading, fontsize=LABEL, ha="left", va="baseline")
+
+
+def category_axis(ax, positions, labels):
+    ax.set_yticks(positions, labels)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+
+
+def save(fig, name, rows):
+    """Write the vector master, the 300 dpi PNG and the plotted numbers."""
+    FIG.mkdir(exist_ok=True)
+    label_panels(fig)
+    fig.savefig(FIG / f"{name}.pdf", dpi=600, metadata={"CreationDate": None})
+    fig.savefig(FIG / f"{name}.png", dpi=300, facecolor="white")
     plt.close(fig)
+    keys = list(dict.fromkeys(k for row in rows for k in row))
+    with (FIG / f"{name}_source_data.csv").open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=keys, lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: (f"{v:.6g}" if isinstance(v, float) else v) for k, v in row.items()})
 
 
 def reference_figure():
@@ -42,8 +131,8 @@ def reference_figure():
     np.fill_diagonal(rho, 1.0)
     shares = (0.10, 0.25, 0.50)
     residuals = np.empty((len(GROUPS), len(shares)))
-    fig, (scatter, matrix) = plt.subplots(1, 2, figsize=(7.25, 3.1), gridspec_kw={"width_ratios": [1.04, 1]})
-    fig.subplots_adjust(left=0.085, right=0.985, bottom=0.18, top=0.86, wspace=0.40)
+    fig, (scatter, matrix) = row_figure(64, [1.0, 1.0], wspace=0.12)
+    rows = []
     print("Other group   Share   OLS kappa   Residual score variance (%)")
     for i, name in enumerate(GROUPS):
         for j, share in enumerate(shares):
@@ -55,66 +144,93 @@ def reference_figure():
             x, y = n * reference / n.mean(), n * matched / n.mean()
             slope = single_reference_bias(matched, reference, sample_sizes=n).kappa
             residuals[i, j] = 100 * (1 - np.corrcoef(x, y)[0, 1]**2)
+            rows.append({"panel": "b", "other_group": name, "other_share": share, "kappa_ols": slope,
+                         "residual_variance_percent": residuals[i, j]})
             print(f"{name:>11}   {share:.2f}       {slope:.3f}       {residuals[i, j]:.2f}")
             if name == "AFR" and share == 0.25:
-                scatter.scatter(x, y, s=3.5, alpha=0.16, color=TEAL, linewidths=0)
-                grid = np.array([0, x.max()])
-                scatter.plot(grid, grid, color=GREY, lw=1.25, ls="--", label="Equal scores")
-                scatter.plot(grid, y.mean() + slope * (grid - x.mean()), color=RUST, lw=1.5,
-                             label=f"Fitted slope {slope:.3f}")
-    frame(scatter, "A   75% EUR and 25% AFR")
-    scatter.set(xlim=(0, 64), ylim=(0, 64), xticks=[0, 20, 40, 60], yticks=[0, 20, 40, 60],
+                scatter.scatter(x, y, s=1.2, alpha=0.25, color=TEAL, linewidths=0, rasterized=True)
+                grid = np.array([0, 61])
+                scatter.plot(grid, grid, color=GREY, lw=0.75, ls=(0, (4, 2.5)))
+                fit = y.mean() + slope * (grid - x.mean())
+                scatter.plot(grid, fit, color=RUST, lw=1.0)
+                scatter.text(grid[1] + 1, grid[1], "Equal scores", color=GREY, fontsize=SMALL, va="center")
+                scatter.text(grid[1] + 1, fit[1], f"Fitted slope\n{slope:.3f}", color=RUST, fontsize=SMALL,
+                             va="center", linespacing=1.1)
+                pair = [{"panel": "a", "eur_score_scaled": float(a), "matched_score_scaled": float(b)}
+                        for a, b in zip(x, y)]
+    rows = pair + rows
+    panel(scatter, "a", f"75% EUR and 25% AFR, {keep.sum():,} SNPs")
+    scatter.set(xlim=(0, 74), ylim=(0, 64), xticks=[0, 20, 40, 60], yticks=[0, 20, 40, 60],
                 xlabel="EUR score, scaled by sample size", ylabel="Matched score, same scaling")
-    scatter.legend(loc="upper left", frameon=False, fontsize=8, handlelength=2)
-    frame(matrix, "B   Variation beyond EUR")
-    matrix.grid(False)
-    cmap = LinearSegmentedColormap.from_list("residual", ["#F0F6F3", "#93C9BD", "#146C65"])
-    matrix.imshow(residuals, cmap=cmap, vmin=0, vmax=9, aspect="auto", interpolation="nearest")
+    scatter.spines["bottom"].set_bounds(0, 64)
+    panel(matrix, "b", "Matched-score variation beyond the EUR score (%)")
+    cmap = LinearSegmentedColormap.from_list("residual", ["#EEF5F3", "#8CC3B7", TEAL])
+    matrix.pcolormesh(np.arange(4) - 0.5, np.arange(5) - 0.5, residuals, cmap=cmap, vmin=0, vmax=9,
+                      edgecolors="white", linewidth=0.5)
     matrix.set(xticks=range(3), xticklabels=["10%", "25%", "50%"], yticks=range(4),
-               yticklabels=GROUPS, xlabel="Other group's share of sample size")
+               yticklabels=GROUPS, xlabel="Other group's share of the sample")
+    matrix.set(xlim=(-0.5, 2.5), ylim=(3.5, -0.5))
     matrix.spines[:].set_visible(False)
     matrix.tick_params(length=0)
     for i in range(len(GROUPS)):
         for j in range(len(shares)):
             value = residuals[i, j]
-            matrix.text(j, i, f"{value:.2f}%", ha="center", va="center",
-                        color="white" if value > 7.5 else INK, fontsize=10,
+            matrix.text(j, i, f"{value:.2f}", ha="center", va="center", fontsize=LABEL,
+                        color="white" if value > 5 else INK,
                         fontweight="bold" if (i, j) == (0, 1) else "normal")
-    matrix.add_patch(Rectangle((0.52, -0.48), 0.96, 0.96, fill=False, color=RUST, lw=1.6))
-    save(fig, "reference_composition.png")
+    matrix.add_patch(Rectangle((0.53, -0.47), 0.94, 0.94, fill=False, edgecolor=RUST, lw=1.0))
+    save(fig, "reference_composition", rows)
 
 
 def asthma_figure():
     data = json.loads((HERE / "asthma_score_shape.json").read_text())
-    stats, rows = data["summary"], data["chromosomes"]
-    critical = 2.0796138447  # 95% t with 21 df
-    fig, (scale, risk) = plt.subplots(1, 2, figsize=(7.25, 3.05), gridspec_kw={"width_ratios": [0.88, 1.36]})
-    fig.subplots_adjust(left=0.10, right=0.985, bottom=0.21, top=0.84, wspace=0.40)
-    frame(scale, "A   Asthma heritability", "x")
-    for y, (key, color) in enumerate([("matched_h2", TEAL), ("eur_h2", GREY)]):
+    stats, chromosomes = data["summary"], data["chromosomes"]
+    fig, (scale, risk) = row_figure(58, [0.82, 1.5], wspace=0.10)
+    rows = []
+    panel(scale, "a", "Asthma heritability")
+    for y, (key, label, color) in enumerate([("matched_h2", "Matched score", TEAL), ("eur_h2", "EUR score", RUST)]):
         value, se = stats[key]["estimate"], stats[key]["se"]
-        scale.errorbar(value, y, xerr=critical * se, fmt="o", color=color, lw=1.7, capsize=3, ms=6)
-        scale.annotate(f"{value:.3f}", (value, y), xytext=(0, 8), textcoords="offset points",
-                       ha="center", va="bottom", fontsize=9, fontweight="bold", color=color)
-    scale.set(yticks=[0, 1], yticklabels=["Matched", "EUR"], ylim=(-0.52, 1.53),
-              xlabel="Balanced observed-scale SNP $h^2$")
-    scale.xaxis.set_major_locator(MaxNLocator(nbins=4))
-    scale.tick_params(axis="y", length=0)
-    scale.spines["left"].set_visible(False)
-    frame(risk, "B   Held-out prediction error")
-    chrom = [r["chr"] for r in rows]
-    values = np.array([100 * (r["eur_sse"] - r["matched_sse"]) / r["eur_sse"] for r in rows])
-    risk.axhline(0, color=GREY, lw=0.95)
-    risk.vlines(chrom, 0, values, colors=np.where(values >= 0, TEAL, RUST), lw=1)
-    risk.scatter(chrom, values, c=np.where(values >= 0, TEAL, RUST), s=12, zorder=3)
+        scale.errorbar(value, y, xerr=T21 * se, fmt="o", color=color, ms=3.6, **BAR)
+        scale.annotate(f"{value:.3f}", (value, y), xytext=(0, 5), textcoords="offset points",
+                       ha="center", va="bottom", fontsize=LABEL, fontweight="bold", color=color)
+        rows.append({"panel": "a", "reference": label, "h2": value, "se": se,
+                     "ci95_low": value - T21 * se, "ci95_high": value + T21 * se})
+    category_axis(scale, [0, 1], ["Matched score", "EUR score"])
+    scale.set(ylim=(-0.6, 1.6), xlim=(0.10, 0.19), xticks=[0.10, 0.13, 0.16, 0.19],
+              xlabel="SNP heritability, balanced observed scale")
+    scale.grid(axis="x")
+    panel(risk, "b", "Held-out prediction error, one chromosome at a time")
+    chrom = np.array([r["chr"] for r in chromosomes])
+    values = np.array([100 * (r["eur_sse"] - r["matched_sse"]) / r["eur_sse"] for r in chromosomes])
+    colors = np.where(values >= 0, TEAL, RUST)
+    risk.axhline(0, color=GREY, lw=0.5)
+    risk.vlines(chrom, 0, values, colors=colors, lw=0.75)
+    risk.scatter(chrom, values, c=colors, s=7, zorder=3, linewidths=0)
     gain = stats["gain_percent"]
-    risk.axvline(23.3, color=GRID, lw=1)
-    risk.errorbar(25, gain["estimate"], yerr=critical * gain["se"], color=INK,
-                  fmt="D", ms=5, capsize=3.3, lw=1.3)
-    risk.set(xticks=[1, 5, 10, 15, 20, 25], xticklabels=["1", "5", "10", "15", "20", "All"],
-             xlim=(0, 26.6), xlabel="Chromosome", ylabel="Reduction in EUR error (%)")
-    risk.yaxis.set_major_locator(MaxNLocator(nbins=5))
-    save(fig, "asthma_prediction.png")
+    risk.axvline(23.3, color=GRID, lw=0.5)
+    risk.errorbar(25, gain["estimate"], yerr=T21 * gain["se"], color=INK, fmt="D", ms=3.4, **BAR)
+    # The advantage an exact matched score would have over the best affine EUR prediction,
+    # b^2 Var_w(u) as a share of the EUR error (Supplementary Method S3), from the pooled cross-products.
+    cross = sum(np.array(r["weighted_crossproduct"]) for r in chromosomes)   # intercept, EUR, matched, z^2
+    w = cross[0, 0]
+    mean_e, mean_m = cross[0, 1] / w, cross[0, 2] / w
+    var_e, var_m = cross[1, 1] / w - mean_e**2, cross[2, 2] / w - mean_m**2
+    kappa = (cross[1, 2] / w - mean_e * mean_m) / var_e
+    exact = 100 * stats["matched_h2"]["estimate"]**2 * (var_m - kappa**2 * var_e) * w / sum(r["eur_sse"] for r in chromosomes)
+    risk.hlines(exact, 23.9, 26.1, color=TEAL, lw=0.75, ls=(0, (2, 1.5)))
+    risk.text(25, 0.029, f"Exact\nmatched score\n+{exact:.4f}", color=TEAL, fontsize=SMALL, ha="center", va="bottom",
+              linespacing=1.1)
+    risk.text(0.6, 0.118, "Matched score predicts better", color=TEAL, fontsize=SMALL, va="center")
+    risk.text(0.6, -0.105, "EUR score predicts better", color=RUST, fontsize=SMALL, va="center")
+    risk.set(xticks=[1, 5, 10, 15, 20, 25], xticklabels=["1", "5", "10", "15", "20", "Pooled"],
+             xlim=(0, 26.6), ylim=(-0.12, 0.13), yticks=[-0.1, -0.05, 0, 0.05, 0.1],
+             xlabel="Held-out chromosome", ylabel="Reduction in squared error (%)")
+    risk.grid(axis="y")
+    rows += [{"panel": "b", "chromosome": int(c), "reduction_percent": float(v)} for c, v in zip(chrom, values)]
+    rows.append({"panel": "b", "chromosome": "pooled", "reduction_percent": gain["estimate"], "se": gain["se"],
+                 "ci95_low": gain["estimate"] - T21 * gain["se"], "ci95_high": gain["estimate"] + T21 * gain["se"]})
+    rows.append({"panel": "b", "chromosome": "exact matched score (expected)", "reduction_percent": exact})
+    save(fig, "asthma_prediction", rows)
 
 
 def wilson_interval(hits, total):
@@ -128,89 +244,105 @@ def wilson_interval(hits, total):
 def simulation_figure():
     data = json.loads((HERE / "score_shape_simulation.json").read_text())
     n = data["replicates"]
-    fig, axes = plt.subplots(1, 2, figsize=(7.25, 3.0))
-    fig.subplots_adjust(left=0.13, right=0.98, bottom=0.29, top=0.83, wspace=0.35)
-    styles = [(None, "Population LD", INK, "D", 0.18), (400, "400 people", RUST, "s", 0),
-              (6000, "6,000 people", TEAL, "o", -0.18)]
-    for ax, model, title, target, limit in zip(axes, ("EUR", "matched"),
-            ("A   False positives", "B   Power"), (5, 80), ((0, 10), (0, 103))):
-        frame(ax, title, "x")
-        ax.axvline(target, ls="--", color=GREY, lw=1)
+    fig, axes = row_figure(52, [1.0, 1.0], wspace=0.10)
+    styles = [(None, "Population LD", INK, "D", 0.22), (6000, "6,000 people", SLATE, "o", 0.0),
+              (400, "400 people", PALE, "s", -0.22)]
+    rows = []
+    for ax, model, letter, heading, target, limit in zip(
+            axes, ("EUR", "matched"), "ab",
+            ("False positives: GWAS follows the EUR score", "Power: GWAS follows the matched score"),
+            (5, 80), ((0, 10), (0, 104))):
+        panel(ax, letter, heading)
+        ax.axvline(target, ls=(0, (4, 2.5)), color=GREY, lw=0.75)
         for panel_n, label, color, marker, offset in styles:
             cells = sorted((r for r in data["cells"] if r["panel_n"] == panel_n and r["generating_model"] == model),
                            key=lambda r: r["other_share"])
             hits = np.array([r["rejected_zero"] for r in cells])
             p = 100 * hits / n
             lo, hi = wilson_interval(hits, n)
-            ax.errorbar(p, np.array([2, 1, 0]) + offset, xerr=[p - lo, hi - p], color=color,
-                        fmt=marker, capsize=2, ms=4.3, lw=1.1, label=label)
-        ax.set(ylim=(-0.45, 2.48), xlim=limit, yticks=[2, 1, 0],
-               yticklabels=["90 : 10", "75 : 25", "50 : 50"] if model == "EUR" else [],
-               xlabel="E-only null rejected (%)" if model == "EUR" else "Matched pattern detected (%)")
-        ax.tick_params(axis="y", length=0)
-        ax.spines["left"].set_visible(False)
-    axes[0].set_ylabel("Simulated E : F mixture")
-    axes[0].set_xticks([0, 2.5, 5, 7.5, 10], ["0", "2.5", "5", "7.5", "10"])
-    axes[1].set_xticks([0, 20, 40, 60, 80, 100])
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3,
-               frameon=False, fontsize=8.5, title="LD reference per group", title_fontsize=8.5,
-               bbox_to_anchor=(0.51, -0.002))
-    save(fig, "score_shape_power.png")
+            ax.errorbar(p, np.array([2, 1, 0]) + offset, xerr=[p - lo, hi - p], color=color, fmt=marker,
+                        ms=3.2, **BAR)
+            if model == "EUR":
+                ax.text(hi[0] + 0.15, 2 + offset, label, color=color if color != PALE else GREY,
+                        fontsize=SMALL, va="center")
+            rows += [{"panel": letter, "reference_panel": label, "other_share": r["other_share"],
+                      "rejected": int(k), "replicates": n, "percent": float(q), "wilson_low": float(a),
+                      "wilson_high": float(b)} for r, k, q, a, b in zip(cells, hits, p, lo, hi)]
+        ax.set(ylim=(-0.5, 2.5), xlim=limit)
+        category_axis(ax, [2, 1, 0], ["90 : 10", "75 : 25", "50 : 50"] if model == "EUR" else [])
+        ax.grid(axis="x")
+    axes[0].set(xlabel="EUR-only null rejected (%)", ylabel="Simulated E : F mixture",
+                xticks=[0, 2.5, 5, 7.5, 10], xticklabels=["0", "2.5", "5", "7.5", "10"])
+    axes[1].set(xlabel="Matched pattern detected (%)", xticks=[0, 20, 40, 60, 80, 100])
+    save(fig, "score_shape_power", rows)
 
 
 def heterogeneity_figure():
     sim = json.loads((HERE / "q_heterogeneity_simulation.json").read_text())
     asthma = json.loads((HERE / "asthma_heterogeneity.json").read_text())
-    fig, axes = plt.subplots(1, 2, figsize=(7.25, 3.0))
-    fig.subplots_adjust(left=0.17, right=0.98, bottom=0.31, top=0.83, wspace=0.1)
-    rows = np.array([2, 1, 0])
+    fig, (ax, cor) = row_figure(61, [1.25, 1.0], wspace=0.10)
+    rows = []
 
-    # A: genetic covariance relative to truth (simulation) or to the two-strata estimate (asthma)
-    ax = axes[0]
-    frame(ax, "A   Genetic covariance", "x")
-    ax.axvline(1, ls="--", color=GREY, lw=1)
-    cells = [sim["P1 EUR-EAS share 0.5 rho 0.74 inf"], sim["P1 EUR-EAS share 0.85 rho 0.74 inf"]]
+    # a: genetic covariance relative to the truth (simulation) or to the two-strata estimate (asthma)
+    panel(ax, "a", "Genetic covariance from each input")
+    ax.axvline(1, ls=(0, (4, 2.5)), color=GREY, lw=0.75)
+    cells = [("Simulation\n50 : 50", sim["P1 EUR-EAS share 0.5 rho 0.74 inf"]),
+             ("Simulation\n85 : 15", sim["P1 EUR-EAS share 0.85 rho 0.74 inf"]),
+             ("Simulation 85 : 15\nintercepts 1.08, 1.0", sim["P1 EUR-EAS share 0.85 rho 0.74 inf intercepts 1.08 1.0"])]
     g = asthma["strata"]["g"]
-    real = {"strata": [g, g], "ZQ": [asthma[f"meta_{w}"]["Z_and_Q"]["g"] for w in ("inverse_variance", "sample_size")],
-            "Z": [asthma[f"meta_{w}"]["Z_only"]["g"] for w in ("inverse_variance", "sample_size")]}
-    rows_a = np.array([3, 2, 1, 0])
-    for key, label, color, marker, offset in (("strata", "Both strata", INK, "D", 0.22), ("ZQ", "Z and Q", TEAL, "o", 0),
-                                              ("Z", "Z only", RUST, "s", -0.22)):
-        x = [c[key]["g_mean"] / c[key]["g_truth"] for c in cells] + [r["estimate"] / g["estimate"] for r in real[key]]
-        err = [c[key]["g_sd"] / c[key]["g_truth"] for c in cells] + [r["se"] / g["estimate"] for r in real[key]]
-        ax.errorbar(x, rows_a + offset, xerr=err, fmt=marker, color=color, capsize=2, ms=4.3, lw=1.1, label=label)
-    ax.set(xlim=(-0.45, 1.8), ylim=(-0.55, 3.55), yticks=rows_a,
-           yticklabels=["Simulation\n50 : 50", "Simulation\n85 : 15", "Asthma\nIVW", "Asthma\nsample size"],
-           xlabel="$g$ relative to reference")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=3, frameon=False, fontsize=8.5,
-              handletextpad=0.2, columnspacing=1.0)
+    weights = (("Asthma\nIVW", "meta_inverse_variance"), ("Asthma\nsample size", "meta_sample_size"))
+    series = (("strata", None, "Both strata", INK, "D", INK),
+              ("ZQ", "Z_and_Q", "Z and Q, one intercept each", TEAL, "o", "white"),
+              ("ZQ3", "Z_and_Q_three_intercepts", "Z and Q, three intercepts", TEAL, "o", TEAL),
+              ("Z", "Z_only", "Z only", RUST, "s", RUST))
+    labels = [c[0] for c in cells] + [w[0] for w in weights]
+    positions = np.arange(len(labels))[::-1].astype(float)
+    for k, (sim_key, real_key, label, color, marker, face) in enumerate(series):
+        offset = 0.3 - 0.2 * k
+        x, err = [], []
+        for name, cell in cells:
+            x.append(cell[sim_key]["g_mean"] / cell[sim_key]["g_truth"])
+            err.append(cell[sim_key]["g_sd"] / cell[sim_key]["g_truth"])
+        for name, key in weights:
+            est = g if real_key is None else asthma[key][real_key]["g"]
+            x.append(est["estimate"] / g["estimate"])
+            err.append(est["se"] / g["estimate"])
+        ax.errorbar(x, positions + offset, xerr=err, fmt=marker, color=color, mfc=face, mec=color,
+                    mew=0.75, ms=3.2, **BAR)
+        ax.text(1.52, positions[0] + offset, label, color=color, fontsize=SMALL, va="center")
+        rows += [{"panel": "a", "row": r.replace("\n", " "), "input": label, "g_relative": float(v),
+                  "spread_relative": float(e), "spread": "SD across replicates" if i < len(cells) else "jackknife SE"}
+                 for i, (r, v, e) in enumerate(zip(labels, x, err))]
+    category_axis(ax, positions, labels)
+    ax.set(xlim=(-0.45, 2.45), ylim=(-0.6, len(labels) - 0.4), xticks=[0, 0.5, 1, 1.5],
+           xlabel="$g$ relative to the truth (simulation) or to both strata (asthma)")
+    ax.spines["bottom"].set_bounds(-0.45, 1.75)
+    ax.grid(axis="x")
 
-    # B: correlation between ancestries, before and after the within-ancestry ceiling
-    ax = axes[1]
-    frame(ax, "B   Cross-ancestry correlation", "x")
+    # b: correlation between ancestries, before and after the within-ancestry ceiling
+    panel(cor, "b", "Cross-ancestry correlation")
     one, two = sim["P2 share 0.5 within 0.8 ancestry 1.0"], sim["P2 share 0.5 within 0.8 ancestry 0.85"]
     corr = asthma["correlation"]
-    for key, real_key, label, color, marker, offset in (("naive", "naive", "Uncorrected", RUST, "s", 0.14),
-                                                         ("corrected", "corrected_both_ceilings", "Corrected", TEAL, "o", -0.14)):
+    labels_b = ["Simulation\ntruth 1.00", "Simulation\ntruth 0.85", "Asthma\nEUR and EAS"]
+    rows_b = np.array([2.0, 1.0, 0.0])
+    for key, real_key, label, color, marker, offset in (("naive", "naive", "Uncorrected", RUST, "s", 0.16),
+                                                         ("corrected", "corrected_both_ceilings", "Corrected", TEAL, "o", -0.16)):
         x = [one[f"{key}_median"], two[f"{key}_median"], corr[real_key]["estimate"]]
         err = [one[f"{key}_robust_sd"], two[f"{key}_robust_sd"], corr[real_key]["se"]]
-        ax.errorbar(x, rows + offset, xerr=err, fmt=marker, color=color, capsize=2, ms=4.6, lw=1.1, label=label)
-    ax.plot([1.0, 0.85], rows[:2], "|", color=INK, ms=24, mew=1.4)
-    ax.plot([], [], "|", color=INK, ms=9, mew=1.4, label="Truth")
-    ax.set(xlim=(0.6, 1.12), ylim=(-0.5, 2.5), yticks=rows, yticklabels=[], xlabel="Genetic correlation")
-    for y, text in zip(rows, ("Simulation, truth 1.00", "Simulation, truth 0.85", "Asthma")):
-        ax.text(0.607, y + 0.36, text, fontsize=7.5, color=GREY, va="center")
-    for a in axes:
-        a.tick_params(axis="y", length=0)
-        a.spines["left"].set_visible(False)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=3, frameon=False, fontsize=8.5,
-              handletextpad=0.2, columnspacing=1.0)
-    save(fig, "heterogeneity.png")
+        cor.errorbar(x, rows_b + offset, xerr=err, fmt=marker, color=color, ms=3.2, **BAR)
+        cor.text(x[2] + err[2] + 0.012, offset, label, color=color, fontsize=SMALL, va="center")
+        rows += [{"panel": "b", "row": r.replace("\n", " "), "input": label, "correlation": float(v),
+                  "spread": float(e), "spread_kind": "robust SD across replicates" if i < 2 else "jackknife SE"}
+                 for i, (r, v, e) in enumerate(zip(labels_b, x, err))]
+    cor.plot([1.0, 0.85], rows_b[:2], "|", color=INK, ms=11, mew=1.0)
+    cor.text(1.0, 2.38, "Truth", color=INK, fontsize=SMALL, ha="center", va="bottom")
+    category_axis(cor, rows_b, labels_b)
+    cor.set(xlim=(0.6, 1.12), ylim=(-0.5, 2.62), xlabel="Genetic correlation")
+    cor.grid(axis="x")
+    save(fig, "heterogeneity", rows)
 
 
 def main():
-    plt.rcParams.update({"font.size": 9, "font.family": "DejaVu Sans", "text.color": INK,
-                         "axes.labelcolor": INK, "xtick.color": INK, "ytick.color": INK})
     reference_figure()
     asthma_figure()
     simulation_figure()

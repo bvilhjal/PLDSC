@@ -11,6 +11,14 @@ version 1.0.
 
 - Revised the report, README and guides for readability and removed
   duplicated passages. No estimate, rule or conclusion changed.
+- Redrew the report figures at their printed width (183 mm) as vector PDFs
+  with a PNG and a CSV of plotted values each, in `report/figures/`.
+  Figure 2b now marks the gain an exact matched score would give, and
+  Figure 4a adds the three-intercept fit and the unequal-intercept arm.
+
+### Added
+
+- A methods talk built from the report, in `report/talk/`.
 
 ## [0.1.4] - 2026-12-04
 

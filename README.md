@@ -121,7 +121,7 @@ observed scale of a case-control study, so they need a prevalence-based
 conversion before comparison with liability-scale values. The
 [multi-ancestry notes](docs/MULTI_ANCESTRY.md) give the full derivation.
 
-![Estimated asthma heritability rises from 0.133 to 0.155. Prediction-error changes vary in sign across held-out chromosomes.](report/asthma_prediction.png)
+![Estimated asthma heritability rises from 0.133 to 0.155. Prediction-error changes vary in sign across held-out chromosomes.](report/figures/asthma_prediction.png)
 
 Changing the reference raises the asthma estimate but does not improve
 prediction of held-out chromosomes (report Figure 2). Left: estimates with
