@@ -60,6 +60,6 @@ scripts remain here so that the recorded configurations can be inspected
 and rerun. The [reading guide](../docs/READING_ORDER.md) distinguishes this
 historical record from current research.
 
-For regression performance and numerical parity against installed LDpred3 and
-bipred checkouts, see [ldsc_provider_parity_bench.py](ldsc_provider_parity_bench.py)
+For the overhead of the LDpred3 and bipred wrappers over pldsc's regression,
+and a check that they pass its results through unchanged, see [ldsc_provider_parity_bench.py](ldsc_provider_parity_bench.py)
 and the [LDSC guide](../docs/LDSC.md#interpretation-and-performance).

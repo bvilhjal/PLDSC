@@ -9,8 +9,10 @@ except ImportError:
     HAVE_NUMBA = False
 
 if HAVE_NUMBA:
+    import functools
     import hashlib
     import inspect
+    import threading
     from pathlib import Path
     import types
 
@@ -37,7 +39,27 @@ if HAVE_NUMBA:
         return _compile(function, False)
 
     def _jit_parallel(function):
-        return _compile(function, True)
+        kernel = _compile(function, True)
+
+        # Numba's fallback workqueue layer (all a macOS pip wheel gets) aborts
+        # the process when two Python threads launch parallel kernels at once,
+        # so launches are serialised there, as in LDpred3.
+        @functools.wraps(function)
+        def launch(*args):
+            if _serialise_parallel_launch():
+                with _launch_lock:
+                    return kernel(*args)
+            return kernel(*args)
+        return launch
+
+    _launch_lock = threading.Lock()
+
+    def _serialise_parallel_launch():
+        """True on ``workqueue``, and before the first launch fixes the layer."""
+        try:
+            return numba.threading_layer() == "workqueue"
+        except ValueError:
+            return True
 
     prange = numba.prange
 else:

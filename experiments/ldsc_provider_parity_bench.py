@@ -1,4 +1,7 @@
-"""Warm paired timings and numerical parity against LDpred3 and bipred.
+"""Warm paired timings of pldsc against the LDpred3 and bipred wrappers over it.
+
+ldpred3.ldsc_h2 and bipred.ldsc_rg call pldsc, so this measures wrapper
+overhead and checks that the wrappers pass results through unchanged.
 
 Run from a stable checkout on AC power with BLAS threads pinned:
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python experiments/ldsc_provider_parity_bench.py
@@ -70,8 +73,7 @@ def main():
     for label, path in (("pldsc univariate", Path(pldsc.__file__).parent / "ldsc.py"),
                         ("pldsc bivariate kernels", Path(pldsc.__file__).parent / "_ldsc_kernels.py"),
                         ("ldpred3 univariate", Path(ldpred3.__file__).parent / "ldsc.py"),
-                        ("bipred bivariate", Path(bipred.__file__).parent / "ldsc.py"),
-                        ("bipred bivariate kernels", Path(bipred.__file__).parent / "_ldsc_kernels.py")):
+                        ("bipred bivariate", Path(bipred.__file__).parent / "ldsc.py")):
         print(f"{label}: sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
     print(f"m={args.variants}, blocks={args.blocks}, repeats={args.repeats}, seed=723")
     rng = np.random.default_rng(723)

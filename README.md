@@ -20,7 +20,7 @@ parental effects. The API may still change before version 1.0.
 
 ## Install and run
 
-With Python 3.11 or newer, clone the repository and install it:
+With Python 3.10 or newer, clone the repository and install it:
 
 ```bash
 git clone https://github.com/bvilhjal/PLDSC.git

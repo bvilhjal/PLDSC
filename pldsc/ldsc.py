@@ -1,4 +1,5 @@
-"""Univariate LDSC, adapted from LDpred3 (commit 2f5d108).
+"""Univariate LDSC, adapted from LDpred3 (commit 2f5d108). LDpred3's
+``ldsc_h2`` now runs this code (:func:`_ldsc_h2` with ``strict=True``).
 
 The default fit is LDpred3's one-step iteratively reweighted regression with
 the weights refit in every jackknife deletion. It is not the estimator of the
@@ -39,8 +40,9 @@ class LDSCResult:
                 f"intercept={self.intercept:.3f}, mean_chi2={self.mean_chisq:.2f})")
 
 
-def _wls(x, y, w, constrain_intercept):
-    """Return WLS slope/intercept, using minimum-norm fit for singular subsets."""
+def _wls(x, y, w, constrain_intercept, min_norm=True):
+    """Return WLS slope/intercept; a singular subset gets the minimum-norm fit,
+    or NaNs with ``min_norm=False`` (LDpred3's and bipred's convention)."""
     if constrain_intercept is None:
         # Shift before centering, using values nearest zero so a downweighted
         # outlier cannot erase small differences among the other rows.
@@ -54,6 +56,8 @@ def _wls(x, y, w, constrain_intercept):
         wx = w * dx
         variance = np.dot(wx, dx)
         if variance == 0.0:
+            if not min_norm:
+                return float("nan"), float("nan")
             intercept = (y0 + my) / (1.0 + x0 * x0)
             return float(x0 * intercept), float(intercept)
         slope = np.dot(wx, dy) / variance
@@ -68,6 +72,33 @@ def _weights(pred_mean, ell_w):
     het = 1.0 / (2.0 * np.maximum(pred_mean, 1e-6) ** 2)
     over = 1.0 / np.maximum(ell_w, 1.0)
     return het * over
+
+
+def _jackknife_bounds(m, n_blocks, ld_block_ids=None):
+    """Start and stop rows of contiguous delete-one blocks.
+
+    Without LD blocks, ``min(n_blocks, m)`` near-equal row ranges (those of
+    ``np.array_split``). With ``ld_block_ids``, every LD block is its own
+    jackknife block when there are at most ``n_blocks`` of them; otherwise
+    adjacent LD blocks whose first rows fall in the same of ``n_blocks`` equal
+    row ranges are merged. A jackknife block never splits an LD block.
+    """
+    if ld_block_ids is None:
+        nb = int(min(n_blocks, m))
+        sizes = np.full(nb, m // nb, dtype=np.int64)
+        sizes[:m % nb] += 1
+        stops = np.cumsum(sizes)
+        return stops - sizes, stops
+    ids = np.asarray(ld_block_ids)
+    if ids.shape != (m,):
+        raise ValueError("ld_block_ids must have one label per row")
+    starts = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
+    if np.unique(ids[starts]).size != starts.size:
+        raise ValueError("ld_block_ids must label contiguous runs of rows, one run per LD block")
+    if starts.size > n_blocks:
+        group = starts * n_blocks // m
+        starts = starts[np.r_[True, group[1:] != group[:-1]]]
+    return starts.astype(np.int64), np.r_[starts[1:], m].astype(np.int64)
 
 
 def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
@@ -181,7 +212,7 @@ def ldsc_chi2_keep(chisq, n_eff):
 
 def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
             constrain_intercept=None, n_iter=2, ldsc_compat=False, w_ld=None,
-            ncores=1):
+            ncores=1, ld_block_ids=None):
     """Estimate SNP heritability by LD Score regression.
 
     Parameters
@@ -220,6 +251,12 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
         Number of Numba threads for the default estimator's jackknife.
         The free-intercept fit uses one weights vector per active thread.
         The NumPy fallback and ``ldsc_compat`` are serial.
+    ld_block_ids : array_like (m,), optional
+        One label per row, each LD block a contiguous run. Jackknife blocks
+        then follow LD-block boundaries and number at most the LD blocks
+        (merged into at most ``n_blocks``). Equal row ranges that split LD
+        blocks understate the SE when LD blocks are few. Not used with
+        ``ldsc_compat``.
 
     Returns
     -------
@@ -249,6 +286,8 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
     ncores = _integer_at_least("ncores", ncores, 1)
     if ldsc_compat:
         from .ldsc_compat import ldsc_h2_compat
+        if ld_block_ids is not None:
+            raise ValueError("ld_block_ids is not used with ldsc_compat=True")
         if n_iter != 2:
             raise ValueError("ldsc_compat uses ldsc's two weight updates; leave n_iter at 2")
         return ldsc_h2_compat(chisq, ld_scores, n_eff, m_snps=m_snps, w_ld=w_ld,
@@ -256,8 +295,22 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
                               constrain_intercept=constrain_intercept)
     if w_ld is not None:
         raise ValueError("w_ld is used only with ldsc_compat=True")
-    if n_blocks is None:
-        n_blocks = 100
+    return _ldsc_h2(chisq, ld_scores, n_eff, m_snps=m_snps,
+                    n_blocks=100 if n_blocks is None else n_blocks,
+                    constrain_intercept=constrain_intercept, n_iter=n_iter,
+                    ncores=ncores, ld_block_ids=ld_block_ids)
+
+
+def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
+             n_iter, ncores=1, ld_block_ids=None, strict=False):
+    """The default estimator of :func:`ldsc_h2`, and LDpred3's ``ldsc_h2``.
+
+    ``strict=True`` keeps LDpred3's conventions: no warning when ``m_snps``
+    defaults to the row count, a free intercept needs two distinct predictor
+    values even on one row, and an unidentified fit (full data or a
+    jackknife deletion) gives NaN rather than minimum-norm coefficients, so
+    the SEs are NaN.
+    """
     # Validate before a malformed N or control can resemble a valid null fit.
     chisq = np.asarray(chisq, dtype=float)
     ell = np.asarray(ld_scores, dtype=float)
@@ -280,15 +333,15 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
     if constrain_intercept is not None:
         constrain_intercept = _finite_control("constrain_intercept",
                                               constrain_intercept)
-    if m_snps is None:
+    if m_snps is None and not strict:
         warnings.warn(
             f"ldsc_h2: m_snps not given, so M defaults to the {m} regression rows. h2 scales with M; "
             "pass the number of variants summed into each LD score (ldsc publishes M_5_50)",
-            UserWarning, stacklevel=2)
+            UserWarning, stacklevel=3)
     M = float(m_snps if m_snps is not None else m)
 
     x = N * ell / M               # slope on x is h2 directly
-    if constrain_intercept is None and m >= 2 and np.ptp(x) == 0.0:
+    if constrain_intercept is None and (strict or m >= 2) and np.ptp(x) == 0.0:
         raise ValueError(
             "LD scores (times N) have no variation across variants, so the "
             "LDSC slope and intercept are not jointly identified; provide "
@@ -302,23 +355,23 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
         slope = intercept = 0.0
         for _ in range(n_iter + 1):
             w = _weights(pred, li)
-            slope, intercept = _wls(xi, yi, w, constrain_intercept)
+            slope, intercept = _wls(xi, yi, w, constrain_intercept, min_norm=not strict)
+            if not np.isfinite(slope):
+                break
             pred = np.maximum(intercept + slope * xi, 1.0)
         return slope, intercept
 
     h2, intercept = fit()
+    if not (np.isfinite(h2) and np.isfinite(intercept)):
+        raise ValueError("LD-score regression did not identify finite coefficients")
 
-    nb = int(min(n_blocks, m))
+    starts, stops = _jackknife_bounds(m, n_blocks, ld_block_ids)
+    nb = int(starts.size)
     if nb < 2:
         # One block has no delete-a-block uncertainty estimate.
         h2_se = float("nan")
         int_se = 0.0 if constrain_intercept is not None else float("nan")
     else:
-        # np.array_split's contiguous ranges: the first m % nb get one extra.
-        sizes = np.full(nb, m // nb, dtype=np.int64)
-        sizes[:m % nb] += 1
-        stops = np.cumsum(sizes)
-        starts = stops - sizes
         h2_jk = np.empty(nb)
         int_jk = np.empty(nb)
         singular = np.zeros(nb, dtype=np.bool_)
@@ -330,6 +383,10 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
             with _pinned_threads(min(ncores, nb)) as n_threads:
                 kernel = _jackknife_fits_par if n_threads > 1 else _jackknife_fits_jit
                 kernel(*args, n_threads)
+            if strict:
+                # LDpred3 leaves an unidentified deletion without an estimate.
+                h2_jk[singular] = int_jk[singular] = np.nan
+                singular[:] = False
         else:
             singular[:] = True
         for b in np.flatnonzero(singular):

@@ -12,7 +12,7 @@ design and reference population.
 
 ## Install and try it
 
-With Python 3.11 or newer, clone the repository and install PLDSC; pip
+With Python 3.10 or newer, clone the repository and install PLDSC; pip
 installs allelign automatically:
 
 ```bash
@@ -440,9 +440,10 @@ neither estimator implements partitioned h².
 `ncores` (or `--ncores`) runs deletions of the default fits in parallel; the
 NumPy fallback and the compat mode are serial. Each univariate worker uses
 one float64 weight per regression variant as scratch space. Compilation and
-cache setup slow the first call. When LDpred3 and bipred are installed, a
-paired warm timing and parity driver compares against them; on macOS it
-requires AC power and Low Power Mode off:
+cache setup slow the first call. `ldpred3.ldsc_h2` and `bipred.ldsc_rg` call
+pldsc; when both are installed, a paired warm timing driver measures their
+wrapper overhead and checks that they return pldsc's results unchanged. On
+macOS it requires AC power and Low Power Mode off:
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \

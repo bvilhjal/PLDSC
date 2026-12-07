@@ -1,4 +1,5 @@
-"""Bivariate LDSC, adapted from bipred (commit fa211a1).
+"""Bivariate LDSC, adapted from bipred (commit fa211a1). bipred's ``ldsc_rg``
+now runs this code (:func:`_rg_fit`).
 
 The delete-block fits (weights refit in every deletion) and their
 conservative singularity fallback match bipred, not the reference ldsc
@@ -11,7 +12,7 @@ import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _pinned_threads
 from ._common import _as_n_vector, _finite_control, _integer_at_least
-from .ldsc import _weights, _wls
+from .ldsc import _jackknife_bounds, _weights, _wls
 from ._ldsc_kernels import _jackknife_fits, _jackknife_fits_par
 
 def _require_slope_information(x, constrain):
@@ -27,13 +28,13 @@ def _require_slope_information(x, constrain):
             "constrained-intercept LDSC requires a nonzero slope predictor")
 
 
-def _fit_slope(y, x, ell_w, n_iter, constrain):
+def _fit_slope(y, x, ell_w, n_iter, constrain, min_norm=True):
     """Iterated WLS of y on x with LDSC heteroscedasticity/overcounting weights."""
     _require_slope_information(x, constrain)
     pred = np.ones_like(y)
     slope = intercept = 0.0
     for _ in range(n_iter + 1):
-        slope, intercept = _wls(x, y, _weights(pred, ell_w), constrain)
+        slope, intercept = _wls(x, y, _weights(pred, ell_w), constrain, min_norm=min_norm)
         pred = np.maximum(intercept + slope * x, 1.0)
     return slope, intercept
 
@@ -123,7 +124,7 @@ class LDSCRgResult:
 
 def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
             n_blocks=200, n_iter=2, constrain_intercept=None, ncores=1,
-            ldsc_compat=False, w_ld=None, _input_is_z=False):
+            ldsc_compat=False, w_ld=None, ld_block_ids=None, _input_is_z=False):
     """Genetic correlation by cross-trait LD Score regression.
 
     ``beta_hat1`` and ``beta_hat2`` are LDpred3-standardized marginal effects,
@@ -135,7 +136,12 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     ``m_snps``. If regression rows are a subset, retain the full score-map
     count in ``m_snps``; the default is the number of supplied rows. Sample
     sizes can be scalar or per variant. All arrays must be allele-aligned and
-    in genomic order: contiguous rows define the jackknife blocks.
+    in genomic order: contiguous rows define the jackknife blocks. Pass
+    ``ld_block_ids`` (one label per row, each LD block a contiguous run) when
+    the LD blocks are known: jackknife blocks then follow LD-block boundaries
+    and number at most the LD blocks. Equal row ranges that split LD blocks
+    understate the SE when LD blocks are fewer than ``n_blocks`` (0.76 of the
+    empirical SD with 200 ranges over 48 LD blocks, in bipred's simulations).
 
     The fit regresses z1*z2 on sqrt(N1*N2)*ell/M and fits both marginal
     heritabilities on the common rows. The slope is genetic covariance and
@@ -156,7 +162,8 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     software instead (:func:`pldsc.ldsc_compat.ldsc_rg_compat`): one-step
     fits as in ``ldsc --rg``, separate ``w_ld`` scores (default
     ``ld_scores``), fixed-weight jackknife and ldsc's ratio jackknife for rg.
-    It requires ``m_snps`` and ignores ``ncores``.
+    It requires ``m_snps``, ignores ``ncores`` and does not take
+    ``ld_block_ids``.
     """
     b1 = _as_finite_vector(beta_hat1, "beta_hat1")
     b2 = _as_finite_vector(beta_hat2, "beta_hat2")
@@ -176,6 +183,9 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     M = float(m) if m_snps is None else _as_finite_scalar(
         m_snps, "m_snps", positive=True)
     n_blocks = _integer_at_least("n_blocks", n_blocks, 1)
+    if ldsc_compat and ld_block_ids is not None:
+        raise ValueError("ld_block_ids is not used with ldsc_compat=True")
+    starts, stops = _jackknife_bounds(m, n_blocks, ld_block_ids)
     n_iter = _integer_at_least("n_iter", n_iter, 0)
     ncores = _integer_at_least("ncores", ncores, 1)
     if constrain_intercept is not None:
@@ -185,7 +195,6 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
         raise ValueError("w_ld is used only with ldsc_compat=True")
 
     z1 = b1.copy() if _input_is_z else _z_from_standardized(b1, N1, "beta_hat1")
-    chi1 = z1 * z1
     z2 = b2.copy() if _input_is_z else _z_from_standardized(b2, N2, "beta_hat2")
     if ldsc_compat:
         from .ldsc_compat import ldsc_rg_compat
@@ -193,17 +202,35 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
             raise ValueError("ldsc_compat uses ldsc's two weight updates; leave n_iter at 2")
         return ldsc_rg_compat(z1, z2, ell, N1, N2, m_snps=m_snps, w_ld=w_ld,
                               n_blocks=n_blocks, constrain_intercept=constrain_intercept)
-    chi2 = z2 * z2
-    cross = z1 * z2
-    if not (np.all(np.isfinite(chi1)) and np.all(np.isfinite(chi2))
-            and np.all(np.isfinite(cross))):
-        raise ValueError("z scores are too large to form finite regression statistics")
+    design = _rg_design(z1, z2, N1, N2, ell, M)
     del z1, z2
+    if not all(np.all(np.isfinite(v)) for v in design[:3]):
+        raise ValueError("z scores are too large to form finite regression statistics")
+    fit = _rg_fit(*design, starts, stops, n_iter, constrain_intercept, ncores)
+    return LDSCRgResult(rg=fit["rg"], rg_se=fit["rg_se"], gcov=fit["gcov"],
+                        gcov_intercept=fit["intercept"], h2=fit["h2"],
+                        constrain_intercept=constrain_intercept,
+                        gcov_intercept_se=fit["intercept_se"],
+                        n_jackknife_blocks=fit["n_blocks"], gcov_se=fit["gcov_se"],
+                        h2_se=fit["h2_se"])
+
+
+def _rg_design(z1, z2, N1, N2, ell, M):
+    """Responses ``z1^2, z2^2, z1 z2``, predictors ``N ell / M`` and weights' ``ell``."""
     sqrt_n1n2 = np.sqrt(N1) * np.sqrt(N2)
-    x1 = N1 * ell / M
-    x2 = N2 * ell / M
-    xc = sqrt_n1n2 * ell / M
-    ell_w = np.maximum(ell, 1.0)
+    return (z1 * z1, z2 * z2, z1 * z2, N1 * ell / M, N2 * ell / M,
+            sqrt_n1n2 * ell / M, np.maximum(ell, 1.0))
+
+
+def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
+            constrain_intercept, ncores, min_norm=True):
+    """Full-data fit and delete-a-block jackknife of :func:`ldsc_rg`.
+
+    Shared by bipred's ``ldsc_rg``, which passes ``min_norm=False``. Returns
+    the point estimates (``h2`` as a pair), ``rg`` and the jackknife SEs.
+    ``starts``/``stops`` are :func:`pldsc.ldsc._jackknife_bounds`.
+    """
+    m = x1.shape[0]
 
     def fit(sel):
         # Gather each selected column exactly once. The jackknife calls this nb
@@ -211,8 +238,8 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
         # and copy several extra length-m arrays per delete-a-block replicate.
         ell_s = ell_w[sel]
         x1s, x2s, xcs, cross_s = x1[sel], x2[sel], xc[sel], cross[sel]
-        h1, i1 = _fit_slope(chi1[sel], x1s, ell_s, n_iter, None)
-        h2, i2 = _fit_slope(chi2[sel], x2s, ell_s, n_iter, None)
+        h1, i1 = _fit_slope(chi1[sel], x1s, ell_s, n_iter, None, min_norm)
+        h2, i2 = _fit_slope(chi2[sel], x2s, ell_s, n_iter, None, min_norm)
         _require_slope_information(xcs, constrain_intercept)
         pred1 = np.maximum(i1 + h1 * x1s, 1.0)
         pred2 = np.maximum(i2 + h2 * x2s, 1.0)
@@ -227,7 +254,7 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
         for _ in range(n_iter + 1):
             variance = pred1 * pred2 + pred_cross * pred_cross
             w = 1.0 / (ell_s * np.maximum(variance, 1e-6))
-            gcov, ic = _wls(xcs, cross_s, w, constrain_intercept)
+            gcov, ic = _wls(xcs, cross_s, w, constrain_intercept, min_norm=min_norm)
             pred_cross = ic + gcov * xcs
         return h1, h2, gcov, ic
 
@@ -242,19 +269,13 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
 
     rg = gcov / np.sqrt(h1 * h2) if h1 > 0.0 and h2 > 0.0 else float("nan")
 
-    nb = int(min(n_blocks, m))
+    nb = int(starts.size)
     rg_jk = []
     intercept_jk = []
     h1_jk, h2_jk, gcov_jk = [], [], []
     jackknife_valid = nb >= 2
     if nb >= 2:
         full = np.arange(m)
-        # ``array_split`` yields contiguous ranges, so delete-a-block is two
-        # contiguous slices of the index vector rather than a length-m boolean
-        # mask rebuilt (and re-scanned by every gather) for each of nb blocks.
-        splits = np.array_split(full, nb)
-        starts = np.asarray([s[0] for s in splits], dtype=np.int64)
-        stops = np.asarray([s[-1] + 1 for s in splits], dtype=np.int64)
         # Keep the full-data point estimate on the reference route. Only the
         # repeated jackknife fits enter the compiled, allocation-free loop.
         native = None
@@ -291,15 +312,11 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
         values = np.asarray(values)
         return float(np.sqrt((nb - 1) / nb * np.sum((values - values.mean()) ** 2)))
 
-    rg_se = jackknife_se(rg_jk) if np.isfinite(rg) else float("nan")
-
-    return LDSCRgResult(rg=float(rg), rg_se=rg_se, gcov=float(gcov),
-                        gcov_intercept=float(ic), h2=(float(h1), float(h2)),
-                        constrain_intercept=constrain_intercept,
-                        gcov_intercept_se=jackknife_se(intercept_jk),
-                        n_jackknife_blocks=nb, gcov_se=jackknife_se(gcov_jk),
-                        h2_se=(jackknife_se(h1_jk), jackknife_se(h2_jk)))
-
+    return dict(rg=float(rg), gcov=float(gcov), intercept=float(ic),
+                h2=(float(h1), float(h2)), n_blocks=nb,
+                rg_se=jackknife_se(rg_jk) if np.isfinite(rg) else float("nan"),
+                intercept_se=jackknife_se(intercept_jk), gcov_se=jackknife_se(gcov_jk),
+                h2_se=(jackknife_se(h1_jk), jackknife_se(h2_jk)))
 
 
 def ldsc_rg_z(z1, z2, ld_scores, n_eff1, n_eff2, **kwargs):

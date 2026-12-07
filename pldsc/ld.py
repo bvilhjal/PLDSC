@@ -12,7 +12,7 @@ IntVector = NDArray[np.intp]
 
 
 def _as_genotype_matrix(genotypes: ArrayLike, *, copy: bool = False) -> FloatMatrix:
-    values = np.array(genotypes, dtype=np.float64, copy=True if copy else None)
+    values = (np.array if copy else np.asarray)(genotypes, dtype=np.float64)
     if values.ndim != 2:
         raise ValueError("genotypes must have shape (samples, variants)")
     if values.shape[0] < 3 or values.shape[1] == 0:

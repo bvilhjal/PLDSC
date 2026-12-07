@@ -7,12 +7,12 @@ name = "pldsc"
 dynamic = ["version"]
 description = "Univariate and bivariate LD Score regression and population structure research"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 license = "MIT"
 authors = [
     { name = "Bjarni J. Vilhjalmsson" },
 ]
-dependencies = ["numpy>=2.0", "allelign>=0.1.0.dev8"]
+dependencies = ["numpy>=1.21", "allelign>=0.1.0.dev8"]
 
 [project.scripts]
 pldsc = "pldsc.cli:main"

@@ -1,6 +1,6 @@
 # Contributing
 
-Use Python 3.11 or newer. From a PLDSC checkout, install the package in
+Use Python 3.10 or newer. From a PLDSC checkout, install the package in
 editable mode with the test and optional acceleration dependencies:
 
 ```bash

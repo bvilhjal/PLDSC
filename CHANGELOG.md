@@ -7,8 +7,22 @@ version 1.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Covariate-adjusted LD scores no longer fail on NumPy 1.x (`copy=None`).
+- Parallel jackknife launches are serialised on Numba's workqueue threading
+  layer, which aborts when two threads launch at once.
+
 ### Changed
 
+- PLDSC is now the family's only LDSC implementation: ldpred3's `ldsc_h2` and
+  bipred's `ldsc_rg` run its regression, jackknife and kernels, with their
+  results unchanged to the last bit (version 0.1.5).
+- Supports Python 3.10 and NumPy 1.21 or newer (was 3.11 and 2.0).
+- `_finite_control` and `_integer_at_least` come from allelign instead of a
+  local copy; messages are unchanged.
+- `experiments/ldsc_provider_parity_bench.py` now measures the wrapper
+  overhead of ldpred3 and bipred over pldsc.
 - Revised the report, README and guides for readability and removed
   duplicated passages. No estimate, rule or conclusion changed.
 - Redrew the report figures at their printed width (183 mm) as vector PDFs
@@ -18,6 +32,10 @@ version 1.0.
 
 ### Added
 
+- `ldsc_h2` and `ldsc_rg` accept `ld_block_ids` (one label per row, each LD
+  block a contiguous run). Jackknife blocks then follow LD-block boundaries
+  instead of splitting them; equal row ranges understate the SE when LD blocks
+  are few. Ported from bipred.
 - A methods talk built from the report, in `report/talk/`.
 
 ## [0.1.4] - 2026-12-04

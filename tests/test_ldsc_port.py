@@ -159,6 +159,98 @@ def test_bivariate_nearly_constant_design_falls_back_stably(monkeypatch):
         ldsc_rg_z(z1, z2, np.ones(80), 10000, 12000, m_snps=400)
 
 
+def test_siblings_delegate_to_this_regression():
+    # ldpred3.ldsc_h2 and bipred.ldsc_rg run pldsc's fit and jackknife, so on
+    # identified data they agree with pldsc to the last bit.
+    l = pytest.importorskip("ldpred3.ldsc")
+    b = pytest.importorskip("bipred.ldsc")
+    ell, n1, n2, z1, z2 = _data(1003)
+    beta1, beta2 = z1 / np.sqrt(n1 + z1*z1), z2 / np.sqrt(n2 + z2*z2)
+    ids = np.repeat(np.arange(23), np.diff(np.r_[0, np.linspace(0, 1003, 24).astype(int)[1:]]))
+    for c in (None, 1.0):
+        kwargs = dict(m_snps=4000, n_blocks=50, constrain_intercept=c)
+        assert l.ldsc_h2(z1*z1, ell, n1, **kwargs) == ldsc_h2(z1*z1, ell, n1, **kwargs)
+    for c, block_ids, ncores in ((None, None, 1), (0.0, None, 2), (None, ids, 3)):
+        kwargs = dict(m_snps=4000, constrain_intercept=c, ncores=ncores, ld_block_ids=block_ids)
+        ours = asdict(ldsc_rg(beta1, beta2, ell, n1, n2, **kwargs))
+        theirs = asdict(b.ldsc_rg(beta1, beta2, ell, n1, n2, **kwargs))
+        for name in ours.keys() & theirs.keys():
+            np.testing.assert_array_equal(ours[name], theirs[name], err_msg=name)
+
+
+def test_ld_block_ids_set_the_jackknife_blocks(monkeypatch):
+    """Known LD blocks set the jackknife blocks; point estimates do not move."""
+    from pldsc import bivariate, ldsc as univariate
+    from pldsc.ldsc import _jackknife_bounds
+
+    sizes = [37, 80, 12, 55, 101, 23, 64, 9, 70, 41, 33]
+    m = sum(sizes)
+    ids = np.repeat(np.arange(len(sizes)) * 7 + 3, sizes)     # any labels, contiguous runs
+    edges = np.r_[0, np.cumsum(sizes)]
+    starts, stops = _jackknife_bounds(m, 200, ids)
+    np.testing.assert_array_equal(starts, edges[:-1])
+    np.testing.assert_array_equal(stops, edges[1:])
+    ell, n1, n2, z1, z2 = _data(m)
+    nb = len(sizes)
+
+    def jackknife(values):
+        values = np.asarray(values)
+        return np.sqrt((nb - 1) / nb * np.sum((values - values.mean()) ** 2))
+
+    default = ldsc_h2(z1*z1, ell, n1, m_snps=m)
+    aligned = ldsc_h2(z1*z1, ell, n1, m_snps=m, ld_block_ids=ids)
+    assert (aligned.h2, aligned.intercept) == (default.h2, default.intercept)
+    deletes = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        keep = np.r_[0:a, b:m]
+        deletes.append(ldsc_h2(z1[keep]**2, ell[keep], n1[keep], m_snps=m, n_blocks=1).h2)
+    assert aligned.h2_se == pytest.approx(jackknife(deletes), rel=1e-9)
+
+    default = ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=m)
+    aligned = ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=m, ld_block_ids=ids)
+    assert default.n_jackknife_blocks == 200 and aligned.n_jackknife_blocks == nb
+    assert (aligned.rg, aligned.gcov, aligned.h2) == (default.rg, default.gcov, default.h2)
+    deletes = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        keep = np.r_[0:a, b:m]
+        deletes.append(ldsc_rg_z(z1[keep], z2[keep], ell[keep], n1[keep], n2[keep],
+                                 m_snps=m, n_blocks=1).rg)
+    assert aligned.rg_se == pytest.approx(jackknife(deletes), rel=1e-9)
+
+    monkeypatch.setattr(univariate, "HAVE_NUMBA", False)
+    monkeypatch.setattr(bivariate, "HAVE_NUMBA", False)
+    assert ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=m, ld_block_ids=ids).rg_se == pytest.approx(
+        aligned.rg_se, rel=1e-9)
+    with pytest.raises(ValueError, match="ldsc_compat"):
+        ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=m, ld_block_ids=ids, ldsc_compat=True)
+    with pytest.raises(ValueError, match="ldsc_compat"):
+        ldsc_h2(z1*z1, ell, n1, m_snps=m, ld_block_ids=ids, ldsc_compat=True)
+
+
+def test_ld_block_ids_merge_whole_blocks_and_are_validated():
+    from pldsc.ldsc import _jackknife_bounds
+
+    sizes = np.random.default_rng(2).integers(1, 40, 300)
+    m = int(sizes.sum())
+    ids = np.repeat(np.arange(sizes.size), sizes)
+    edges = set(np.r_[0, np.cumsum(sizes)].tolist())
+    for n_blocks in (1, 7, 50, 299, 300, 1000):
+        starts, stops = _jackknife_bounds(m, n_blocks, ids)
+        assert 1 <= starts.size <= min(n_blocks, sizes.size)
+        assert starts[0] == 0 and stops[-1] == m
+        np.testing.assert_array_equal(starts[1:], stops[:-1])
+        assert set(starts.tolist()) <= edges          # no LD block is split
+    # Without LD blocks the layout is np.array_split's.
+    starts, stops = _jackknife_bounds(m, 200)
+    splits = np.array_split(np.arange(m), 200)
+    np.testing.assert_array_equal(starts, [s[0] for s in splits])
+    np.testing.assert_array_equal(stops, [s[-1] + 1 for s in splits])
+    with pytest.raises(ValueError, match="one label per row"):
+        _jackknife_bounds(5, 10, np.array([0, 0, 1, 1]))
+    with pytest.raises(ValueError, match="contiguous"):
+        _jackknife_bounds(5, 10, np.array([0, 0, 1, 1, 0]))
+
+
 def _tables():
     ell, n1, n2, z1, z2 = _data()
     m = len(ell)
