@@ -1,0 +1,145 @@
+% PLDSC technical report: one volume for the methods, the evidence and the
+% research record. Chapters live in report/chapters/; build as described in
+% report/README.md (tectonic pldsc-report.tex).
+\documentclass[11pt,a4paper,openany]{report}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,graphicx,booktabs,longtable,array,calc}
+\usepackage[top=23mm,bottom=22mm,left=24mm,right=24mm,headheight=14pt]{geometry}
+\usepackage{microtype,xcolor,fancyhdr,etoolbox,caption,needspace,titlesec}
+\usepackage{fvextra}
+\usepackage{newunicodechar}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{17475C}
+\hypersetup{colorlinks=true,allcolors=ink,pdftitle={Which LD score matches a GWAS? PLDSC technical report},
+  pdfsubject={PLDSC methods, simulations, applications and research record},bookmarksnumbered=true}
+% Chapters are numbered; sections carry their numbers in their titles (6.1, S1, B.4).
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{1}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.44em plus 0.08em minus 0.04em}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\LTpre}{0.2em}
+\setlength{\LTpost}{0.3em}
+\captionsetup{labelformat=empty,justification=raggedright,singlelinecheck=false,
+  font=normalsize,skip=0pt}
+\AtBeginEnvironment{longtable}{\setlength{\LTcapwidth}{\linewidth}
+  \Needspace{12\baselineskip}\small}
+\newcommand{\tightlist}{\setlength{\itemsep}{0.35em}\setlength{\parskip}{0pt}}
+\providecommand{\real}[1]{#1}
+\newcounter{none}
+% Long file and function names may break after an underscore.
+\DeclareRobustCommand{\_}{\textunderscore\allowbreak}
+\pdfstringdefDisableCommands{\def\_{\textunderscore}}
+% Figures are drawn at their printed width (183 mm) and included unscaled.
+\newcommand{\pandocbounded}[1]{\makebox[\linewidth][c]{#1}}
+\fvset{fontsize=\small,breaklines=true}
+\titleformat{\chapter}[hang]{\normalfont\huge\bfseries\color{ink}\raggedright}{\thechapter.}{0.45em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{1.1em}
+\titleformat{\section}{\normalfont\Large\bfseries\color{ink}}{}{0pt}{}
+\titleformat{\subsection}{\normalfont\large\bfseries}{}{0pt}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{}{0pt}{}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily PLDSC technical report}
+\fancyhead[R]{\small\sffamily\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\chaptermark}[1]{\markboth{\ifnum\value{chapter}>0 \thechapter.\ \fi#1}{}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+% The appended research records use plain-text symbols; print them as mathematics.
+\newunicodechar{²}{\ensuremath{^{2}}}
+\newunicodechar{¹}{\ensuremath{^{1}}}
+\newunicodechar{⁵}{\ensuremath{^{5}}}
+\newunicodechar{⁶}{\ensuremath{^{6}}}
+\newunicodechar{⁻}{\ensuremath{^{-}}}
+\newunicodechar{⁺}{\ensuremath{^{+}}}
+\newunicodechar{ᵀ}{\ensuremath{^{\top}}}
+\newunicodechar{₁}{\ensuremath{_{1}}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{→}{\ensuremath{\to}}
+\newunicodechar{←}{\ensuremath{\leftarrow}}
+\newunicodechar{⇒}{\ensuremath{\Rightarrow}}
+\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{≲}{\ensuremath{\lesssim}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≠}{\ensuremath{\neq}}
+\newunicodechar{≡}{\ensuremath{\equiv}}
+\newunicodechar{∝}{\ensuremath{\propto}}
+\newunicodechar{∈}{\ensuremath{\in}}
+\newunicodechar{∞}{\ensuremath{\infty}}
+\newunicodechar{√}{\ensuremath{\surd}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+\newunicodechar{∎}{\ensuremath{\square}}
+\newunicodechar{✓}{\ensuremath{\checkmark}}
+\newunicodechar{Σ}{\ensuremath{\Sigma}}
+\newunicodechar{Π}{\ensuremath{\Pi}}
+\newunicodechar{α}{\ensuremath{\alpha}}
+\newunicodechar{β}{\ensuremath{\beta}}
+\newunicodechar{δ}{\ensuremath{\delta}}
+\newunicodechar{ε}{\ensuremath{\varepsilon}}
+\newunicodechar{η}{\ensuremath{\eta}}
+\newunicodechar{κ}{\ensuremath{\kappa}}
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{ν}{\ensuremath{\nu}}
+\newunicodechar{π}{\ensuremath{\pi}}
+\newunicodechar{ρ}{\ensuremath{\rho}}
+\newunicodechar{σ}{\ensuremath{\sigma}}
+\newunicodechar{τ}{\ensuremath{\tau}}
+\newunicodechar{χ}{\ensuremath{\chi}}
+\newunicodechar{ω}{\ensuremath{\omega}}
+\newunicodechar{ℓ}{\ensuremath{\ell}}
+\newunicodechar{ĥ}{\ensuremath{\hat h}}
+\newunicodechar{ĝ}{\ensuremath{\hat g}}
+\newunicodechar{ḡ}{\ensuremath{\bar g}}
+\newunicodechar{Ē}{\ensuremath{\bar E}}
+\raggedbottom
+\begin{document}
+\pagenumbering{roman}
+\begin{titlepage}
+\vspace*{30mm}
+{\Huge\bfseries\color{ink} Which LD score matches a GWAS?\par}
+\vspace{6mm}
+{\Large PLDSC technical report: methods, simulations, applications\\ and the research record\par}
+\vspace{12mm}
+{\large PLDSC 0.1.5, 8 December 2026\par}
+\vspace{20mm}
+\begin{minipage}{0.86\linewidth}\normalsize
+This volume is the one report of the PLDSC repository. Chapters 1--12 give the
+methods, the simulations against known truth, the reference-panel measurements and
+the GBMI asthma analyses. Appendix A holds the supplementary methods for those
+chapters, Appendix B the multi-ancestry derivations and the complete chromosome 22
+grid, Appendix C the theory of the earlier mixed-model-matched score, Appendix D the
+record of every experiment, Appendix E the directions considered and their prior art,
+and Appendix F lists the documents this volume replaces.
+\end{minipage}
+\end{titlepage}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/00-summary}
+\input{chapters/01-ordinary-ldsc}
+\input{chapters/02-meta-analysis-score}
+\input{chapters/03-wrong-reference}
+\input{chapters/04-chr22-panels}
+\input{chapters/05-autosomes}
+\input{chapters/06-gbmi-asthma}
+\input{chapters/07-mixed-model-score}
+\input{chapters/08-structure-enrichment-relatives}
+\input{chapters/09-biological-interpretation}
+\input{chapters/10-distinguishing-scores}
+\input{chapters/11-cochrans-q}
+\input{chapters/12-reproducing}
+\appendix
+\renewcommand{\chaptermark}[1]{\markboth{Appendix \thechapter.\ #1}{}}
+\input{chapters/appA-supplementary-methods}
+\input{chapters/appB-multi-ancestry}
+\input{chapters/appC-mixed-model-theory}
+\input{chapters/appD-experiment-record}
+\input{chapters/appE-directions-prior-art}
+\input{chapters/appF-retired-documents}
+\end{document}

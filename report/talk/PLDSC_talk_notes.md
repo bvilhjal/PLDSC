@@ -49,7 +49,7 @@ Key points to mention
 
 [STORY: how this started and what we expected. Ask the PI; do not invent.] The record: PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD score to the mixed-model association test. On 19 July we archived it, because a within-family kill test showed no advantage over PC-adjusted local scores. A strategy review on 24 September asked what the code was good for, and the answer was multi-ancestry meta-analysis. Genome-wide kappa and the GBMI asthma reanalysis came on 8 October, Cochran's Q on 20 November. Dry line, said without a smile: the project was archived on 19 July at an honest endpoint; this talk is about what happened after the endpoint. 1.30
 
-Source: git log of bvilhjal/PLDSC from 17 July 2026; report Section 7
+Source: git log of bvilhjal/PLDSC from 17 July 2026; report Chapter 7
 
 ### Slide 3 — Meta-analyses mix ancestries; LD scores do not *(background)*
 
@@ -74,7 +74,7 @@ Key points to mention
 
 The expected chi-square at SNP j is an intercept plus N times the LD score over M, times heritability. The LD score counts how much the SNP tags its neighbours: the sum of squared correlations. A SNP that tags more causal variants shows more association, and the slope of that relationship is SNP heritability. The LD score has to be the tagging in the GWAS sample. With one population we take it from a panel of that population. With a meta-analysis across ancestries, whose LD is it? 4.15
 
-Source: Bulik-Sullivan et al., Nat Genet 2015; report Section 1, Equation 1
+Source: Bulik-Sullivan et al., Nat Genet 2015; report Chapter 1, Equation 1
 
 **Take-home:** So the slope is h² only if ℓ is the LD of the people in the GWAS.
 
@@ -105,7 +105,7 @@ Key points to mention
 
 Left to right. The meta-analysis tells us each group's effective sample size at each SNP and how it weighted them: sample size or inverse variance. Reference panels give the LD score within each group and the cross-group score, the tagging two groups share. The matched score weights those exactly as the meta-analysis weighted the z scores. Then two comparisons with the European score: kappa, how much the slope changes, and theta-perp, whether the data can tell the two apart. 7.00
 
-Source: Report Sections 2 and 3; pldsc.meta_weights, pldsc.meta_ld_scores, pldsc.single_reference_bias
+Source: Report Chapters 2 and 3; pldsc.meta_weights, pldsc.meta_ld_scores, pldsc.single_reference_bias
 
 ### Slide 7 — Same EUR score, different matched score *(method)*
 
@@ -131,7 +131,7 @@ Key points to mention
 
 With sample-size weights and equal heritabilities the matched score is the first group's share squared times its LD score, plus the second group's share squared times its own, plus twice the product of shares times rho times the cross score. Simply averaging the two LD scores gets both the weights and the shared term wrong. The general form, Equation 3 in the report, has any number of groups, inverse-variance weights that change from SNP to SNP and relative heritabilities. 10.00
 
-Source: Report Section 2, Equation 3, and Supplementary Method S2, Equation S3 (two groups, sample-size weights, equal heritabilities)
+Source: Report Chapter 2, Equation 3, and Supplementary Method S2, Equation S3 (two groups, sample-size weights, equal heritabilities)
 
 **Take-home:** In words: each group tags through its own LD and through what it shares.
 
@@ -145,7 +145,7 @@ Key points to mention
 
 Write x_L for the matched predictor and x_R for the one we used, both scaled by sample size. If the truth is one plus s times x_L, the fitted slope on x_R is s times kappa, where kappa is the weighted covariance of the two over the variance of x_R. So kappa is just the regression slope of the matched score on the European score. A kappa of 0.75 means the European-reference heritability is 0.75 of the matched one. 11.15
 
-Source: Report Section 3, Equation 4, and Supplementary Method S3
+Source: Report Chapter 3, Equation 4, and Supplementary Method S3
 
 **Take-home:** In words: κ is the slope of the matched score on the EUR score.
 
@@ -161,7 +161,7 @@ Key points to mention
 
 Residualize the matched predictor on an intercept and the European predictor. What is left, u, is where the two scores disagree. Regress z-squared on u: if the GWAS follows European LD the coefficient is zero; if it follows the matched score it is s. This is the only part of the data that can referee the choice, and the next section shows how little of it there is. 12.30
 
-Source: Report Section 10, Equation 7
+Source: Report Chapter 10, Equation 7
 
 **Take-home:** In words: zero if the GWAS follows EUR LD; s if it follows L.
 
@@ -175,7 +175,7 @@ Key points to mention
 
 Three inputs. The 1000 Genomes superpopulation panels, five groups of 347 to 661 people, give the chromosome 22 bundle. The bigsnpr set of 2,490 people gives 1.19 million EUR-common SNPs on the 22 autosomes. And GBMI asthma: the all-biobank meta-analysis plus five ancestry releases, joined on 953,596 SNPs, about 80% European and 14% East Asian by effective sample size. 13.30
 
-Source: 1000 Genomes phase 3; bigsnpr 1000G set; GBMI May 2021 release (Zhou et al. 2022); report Sections 4–6
+Source: 1000 Genomes phase 3; bigsnpr 1000G set; GBMI May 2021 release (Zhou et al. 2022); report Chapters 4–6
 
 ## Known truth
 
@@ -284,7 +284,7 @@ Key points to mention
 
 Two strata E and F, weights c_E and c_F. Z is the pooled statistic; Q is Cochran's heterogeneity, the square of the weighted difference. The cross moment C, which carries the genetic covariance g, enters E[Z²] with a plus sign and E[Q] with a minus sign. Fit both equations and the covariance separates from the two heritabilities. Under inverse-variance weights the stratum intercepts must follow the weights too, hence three intercepts. Q is not free: with unequal weights its signed partner is discarded, a loss of at least 1.4-fold in SD at 85:15 (backup). 26.00
 
-Source: Report Section 11, Equations 8 and 9; Supplementary Method S6
+Source: Report Chapter 11, Equations 8 and 9; Supplementary Method S6
 
 **Take-home:** In words: Q is the disagreement Z discards; together they recover C.
 
@@ -322,9 +322,9 @@ Key points to mention
 - Each limit has its evidence.
 - Independent cohort test designed, not run.
 
-Four limits, each from our own data. Panels of a few hundred people attenuate absolute heritability: 0.80 to 0.87 of truth at 400. Held-out chromosomes cannot choose between the scores; even an exact score would gain 0.008%. The Z and Q fit under IVW weights is 19% short on asthma, and we have not found why. And this is one trait, with no independent cohort; the report designs that test with All of Us, but it has not been run. 30.30
+Four limits, each from our own data. In our simulation, 400-person panels attenuated absolute heritability to 0.80 to 0.87 of truth in every arm. Held-out chromosomes cannot choose between the scores; even an exact score would gain 0.008%. The Z and Q fit under IVW weights is 19% short on asthma, and we have not found why. And this is one trait, with no independent cohort; the report designs that test with All of Us, but it has not been run. 30.30
 
-Source: Report Sections 3, 6.1, 10 and 11; numbers from the slides before
+Source: Report Chapters 3, 10 and 11 and Section 6.1; numbers from the slides before
 
 **Take-home:** κ sets the scale of h²; it does not say which score is right.
 
@@ -338,7 +338,7 @@ Key points to mention
 
 Two recommendations. First, the LD reference for a mixed-ancestry meta-analysis is an assumption that sets the scale of the reported heritability: report it with the estimate, and the composition with it. Second, a pooled release with Q and the weights carries most of the cross-ancestry information; for inverse-variance releases, fit it with three stratum intercepts. 31.30
 
-Source: Report opening and Section 11 recommendations; asthma values from report/asthma_score_shape.json and asthma_heterogeneity.json
+Source: Report summary and Chapter 11 recommendations; asthma values from report/asthma_score_shape.json and asthma_heterogeneity.json
 
 ### Slide 24 — Match the score to the mix, and say which *(takehome)*
 
@@ -381,16 +381,16 @@ Source: Report Supplementary Method S6, Propositions 1 and 3
 
 For 'what is the ceiling': with K datasets of size fractions f_c and S the sum of their squares, the ancestry's own Z and Q separate the shared covariance τ from the dataset-specific part. τ/h² is the genetic correlation between two datasets of one ancestry; dividing g by √(τ_E τ_F) corrects the cross-ancestry correlation.
 
-Source: Report Section 11, Equation 10, and Supplementary Method S7
+Source: Report Chapter 11, Equation 10, and Supplementary Method S7
 
 ### Slide 30 — Backup: the original idea, and why we archived it
 
 For 'what was PLDSC first': the LD score measured after the association test's own adjustment, P_c. The identity holds, but two PCs already recovered the homogeneous slope (1.00 against the oracle's 1.02), and the within-family comparison gave no advantage. So we stopped on 19 July.
 
-Source: Report Section 7, Equation 5 and Table 6; experiments/RESULTS.md; experiments/within_family_killtest.py
+Source: Report Chapter 7, Equation 5 and Table 6; report Sections D.1, D.10 and E.1; git log (archived 19 July 2026)
 
 ### Slide 31 — Backup: reproduce every number
 
 Exempt from the picture rule: this slide is a list of commands. Every figure in this deck is a report figure or is drawn by report/talk/build_deck.py from the same evidence files.
 
-Source: report/README.md and Section 12; report/reproduction.txt holds outputs and input digests
+Source: report/README.md and report Chapter 12; report/reproduction.txt holds outputs and input digests

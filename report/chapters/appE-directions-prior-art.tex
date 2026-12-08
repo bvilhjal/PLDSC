@@ -1,0 +1,63 @@
+\chapter{Directions considered and their prior art}\label{app:directions}
+
+This appendix records the directions considered, what decided each and the prior art that bounded them (live plan: \href{../docs/STRATEGY.md}{\texttt{docs/STRATEGY.md}}).
+
+\section{E.1 Why the estimator line was archived}\label{e-estimator-line}
+
+PLDSC's first line (\(P_c\), the mixed-model-matched LD score, the within-family angle, a theory note) sought a better estimator of \(h^2\) under structure. That framing has a computed ceiling: the structure share of the windowed LD score is about 0\% in single-ancestry and 17--29\% in multi-ancestry panels, and where it is large the top two to ten eigenvectors carry 92--95\% of what \(P_c\) removes (Section D.15, B3). The kill-tests of Sections D.5, D.10 and D.12 met the same ceiling (Chapter 7). The constructions were graded partial or occupied (Section E.4); the measurements were not refuted. The review of 25 July 2026 therefore asked what the field computes wrongly, and by how much; Chapters 2--6 ask it of the LD reference.
+
+\section{E.2 Four directions and their gates}\label{e-four-directions}
+
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.66\linewidth}@{}}
+\caption{\textbf{Table E.1. Directions proposed on 25 July 2026 and what the gates decided.} Both one-day gates ran on 1000G phase 3 on 11 August 2026.}\tabularnewline
+\toprule\noalign{}
+Direction & Outcome \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+D1. (a) Whether stratification leaks into the S-LDSC enrichment \(\tau_C\) of ancestry-correlated annotations, and (b) whether adding the raw loading fixes it & Survives, narrowed: the largest baseline-LD v2.2 correlation with PC loadings was 0.12 (LLD\_AFR, predicted allele age); mainstream annotations reached at most 0.055 (Section D.21). Test (b) was not run at scale. \\
+D2. The naive \(\nu-1\) noise floor under-corrects related LD panels and contaminates the intercept & Two regimes: the under-subtraction is real (PC-adjusted \(N_{\rm eff}\) ratios EUR 0.80, AFR 0.86, AMR 0.88, full 0.55) but shifts the intercept by about 0.005 at \(\chi^2\) slope 0.05 and 0.03 at 0.3, against a typical SE of 0.01 (Sections D.19--D.20). A caveat, not a paper. \\
+D3. Auditing EUR-panel LD scores on multi-ancestry data & Became Chapters 2--6. \\
+D4. The minimal anchor identifying mate choice or nurture (Appendix C.15) & Not pursued: high prior-art risk (Border 2022, Kong 2018, Young 2018, DONUTS, DGREML). \\
+\end{longtable}
+
+\section{E.3 The structure note and the real-data survey}\label{e-when-structure-matters}\label{e-real-data-survey}
+
+The note \emph{When does population structure actually break LDSC?} was stopped on 25 September 2026; its pooled-analysis case became Section B.5.
+
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\caption{\textbf{Table E.2. The note's answer: two nuisances acting on two moments.}}\tabularnewline
+\toprule\noalign{}
+Nuisance & Magnitude & Moment & Remedy \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Panel relatedness & \(O(1/N_{\rm eff})\) per pair; up to about 19 LD-score units at 2,000 SNPs (16-sibling design) & Intercept & Unrelated panels, or the \(N_{\rm eff}\) correction (Appendix C.10.1) \\
+Population structure & \(O(1)\) in \(N\), but about 0\% (EUR) to 29\% (multi-ancestry) of the windowed score at \(\pm1\) cM & Slope & Cov-LDSC; a handful of PCs \\
+\end{longtable}
+
+The windowed share depends on window width and unit: 29.3\% at \(\pm1\) cM (Chapter 8) and 17\% at \(\pm250\) kb (Sections D.15, D.17).
+
+The survey scoped four questions (how much of real LD and of real GWAS inflation is structure, and whether correcting it changes a published conclusion) and ran only the first (Sections D.14--D.15, D.17; engine \texttt{pldsc/genome.py}, Appendix C.14, Eq.~D2). Every real-data run uses LOCO, since an in-chromosome GRM also removes genuine local LD (Chapter 8).
+
+\section{E.4 Prior art for the estimator line}\label{e-prior-art}
+
+A prior-art sweep on 19 July 2026 found all four claims of the theory note overclaimed as novel contributions (Table E.3). As an organizing map with two thin technical results, the note cleared the bar for a clarifying note, which was not written.
+
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.53\linewidth}@{}}
+\caption{\textbf{Table E.3. The theory note's claims against prior art.}}\tabularnewline
+\toprule\noalign{}
+Claim & Verdict & Closest prior art \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Spectral LD-score identity as an organizing device (Appendix C.14) & Partial & \href{https://doi.org/10.1101/211821}{de Vlaming et al. 2017} (GRM-PC view); \href{https://doi.org/10.1016/j.ajhg.2022.03.013}{LDER} (spectral LDSC) \\
+Cov-LDSC, WhiLD, the PC score and \(P_c\) as one ladder & Partial; premise falsified & \href{https://doi.org/10.1038/hdy.2011.73}{Mangin et al. 2012} (already GLS-whitened); \href{https://doi.org/10.1214/17-AOAS1052}{MQS} (unified estimators) \\
+LD corrections co-attenuate real ancestry-aligned \(h^2\) & Occupied & \href{https://doi.org/10.1093/genetics/iyaf100}{Huang et al. 2025} (cov-LDSC, GREML, HE); \href{https://doi.org/10.1073/pnas.2525790123}{Sotoudeh et al. 2026} (first moment) \\
+\(P_c\) whitener matched to a LOCO-LMM score & Partial & Not in print, but Mangin 2012 pre-empts the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} generic GLS-LDSC \\
+\end{longtable}
+
+The thin results are Mangin's GLS operator carried to LD scores with a LOCO-LMM-matched covariance, which collapses to about cov-LDSC in the windowed regime, and the exact single-regressor aliasing identity for the marginal second moment, whose corollary is Huang 2025's. The sweep also credited \href{https://doi.org/10.1038/s41437-017-0023-4}{Mathew et al.\ 2018} and Ma and Dicker 2019; \href{https://doi.org/10.1093/genetics/iyaf009}{Bercovich et al.\ 2025} did not change the verdict. Multi-ancestry prior art is in Section B.8.

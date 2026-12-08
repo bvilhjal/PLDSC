@@ -31,7 +31,7 @@ within 0.02 of 1/lambda = 0.833 while the two-term intercept is off by more
 than 0.05. Otherwise the ppb use of the raw loading is dropped from the
 strategy.
 
-Outcome (recorded in experiments/RESULTS.md): the default run (4 x 100) FAILS
+Outcome (recorded in report Appendix D): the default run (4 x 100) FAILS
 that rule, -0.044 against a 0.02 tolerance -- but the tolerance was smaller
 than the design's own Monte Carlo SE (~0.023), and the GC arms are exact
 rescalings of the no-GC arms (dividing chi2 by lambda divides every OLS

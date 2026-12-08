@@ -1,0 +1,32 @@
+\chapter{Documents this volume replaces}\label{app:retired}
+
+On 8 December 2026 this volume replaced the earlier report and the report-like records in \texttt{docs/} and \texttt{experiments/}. Each retired file remains readable at commit \href{https://github.com/bvilhjal/PLDSC/tree/90b9eed}{\texttt{90b9eed}}; Table F.1 links it and says where its content now lives; the appendices condense these records, and the linked files keep the full text. Reviews and plans are not reproduced: their findings were acted on, and their open items are in \texttt{docs/STRATEGY.md}. The LDSC user guide (\texttt{docs/LDSC.md}), the strategy (\texttt{docs/STRATEGY.md}), the student plan (\texttt{docs/STUDENT\_PLAN.md}) and the experiment index (\texttt{experiments/README.md}) stay where they are.
+
+\newcommand{\retired}[2]{\href{https://github.com/bvilhjal/PLDSC/blob/90b9eed/#1}{\texttt{#2}}}
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.30}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.30}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.40}}@{}}
+\caption{\textbf{Table F.1. Retired documents.}}\tabularnewline
+\toprule\noalign{}
+Document & What it was & Where its content is now \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\retired{report/methods.md}{report/methods.md}, \texttt{.tex}, \texttt{.pdf} & The report, Sections 1--12 and Supplementary Methods S1--S7 & Chapters 1--12 (Section \(n\) is Chapter \(n\)) and Appendix A; equations, figures and tables keep their numbers \\
+\retired{docs/MULTI_ANCESTRY.md}{docs/MULTI\_ANCESTRY.md} & Multi-ancestry derivations, chr22 grid, corrections & Appendix B; MA1--MA12 and A1--A3 unchanged, its Table \(n\) is Table B.\(n\) \\
+\retired{docs/METHOD.md}{docs/METHOD.md} & Theory of the mixed-model-matched score & Appendix C; its Section \(n\) is Section C.\(n\), equation labels unchanged \\
+\retired{experiments/RESULTS.md}{experiments/RESULTS.md} & Protocols and outcomes of every experiment & Appendix D, one entry per experiment (D.1--D.30) \\
+\retired{docs/D1_ANNOTATION_GATE.md}{docs/D1\_ANNOTATION\_GATE.md} & The D1(a) annotation gate & Section D.21 \\
+\retired{docs/GEMMA_PARITY.md}{docs/GEMMA\_PARITY.md} & GEMMA parity protocol and harness & Section D.30 (protocol; the harness stays at the link) \\
+\retired{docs/PROJECT_DIRECTIONS.md}{docs/PROJECT\_DIRECTIONS.md} & Review of why the estimator line stalled, four directions and their gates & Sections E.1--E.2 \\
+\retired{docs/WHEN_STRUCTURE_MATTERS.md}{docs/WHEN\_STRUCTURE\_MATTERS.md} & Outline of a stopped note on structure in LDSC & Section E.3 \\
+\retired{docs/REAL_DATA_SURVEY.md}{docs/REAL\_DATA\_SURVEY.md} & Scope of a real-data survey & Section E.3 \\
+\retired{docs/PRIOR_ART.md}{docs/PRIOR\_ART.md} & Prior-art sweep for the estimator line & Section E.4 \\
+\retired{docs/NOTE_OUTLINE.md}{docs/NOTE\_OUTLINE.md} & Outline of the theory note, not written & Its claims and their prior art: Section E.4 \\
+\retired{docs/DEVELOPMENT_PLAN.md}{docs/DEVELOPMENT\_PLAN.md} & Plan of the estimator line & Superseded by \texttt{docs/STRATEGY.md}; milestones in Appendix D \\
+\retired{docs/IDEA_REVIEW.md}{docs/IDEA\_REVIEW.md} & Review of the original idea & Not reproduced; acted on in Appendix C \\
+\retired{docs/EXTERNAL_REVIEW.md}{docs/EXTERNAL\_REVIEW.md} & Independent review of theory, code and plan & Not reproduced; corrections are in Appendices C and D \\
+\retired{docs/READING_ORDER.md}{docs/READING\_ORDER.md} & Reading guide & The Summary and this table \\
+\end{longtable}

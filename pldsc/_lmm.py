@@ -2,7 +2,7 @@
 
 Reference-quality float64 dense implementation of the generalized residual
 precision ``P_c`` and the oracle conditional moment derived in
-``docs/METHOD.md``. This is deliberately private (underscore module): it makes
+Appendix C of ``report/pldsc-report.pdf``. This is deliberately private (underscore module): it makes
 no public estimator claim and is used by the test suite and the ``experiments/``
 scripts to validate the theory before any scalable or fitted-component path
 exists. It never constructs an ``M x M`` LD matrix and permits dense ``N x N``

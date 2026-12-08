@@ -77,7 +77,7 @@ Run:  python -I experiments/gbmi_asthma_casualty.py
 Historical caches without map/source provenance require --allow-legacy-scores.
 Use --shape-out FILE for the subsequent fixed-rho, held-out chromosome pilot.
 
-Outcome (2026-10-08, 110 s; docs/MULTI_ANCESTRY.md Table 7). 953,596
+Outcome (2026-10-08, 110 s; report Table B.7). 953,596
 regression SNPs. Strata N sum to the ALL N (median ratio 1.011).
 
   Per stratum, h2 z is 10.7 for EUR and 9.4 for EAS. AFR (2.1), SAS (3.4)

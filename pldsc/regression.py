@@ -12,7 +12,7 @@ but does not provide a validated propagation correction.
 The caller must supply chromosome/position-sorted observations and choose blocks
 that cover the dependence range. Two-step weights are estimated once from the
 full data and held fixed across replicates, so this helper is not a complete
-genomic block-jackknife implementation; see ``docs/METHOD.md`` Section 9.1.
+genomic block-jackknife implementation; see report Appendix C.9.1.
 """
 from __future__ import annotations
 

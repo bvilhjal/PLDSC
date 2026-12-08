@@ -1,6 +1,6 @@
 """M-spike: kill-or-continue experiment for PLDSC.
 
-Throwaway per docs/DEVELOPMENT_PLAN.md (Table 1a, milestone "M-spike"). Builds a
+Throwaway per the retired development plan (commit 90b9eed; Table 1a, milestone "M-spike"). Builds a
 dense P_c oracle on ONE tiny structured cohort and runs:
 
   Readout B - correctness: does the empirical Monte-Carlo E[z_j^2] match the

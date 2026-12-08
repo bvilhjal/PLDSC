@@ -1,7 +1,7 @@
 """Kill-test: does the local-LD channel have POWER to detect polygenic local
 adaptation against a matched environmental axis shift, at wild-study scale?
 
-Context. The structure-aliasing limit (METHOD.md sec.14) says the rank-1
+Context. The structure-aliasing limit (report Appendix C.14) says the rank-1
 DIRECTIONAL component of ancestry-aligned signal is exactly aliased with
 environmental confounding, but a HETEROSCEDASTIC-along-axis architecture
 (per-SNP h^2 elevated for high-loading SNPs -- what polygenic local adaptation
@@ -152,7 +152,7 @@ def run_setting(label, npops, n_pop, kappa, target_chi2, n_real):
 
 
 def main():
-    print("Local-adaptation channel kill-test (METHOD.md sec.14 scope boundary)")
+    print("Local-adaptation channel kill-test (report Appendix C.14 scope boundary)")
     print(f"seed={SEED} bitgen=PCG64  chroms={CHROMS}  fst={FST}  rho={RHO}"
           f"  pheno reps={REPS_PHENO}")
     print("arms: ENV (null, rank-1 axis shift) / DIR (aliased genetic control) /"

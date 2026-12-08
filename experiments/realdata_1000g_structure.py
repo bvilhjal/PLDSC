@@ -1,6 +1,6 @@
 """1000 Genomes pilot: the real structure fraction of the LD score.
 
-REAL_DATA_SURVEY.md question 1, smallest version: how much of a real cohort's
+Real-data survey question 1 (report Section E.3), smallest version: how much of a real cohort's
 LD score is structure (non-local) vs linkage (local), across a
 homogeneous -> multi-ancestry gradient? The simulations gave ~50% genome-wide /
 ~5% within a local window at fst=0.1 (ld_decomposition.py); this measures the

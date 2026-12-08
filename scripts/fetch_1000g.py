@@ -6,7 +6,7 @@ gitignored and no downloader used to exist, so the three data-carrying
 experiments (`multiancestry_1000g_meta.py`, `realdata_genome_loco.py`,
 `realdata_1000g_benchmarks.py`) all died instantly on missing files. This
 script is the documented path back (see experiments/README.md and
-docs/MULTI_ANCESTRY.md "Data").
+report Appendix B).
 
 What it fetches, and from where:
 
@@ -44,7 +44,7 @@ What it fetches, and from where:
                minutes per chromosome).
 
 Checksums below are sha256 recorded from the local copies that produced the
-results in docs/MULTI_ANCESTRY.md and the 2026-08-11 gate runs; files that
+results in report Appendix B and the 2026-08-11 gate runs; files that
 match are skipped, so the script is resumable.
 
 Usage:

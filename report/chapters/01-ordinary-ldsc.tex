@@ -1,0 +1,21 @@
+\chapter{Ordinary LDSC and its estimands}\label{1-ordinary-ldsc-and-its-estimands}
+Let \(z_{tj}\) be the signed association statistic for variant \(j\) and trait \(t\), and \(N_{tj}\) its effective sample size. In a matched reference, \(r_{jk}\) is the correlation between genotypes at \(j\) and \(k\). Write \(\mathcal M\) for the modeled variant set, \(M\) for its size, and take each phenotype to have unit variance. If standardized effects have common variance \(h_t^2/M\) and are uncorrelated across loci, the approximation of \href{https://doi.org/10.1038/ng.3211}{univariate LDSC} is
+
+\[
+\ell_j=\sum_{k\in\mathcal M} r_{jk}^2,\qquad
+E[z_{tj}^2\mid\ell_j]\simeq a_t+\frac{N_{tj}\ell_j}{M}h_t^2. \tag{1}
+\]
+
+Its slope estimates additive SNP heritability on the scale of the phenotype, provided the effect and reference assumptions hold. For two traits we align both effects to the same allele and fit the marginal and cross moments on the same variants. For genetic covariance \(g_{12}\) and genetic correlation \(r_g\), \href{https://doi.org/10.1038/ng.3406}{cross-trait LDSC} gives
+
+\[
+E[z_{1j}z_{2j}\mid\ell_j]\simeq a_{12}
++\frac{\sqrt{N_{1j}N_{2j}}\,\ell_j}{M}g_{12},\qquad
+r_g=\frac{g_{12}}{\sqrt{h_1^2h_2^2}}. \tag{2}
+\]
+
+The free intercepts absorb LD-independent shifts. Sample overlap and correlated confounding both contribute to \(a_{12}\), and its value alone cannot tell them apart. A one-trait fit may retain a different set of SNPs from the two-trait fit and so return a different marginal estimate.
+
+\textbf{Fitting and uncertainty.} PLDSC fits a weighted regression and estimates its uncertainty with a jackknife over contiguous genomic blocks (100 for one trait, 200 for two), refitting the weights and, for \(r_g\), all three slopes in each deletion. Estimates can fall outside their population ranges, and a nonpositive marginal heritability makes \(r_g\) undefined. The opt-in \texttt{-\/-ldsc-compat} mode reproduces the reference ldsc estimator and matches ldsc's own regression code to rounding error on a committed fixture. \hyperref[s1-regression-weights-and-uncertainty]{Supplementary Method S1} gives the weights, the jackknife formula and how the two estimators differ; the \href{../docs/LDSC.md\#ldsc-equivalence}{LDSC guide} compares them in practice.
+
+\textbf{Choosing a scale.} \(M\) counts the variants summed into each LD score, not the regression rows. For the bundled GRCh37 HapMap3 EUR scores PLDSC uses \(M=9{,}997{,}231\); published ldsc results use the common-variant count, 5,961,159. At identical fitted slopes, the ratio of the two counts (1.677) rescales both \(h^2\) and \(g_{12}\) and cancels in \(r_g\). Binary traits need an explicit prevalence, sampling convention and conversion before their estimates can be reported on the liability scale. Chapter 12 gives the software entry points.

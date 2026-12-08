@@ -49,7 +49,7 @@ Run from the repository root:
   python experiments/q_heterogeneity_sim.py --quick        # chr22, 10 replicates
 
 Outcome (2026-11-20; 234,000 SNPs in 936 blocks, total N 46,475, about 15
-minutes; report/methods.md Section 11). The rules were in this docstring
+minutes; report Chapter 11). The rules were in this docstring
 before the full run but were not committed separately first.
   R1 PASS. The Z+Q mean of g is within 2% of truth in all ten cells.
   R2 PASS. At rho = 1 the test rejects in 4.5% (85% EUR) and 4.0% (50%);
@@ -67,7 +67,7 @@ it cannot show that the Z+Q fit with one free intercept per equation lets
 unequal stratum intercepts leak into g when the inverse-variance weights vary
 across SNPs (q_model.py). Each cell also reports ZQ3, the fit with three
 stratum intercepts, and one arm has intercepts 1.08 and 1.0 (rule R4). Both
-were first run on 2026-11-23; the outcome is in experiments/RESULTS.md.
+were first run on 2026-11-23; the outcome is in report Appendix D.
 """
 from __future__ import annotations
 

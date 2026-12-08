@@ -1,6 +1,6 @@
 """D1(a) gate: do baseline-LD annotations correlate with ancestry PC loadings?
 
-The first kill-test of direction D1 (docs/PROJECT_DIRECTIONS.md §4): the S-LDSC
+The first kill-test of direction D1 (report Appendix E): the S-LDSC
 self-term collinearity only matters if real annotations actually carry ancestry
 signal. Compute, for the real baseline-LD v2.2 annotation set (Gazal et al.
 2017, 1000G phase 3), the correlation of every annotation column with the

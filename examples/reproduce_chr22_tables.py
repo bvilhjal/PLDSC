@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reproduce the PLDSC headline tables from the committed LD-score bundle.
 
-No download, no genotypes, no genetic map: everything MULTI_ANCESTRY.md
+No download, no genotypes, no genetic map: everything report Appendix B
 Tables 3-5 need is in examples/mini/chr22_ldscores.npz (see
 examples/mini/README.md for provenance). Runs in well under a second.
 
@@ -39,7 +39,7 @@ def cells(X, fE, rho):
             single_reference_bias(L, lE, sample_sizes=nj, weights=w).kappa)
 
 
-print("Table 3 (MULTI_ANCESTRY.md). Panel plug-in kappa for a meta regressed on the")
+print("Table B.3 (report Appendix B). Panel plug-in kappa for a meta regressed on the")
 print(f"1000G EUR score; OLS / LDSC-style weights, EUR MAF >= 0.05 ({eur_common.sum()} SNPs)")
 print(f"{'mix':>16s} " + " ".join(f"{'rho=' + str(r):>19s}" for r in RHOS))
 for X in anc[1:]:

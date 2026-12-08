@@ -13,20 +13,20 @@ out broken, **stop and fix the repo, not the student** (see M0's gate).
 
 | M | weeks | task | deliverable | gate | if the gate fails |
 |---|---|---|---|---|---|
-| **M0** | 1 | Environment (`CONTRIBUTING.md`), run the tests, run `experiments/multiancestry_meta_sim.py --n-ref 6000` (and once without, to *see* the recorded failure), reproduce the headline from `examples/mini`; read STRATEGY + MULTI_ANCESTRY §1–§6 | a one-page "what I reproduced" note + **their first figure** (`pldsc.plotting.kappa_heatmap` on the bundle) | sim reproduces Table 1; bundle reproduces Table 3 to printed precision | the repo is broken — fix it (that is M0's finding, not the student's failure) |
-| **M1** | 2–4 | **κ genome-wide** (STRATEGY step 1; the gate passed on 2026-10-08 on bigsnpr's 1000G set, MULTI_ANCESTRY Table 6, so what is left here is the thinned-VCF bridge and 1b). 1a: the fast, progress-reporting, resumable VCF → cache parser (the current one is a nested pure-Python loop, chr21/22/10 only). 1b: the assumption axes η ≠ 1 and α ≠ −1 as sensitivity runs (done since: the effect-model runs of 2026-11-17 and the η values in report §5, Table 4) | κ table v2 + the per-chromosome profile figure (`kappa_profile`) + a sensitivity section | the rule-cell AFR κ stays ≤ 0.90 | chr22 was unrepresentative → the claim narrows; the *measurement* is still the contribution |
-| **M2** | 3–4 | **Prior-art sweep** (step 2): generalize `workflows/scripts/pldsc-prior-art-sweep.js` from the four archived claims to MA2/MA6/MA8/κ; position against PMID 42465239, Momin 2023, cov-LDSC; verify STRATEGY §5's snippet-level citations | a new PRIOR_ART section with per-claim occupied / partial / unoccupied verdicts | are MA2/κ unoccupied? | if occupied: the paper becomes the measurement + the casualty, which is M3 anyway |
+| **M0** | 1 | Environment (`CONTRIBUTING.md`), run the tests, run `experiments/multiancestry_meta_sim.py --n-ref 6000` (and once without, to *see* the recorded failure), reproduce the headline from `examples/mini`; read STRATEGY + report Chapters 1–6 and Appendix B | a one-page "what I reproduced" note + **their first figure** (`pldsc.plotting.kappa_heatmap` on the bundle) | sim reproduces Table 1; bundle reproduces Table 3 to printed precision | the repo is broken — fix it (that is M0's finding, not the student's failure) |
+| **M1** | 2–4 | **κ genome-wide** (STRATEGY step 1; the gate passed on 2026-10-08 on bigsnpr's 1000G set, report Table B.6, so what is left here is the thinned-VCF bridge and 1b). 1a: the fast, progress-reporting, resumable VCF → cache parser (the current one is a nested pure-Python loop, chr21/22/10 only). 1b: the assumption axes η ≠ 1 and α ≠ −1 as sensitivity runs (done since: the effect-model runs of 2026-11-17 and the η values in report §5, Table 4) | κ table v2 + the per-chromosome profile figure (`kappa_profile`) + a sensitivity section | the rule-cell AFR κ stays ≤ 0.90 | chr22 was unrepresentative → the claim narrows; the *measurement* is still the contribution |
+| **M2** | 3–4 | **Prior-art sweep** (step 2): generalize `workflows/scripts/pldsc-prior-art-sweep.js` from the four archived claims to MA2/MA6/MA8/κ; position against PMID 42465239, Momin 2023, cov-LDSC; verify STRATEGY §5's snippet-level citations | a prior-art section (report Section B.8) with per-claim occupied / partial / unoccupied verdicts | are MA2/κ unoccupied? | if occupied: the paper becomes the measurement + the casualty, which is M3 anyway |
 | **M3** | 4–8 | **The casualty** (step 3, upgraded): estimate available ρ values from GBMI's ancestry-stratified sumstats (first verify per-trait availability), then compare h² on the EUR and meta scores with valid brackets for unavailable pairs | the before/after forest plot (`forest_plot`) over GBMI traits + the panel plug-in κ | h² moves by more than 2 SE | publish as a practice note with the κ table — explicitly STRATEGY §7's fallback |
 | **M4** | 9–11 | **Ship it**: provide panel plug-in κ as a reference sensitivity, with its finite-panel limitation, then consider the SMARTpred "reference fit" hook (step 6) | a released function + docs | does the family adopt it? | the tool stands alone |
-| **M5** | 11–15 | **Choose one:** Part 2's S-LDSC false-enrichment kill-test (rule already written in `D1_ANNOTATION_GATE.md`; `raw_loading_control.py` is compute-heavy, budget it), *or* r_g for two meta-analyses (step 4), *or* the local-adaptation power question at real M | a second, independent result | as pre-written | a negative result with a pre-stated rule is a **pass** in this repo's culture |
-| **M6** | 15–17 | Write-up: the note (fold WHEN_STRUCTURE_MATTERS §4's two-regime intercept numbers in as Part 3) or a thesis chapter | draft | — | — |
+| **M5** | 11–15 | **Choose one:** Part 2's S-LDSC false-enrichment kill-test (rule already written in report Section D.21; `raw_loading_control.py` is compute-heavy, budget it), *or* r_g for two meta-analyses (step 4), *or* the local-adaptation power question at real M | a second, independent result | as pre-written | a negative result with a pre-stated rule is a **pass** in this repo's culture |
+| **M6** | 15–17 | Write-up: the note (fold the two-regime intercept numbers of report Section E.2 in as Part 3) or a thesis chapter | draft | — | — |
 
 **Sizing.** MSc thesis: M0–M4 plus one M5 option — a complete arc
 (theory done, measurement, external validation on open data, a shipped
 tool). Rotation / summer: M0–M2 (reproduce, genome-wide κ, novelty
 verdict — ends with a figure, a table, and a written assessment).
-Undergraduate final-year: weaker fit — the theory load in MULTI_ANCESTRY
-§1–§5 is real (fixed-effect meta weights, Cauchy–Schwarz bounds,
+Undergraduate final-year: weaker fit — the theory load in report
+Sections B.1–B.5 is real (fixed-effect meta weights, Cauchy–Schwarz bounds,
 errors-in-variables) and needs a supervisor walk-through of MA2/MA6.
 
 **What a pass looks like, stated up front:** a reproduced genome-wide κ
@@ -41,15 +41,13 @@ h² by > 2 SE with an estimated ρ, adopted by a sibling package.
    includes the local-ancestry LD score.
 2. **Do not revive `P_c`** as a contribution, and do not re-open the
    within-family/sib angle (`within_family_killtest.py` closed it).
-3. **Do not re-litigate the archived theory note** (NOTE_OUTLINE,
-   IDEA_REVIEW, METHOD §1–§9/§11–§13/§15). It is a record.
-4. **Do not start from `DEVELOPMENT_PLAN.md`** — it is the archived plan
-   and its §1.3 scope excludes the current project.
-5. **Distinguish the historical estimator verdicts from current research**
-   when reading [the experiment results](../experiments/RESULTS.md).
+3. **Do not re-litigate the archived theory note** (report
+   Appendices C and E). It is a record.
+4. **Distinguish the historical estimator verdicts from current research**
+   when reading the experiment record (report Appendix D).
 
-The archive is the training, not the backlog: read PRIOR_ART and
-MULTI_ANCESTRY §6 to learn how this repo runs a kill rule, then run yours
+The archive is the training, not the backlog: read report Section E.4
+and Section B.6 to learn how this repo runs a kill rule, then run yours
 the same way.
 
 ## If you want a side question, the best-scoped unclaimed ones
@@ -60,7 +58,7 @@ the same way.
   "is untested, and is the open question". Compute-bound, no new theory.
 - **The per-PC inflation spectrum on real sumstats.**
   `detect_pc_inflation.py` works but was graded "largely Bhatia +
-  incremental"; `REAL_DATA_SURVEY.md` Q2 (LD Hub / GWAS Catalog) is unrun.
+  incremental"; the real-data survey's question 2 (LD Hub / GWAS Catalog; report Section E.3) is unrun.
   Sumstats-only — a clean one-semester audit.
 - **An audit of shipped LD references for the noise-floor denominator.**
   STRATEGY §5 records two concrete targets: Pan-UKB's LD code using raw n

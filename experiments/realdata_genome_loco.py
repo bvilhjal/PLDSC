@@ -3,7 +3,7 @@
 This is the driver that scales the B2/B6 benchmarks from three thinned
 chromosomes to a genuine leave-one-chromosome-out sweep with genetic-distance
 (cM) windows and the O(M N^2) spectral genome-wide score (no M x M matrix). It is
-the shared infrastructure for `docs/WHEN_STRUCTURE_MATTERS.md` (#6) and the
+the shared infrastructure for the structure note (report Section E.3) and the
 per-axis study (#4).
 
 For each target chromosome c and each cohort, it:
@@ -18,7 +18,7 @@ For each target chromosome c and each cohort, it:
 Run on the cached three chromosomes (rotating LOCO: target 22 <- 21+10 fodder,
 target 21 <- 22+10, target 10 <- 22+21) it is a complete end-to-end
 demonstration; pointed at all 22 autosomes (see `--- SCALING ---` and
-`docs/REAL_DATA_SURVEY.md`) it is the genome-wide run itself. Every numerical
+report Section E.3) it is the genome-wide run itself. Every numerical
 primitive it calls is unit-tested in `tests/test_genome.py` and reconciled with
 the brute-force benchmark in the B2/B6 suite.
 

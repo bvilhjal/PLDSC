@@ -1,39 +1,51 @@
 # Which LD score matches a GWAS?
 
-Read the [PDF](methods.pdf) or the [Markdown edition](methods.md).
-Sections 1–6 cover ordinary LDSC, multi-ancestry meta-analysis, known-truth
-simulations, the 1000 Genomes panels and the GBMI asthma application,
-including a prediction test on held-out chromosomes (Section 6.1).
-Sections 7–9 cover the earlier work on mixed models, relatives, enrichment
-and family mechanisms. Section 10 measures power against known truth and
-plans an independent-cohort test, Section 11 asks what Cochran's Q adds, and
-Section 12 lists the drivers and inputs. The main text keeps the key
-equations, numbered (1)–(10), and what they mean; the appended
-[Supplementary Methods S1–S7](methods.md#supplementary-methods), with
-equations (S1)–(S11), hold the regression details, derivations and proofs.
+[pldsc-report.pdf](pldsc-report.pdf) is the repository's one report. A
+summary and Chapters 1–12 cover ordinary LDSC, the multi-ancestry
+meta-analysis score, known-truth simulations, the 1000 Genomes panels, the
+GBMI asthma application with its held-out-chromosome test (Section 6.1),
+the earlier work on mixed models, relatives, enrichment and family
+mechanisms (Chapters 7–9), power against known truth (Chapter 10),
+Cochran's Q (Chapter 11) and reproduction (Chapter 12). Equations (1)–(10),
+Figures 1–4 and Tables 1–11 keep the numbers they had in the earlier
+`methods.pdf`, whose Section n is now Chapter n.
+
+The appendices hold what the chapters draw on:
+
+| Appendix | Contents |
+|:--|:--|
+| A | Supplementary Methods S1–S7, equations (S1)–(S11): regression details, derivations, proofs |
+| B | Multi-ancestry derivations MA1–MA12 and the complete chromosome 22 grid (Tables B.1–B.7) |
+| C | Theory of the mixed-model-matched LD score (Sections C.1–C.15, equations M1–M22, D1–D3) |
+| D | Experiment record: one paragraph per experiment (D.1–D.30) with its design, outcome and corrections |
+| E | Directions considered, their gates and their prior art |
+| F | The documents this report replaced, each linked in full at commit `90b9eed` |
+
 The [reproduction record](reproduction.txt) contains the numerical output of
 the rerun analyses and the SHA-256 digests of the empirical inputs.
 
 ## Rebuild the report
 
-Edit [methods.md](methods.md). From the `report` directory, generate the
-[standalone LaTeX source](methods.tex) with Pandoc 3.8 and build the PDF
-with Tectonic. The second command also works on its own with the distributed
-source and the four figure PDFs.
+The source is [pldsc-report.tex](pldsc-report.tex) with one file per
+chapter in [chapters/](chapters). From the `report` directory, build with
+Tectonic into a scratch directory and copy the PDF back:
 
 ```bash
-pandoc --from=markdown-implicit_figures+gfm_auto_identifiers --to=latex --template=layout.tex \
-  --lua-filter=pdf_figures.lua --wrap=preserve methods.md -o methods.tex
-tectonic methods.tex
+tectonic -X compile --outdir /tmp/pldsc-report pldsc-report.tex
+cp /tmp/pldsc-report/pldsc-report.pdf .
 ```
+
+New results go into the chapter they belong to, and new experiments into
+Appendix D. Cite chapters as "Chapter n" and appendix sections as
+"Section B.6"; code docstrings cite the report the same way.
 
 ## Reproduce the figures
 
 From the repository root, install PLDSC with its `plot` extra and run
 `python report/reference_figure.py`. It draws each figure at its printed
 width, 183 mm, and writes three files to [figures](figures): the vector PDF
-that the LaTeX build includes unscaled, a 300 dpi PNG for the Markdown
-edition, and a CSV of every plotted value. Unchanged inputs give identical
+that the LaTeX build includes unscaled, a 300 dpi PNG for the
+repository README and the talk, and a CSV of every plotted value. Unchanged inputs give identical
 files on the same plotting stack.
 
 Each figure can be rebuilt from inputs distributed in the repository:

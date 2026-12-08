@@ -6,7 +6,7 @@ variance components. This experiment quantifies the plug-in error:
   M4a  deliberate misspecification sweep: fix the true V_c, vary the ASSUMED
        h^2 used to build P_c, and read the null intercept. Exactly 1 at the
        truth; h^2=0 recovers cov-LDSC. This is the intercept-as-diagnostic
-       curve (docs/METHOD.md Section M9).
+       curve (report Appendix C, M9).
   M4b  fitted plug-in error: over many null replicates, REML-fit (sigma_g^2,
        sigma_e^2) from the phenotype, build P_hat_c, and report the resulting
        intercept distribution. Tight around 1 => calibration survives fitting.

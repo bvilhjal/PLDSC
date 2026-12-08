@@ -12,11 +12,12 @@ jackknife.
 
 The package also holds our research on LD scores for structured and
 multi-ancestry GWAS. The report
-**[Which LD score matches a GWAS?](report/methods.pdf)**
-([read online](report/methods.md)) connects ordinary LDSC to multi-ancestry
+**[Which LD score matches a GWAS?](report/pldsc-report.pdf)** is the one
+report. Its twelve chapters connect ordinary LDSC to multi-ancestry
 meta-analysis, with simulations, the GBMI asthma application and the earlier
 work on mixed models, relatedness, enrichment, assortative mating and
-parental effects. The API may still change before version 1.0.
+parental effects; its appendices hold the derivations, the record of every
+experiment and the directions we dropped. The API may still change before version 1.0.
 
 ## Install and run
 
@@ -102,8 +103,7 @@ prediction error fell by 0.0007% (95% interval −0.020% to +0.022%), and the
 matched score did better on 13 of 22 chromosomes. In simulations with known
 LD, the power to tell the two scores apart rose from 12% at a 90:10 mix to
 99% at 50:50, holding total sample size fixed
-([prediction test](report/methods.md#61-can-the-scores-predict-an-unseen-chromosome),
-[power study](report/methods.md#10-when-can-the-two-scores-be-distinguished)).
+(report Section 6.1 and Chapter 10).
 
 A fixed-effect meta-analysis also reports Cochran's Q. In simulations on
 1000 Genomes LD, the pooled statistic and Q together recovered the
@@ -113,13 +113,13 @@ intercepts that inverse-variance weights need). In asthma this fit matched
 the two-strata estimate under sample-size weights, but under
 inverse-variance weights it stayed 19% (1.6 SE) below it even with three
 intercepts, and we do not yet know why
-([Section 11](report/methods.md#11-what-does-cochrans-q-add)).
+(report Chapter 11).
 
 The asthma fits assume equal heritabilities across groups and fixed or
 bracketed cross-ancestry correlations. Their estimates are on the balanced
 observed scale of a case-control study, so they need a prevalence-based
-conversion before comparison with liability-scale values. The
-[multi-ancestry notes](docs/MULTI_ANCESTRY.md) give the full derivation.
+conversion before comparison with liability-scale values. Appendix B of the
+report gives the full derivation.
 
 ![Estimated asthma heritability rises from 0.133 to 0.155. Prediction-error changes vary in sign across held-out chromosomes.](report/figures/asthma_prediction.png)
 
@@ -135,6 +135,6 @@ bundle, without downloading genotypes:
 python examples/reproduce_chr22_tables.py
 ```
 
-See the [experiment index](experiments/README.md) for simulations, data
-requirements and historical results, and the [reading guide](docs/READING_ORDER.md)
-for the current research and the archived estimator line.
+See the [experiment index](experiments/README.md) for simulations and data
+requirements, and [STRATEGY.md](docs/STRATEGY.md) for the open questions and
+their gates.

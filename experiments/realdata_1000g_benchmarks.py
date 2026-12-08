@@ -14,7 +14,7 @@ suite is designed to close. Three chromosomes (22, 21, 10), a caching parser
   B3  PC-PROJECTION vs P_c (FULL, chr22) -- how many hard-projected PCs
       (cov-LDSC style, K = 2..50) remove the same structure share as the GLS
       operator; plus the exact spectral capture (how much of the genome-wide
-      LD score lives in the top-k eigenvectors, via the METHOD sec.14
+      LD score lives in the top-k eigenvectors, via the report Appendix C.14
       identity), i.e. how many PCs cov-LDSC needs on real data.
   B4  METRIC SENSITIVITY (chr22) -- P_c at h2 in {0.1, 0.5, 0.9}; the pilot
       claimed insensitivity without checking.
@@ -301,7 +301,7 @@ def bench_B3(G, pos, masks):
     cap = {k: float(capture[k - 1]) for k in ks}
     k50 = next(k for k in ks if cap[k] >= 0.5)
     k90 = next((k for k in ks if cap[k] >= 0.9), None)
-    print("  spectral capture of the genome-wide score (exact, METHOD sec.14):")
+    print("  spectral capture of the genome-wide score (exact, report Appendix C.14):")
     print("   " + "  ".join(f"top-{k}: {cap[k]*100:.0f}%" for k in ks))
     print(f"   -> 50% of the genome-wide score lives in top-{k50}, "
           f"90% in top-{k90} eigenvectors")

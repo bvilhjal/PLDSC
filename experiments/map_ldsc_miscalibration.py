@@ -2,7 +2,7 @@
 
 Paper angle #1. A mixed-model (LMM) GWAS produces per-SNP statistics whose null
 covariance is the LMM null, so the exact moment is
-    E[z_j^2] = 1 + tau^2 * L_j^(P_c)          (docs/METHOD.md Eq M6, oracle V_c),
+    E[z_j^2] = 1 + tau^2 * L_j^(P_c)          (report Appendix C, Eq. M6, oracle V_c),
 with L^(P_c) the P_c-metric LD score. A practitioner instead regresses chi^2 on
 a CONVENTIONAL LD score (ordinary or covariate-adjusted, in-sample or from an
 external reference panel). This maps the systematic bias in the LDSC intercept

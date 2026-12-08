@@ -1,7 +1,7 @@
 # examples/mini: the chr22 LD-score bundle
 
 `chr22_ldscores.npz` (2.0 MB) is everything needed to reproduce the
-headline tables of [docs/MULTI_ANCESTRY.md](../../docs/MULTI_ANCESTRY.md)
+headline tables of [the report's Appendix B](../../report/pldsc-report.pdf)
 (Table 3, the κ grid; Table 4, the kill-rule cell; Table 5, the
 identifiability correlations) **without any download**:
 

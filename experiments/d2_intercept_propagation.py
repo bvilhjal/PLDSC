@@ -13,7 +13,7 @@ differs):
 
 1. Compute windowed LD scores twice: with the package-default denominator
    ``residual_df - 1`` (naive) and with ``pair_df = effective_pair_df(K, PCs)``
-   (corrected, METHOD.md §10.1 Eq. M22).
+   (corrected, report Appendix C.10.1, Eq. M22).
 2. Calibrate against truth: simulate chi2_j = z_j^2 with
    E[chi2_j] = 1 + slope * ell_j, taking the *corrected* score as ell (the
    noise-floor-free population score it estimates), at two realistic chi2

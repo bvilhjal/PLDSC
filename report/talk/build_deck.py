@@ -239,7 +239,7 @@ def build(outdir, look):
     d.section("Why")
     s = d.content("Stopped on day three, then a better question", beat="story",
                   sub="[STORY: who asked, and what we expected to find]",
-                  source="git log of bvilhjal/PLDSC from 17 July 2026; report Section 7",
+                  source="git log of bvilhjal/PLDSC from 17 July 2026; report Chapter 7",
                   key_points=["How it started, in one breath (PI to supply).", "The timeline is the commit record."],
                   notes="[STORY: how this started and what we expected. Ask the PI; do not invent.] "
                         "The record: PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD "
@@ -287,7 +287,7 @@ def build(outdir, look):
 
     s = d.content("LDSC reads h² from the slope on LD score", beat="background",
                   link="Because every one of these methods starts from the same regression, here it is.",
-                  source="Bulik-Sullivan et al., Nat Genet 2015; report Section 1, Equation 1",
+                  source="Bulik-Sullivan et al., Nat Genet 2015; report Chapter 1, Equation 1",
                   band="So the slope is h² only if ℓ is the LD of the people in the GWAS.",
                   key_points=["SNPs that tag more neighbours carry more signal.",
                               "The intercept absorbs what does not scale with LD."],
@@ -334,7 +334,7 @@ def build(outdir, look):
                   link="So we build the score the meta-analysis actually has, from what it already reports.",
                   sub="The method at a glance",
                   addresses="One European panel assumes the meta-analysis has European LD",
-                  source="Report Sections 2 and 3; pldsc.meta_weights, pldsc.meta_ld_scores, "
+                  source="Report Chapters 2 and 3; pldsc.meta_weights, pldsc.meta_ld_scores, "
                          "pldsc.single_reference_bias",
                   key_points=["Composition per SNP: who contributes, with what weight.",
                               "The panels give within- and cross-group tagging.",
@@ -376,7 +376,7 @@ def build(outdir, look):
     s = d.content("Two groups: own tagging plus shared tagging", beat="method",
                   link="So here is the arithmetic we just did, written once.",
                   addresses="Averaging the two LD scores misses the shared term and gives the wrong weights",
-                  source="Report Section 2, Equation 3, and Supplementary Method S2, Equation S3 (two groups, "
+                  source="Report Chapter 2, Equation 3, and Supplementary Method S2, Equation S3 (two groups, "
                          "sample-size weights, equal heritabilities)",
                   band="In words: each group tags through its own LD and through what it shares.",
                   key_points=["f is each group's share of the sample.", "ρ enters only the shared term."],
@@ -398,7 +398,7 @@ def build(outdir, look):
 
     s = d.content("A wrong reference rescales the slope by κ", beat="method",
                   link="Because the ratio varies across SNPs, a European reference does not just add noise; it changes the scale.",
-                  source="Report Section 3, Equation 4, and Supplementary Method S3",
+                  source="Report Chapter 3, Equation 4, and Supplementary Method S3",
                   band="In words: κ is the slope of the matched score on the EUR score.",
                   key_points=["Below 1: the EUR fit understates h².", "The intercept absorbs the mean difference."],
                   notes="Write x_L for the matched predictor and x_R for the one we used, both scaled by sample "
@@ -418,7 +418,7 @@ def build(outdir, look):
     s = d.content("Only the residual u can tell the scores apart", beat="method",
                   link="But a change of scale is not evidence. Which score fits the data better is a separate question.",
                   addresses="A good LDSC fit cannot show that its reference was right",
-                  source="Report Section 10, Equation 7",
+                  source="Report Chapter 10, Equation 7",
                   band="In words: zero if the GWAS follows EUR LD; s if it follows L.",
                   key_points=["u: what is left of L after rescaling the EUR score.",
                               "Its coefficient is the test."],
@@ -439,7 +439,7 @@ def build(outdir, look):
     s = d.content("Five reference panels, one meta-analysed trait", beat="data",
                   link="So what do we measure this on? Real reference panels and a real consortium release.",
                   source="1000 Genomes phase 3; bigsnpr 1000G set; GBMI May 2021 release (Zhou et al. 2022); "
-                         "report Sections 4–6",
+                         "report Chapters 4–6",
                   key_points=["Panels of about 500 people each.", "Asthma: about 80% EUR, 14% EAS."],
                   notes="Three inputs. The 1000 Genomes superpopulation panels, five groups of 347 to 661 people, "
                         "give the chromosome 22 bundle. The bigsnpr set of 2,490 people gives 1.19 million "
@@ -595,7 +595,7 @@ def build(outdir, look):
                   link="Because the pooled statistic cannot tell shared from ancestry-specific signal, we looked at "
                        "what else a meta-analysis releases.",
                   addresses="A pooled meta-analysis alone cannot separate shared from ancestry-specific signal",
-                  source="Report Section 11, Equations 8 and 9; Supplementary Method S6",
+                  source="Report Chapter 11, Equations 8 and 9; Supplementary Method S6",
                   band="In words: Q is the disagreement Z discards; together they recover C.",
                   key_points=["Every fixed-effect meta-analysis reports Q.", "The three-intercept fit follows IVW weights."],
                   notes="Two strata E and F, weights c_E and c_F. Z is the pooled statistic; Q is Cochran's "
@@ -656,17 +656,17 @@ def build(outdir, look):
     s = d.content("Four limits, each from our own evidence", beat="limits",
                   link="But a list of results is not the talk. Here is where it stops.",
                   band="κ sets the scale of h²; it does not say which score is right.", band_tone="red",
-                  source="Report Sections 3, 6.1, 10 and 11; numbers from the slides before",
+                  source="Report Chapters 3, 10 and 11 and Section 6.1; numbers from the slides before",
                   key_points=["Each limit has its evidence.", "Independent cohort test designed, not run."],
-                  notes="Four limits, each from our own data. Panels of a few hundred people attenuate absolute "
-                        "heritability: 0.80 to 0.87 of truth at 400. Held-out chromosomes cannot choose between "
+                  notes="Four limits, each from our own data. In our simulation, 400-person panels attenuated absolute "
+                        "heritability to 0.80 to 0.87 of truth in every arm. Held-out chromosomes cannot choose between "
                         "the scores; even an exact score would gain 0.008%. The Z and Q fit under IVW weights is "
                         "19% short on asthma, and we have not found why. And this is one trait, with no "
                         "independent cohort; the report designs that test with All of Us, but it has not been "
                         "run. 30.30")
     top, bot = d.body_box(band=True)
     d.bullets(s, d.mx + 0.5, top + 0.1, d.cw - 0.5, bot - top - 0.3, anchor="m", items=[
-        "Panels of ~500 people attenuate h²: 0.80–0.87 of truth",
+        "400-person panels: h² 0.80–0.87 of truth (simulation)",
         "Held-out chromosomes cannot choose a score",
         f"Asthma Z + Q under IVW: {pct(short)} short, cause unknown",
         "One trait; no independent cohort yet",
@@ -674,7 +674,7 @@ def build(outdir, look):
 
     s = d.content("Report the LD reference with every h²", beat="meaning",
                   link="Which means the reference is an assumption, and an assumption belongs next to the estimate.",
-                  source="Report opening and Section 11 recommendations; asthma values from "
+                  source="Report summary and Chapter 11 recommendations; asthma values from "
                          "report/asthma_score_shape.json and asthma_heterogeneity.json",
                   key_points=["State the reference and the mix.", "Use Q when the strata are not released."],
                   notes="Two recommendations. First, the LD reference for a mixed-ancestry meta-analysis is an "
@@ -715,7 +715,7 @@ def build(outdir, look):
                  ], highlight=3, label_w=3.0, row_h=0.78, head_h=0.85, size=19)
 
     d.closing("Thank you", lines=["[STORY: who did the work; who argued with it until it was right]",
-                                  "Code and report: github.com/bvilhjal/PLDSC · report/methods.pdf",
+                                  "Code and report: github.com/bvilhjal/PLDSC · report/pldsc-report.pdf",
                                   "Builds on allelign; LD panels from 1000 Genomes; asthma from GBMI"],
               notes="Name the people. Take questions on the limits slide, not this one.")
 
@@ -772,7 +772,7 @@ def build(outdir, look):
     ], size=18, sym_w=1.4)
 
     s = d.content("Backup: datasets within one ancestry",
-                  source="Report Section 11, Equation 10, and Supplementary Method S7",
+                  source="Report Chapter 11, Equation 10, and Supplementary Method S7",
                   notes="For 'what is the ceiling': with K datasets of size fractions f_c and S the sum of their "
                         "squares, the ancestry's own Z and Q separate the shared covariance τ from the "
                         "dataset-specific part. τ/h² is the genetic correlation between two datasets of one "
@@ -789,8 +789,8 @@ def build(outdir, look):
     s = d.content("Backup: the original idea, and why we archived it",
                   sub="Matching the LD score to the mixed-model test; simulated downstream slopes",
                   evidence="simulation",
-                  source="Report Section 7, Equation 5 and Table 6; experiments/RESULTS.md; "
-                         "experiments/within_family_killtest.py",
+                  source="Report Chapter 7, Equation 5 and Table 6; report Sections D.1, D.10 and E.1; "
+                         "git log (archived 19 July 2026)",
                   notes="For 'what was PLDSC first': the LD score measured after the association test's own "
                         "adjustment, P_c. The identity holds, but two PCs already recovered the homogeneous "
                         "slope (1.00 against the oracle's 1.02), and the within-family comparison gave no "
@@ -806,7 +806,7 @@ def build(outdir, look):
     ], col_w=[5.0, 3.83], size=18, row_h=0.58, align={1: "r"})
 
     s = d.content("Backup: reproduce every number",
-                  source="report/README.md and Section 12; report/reproduction.txt holds outputs and input digests",
+                  source="report/README.md and report Chapter 12; report/reproduction.txt holds outputs and input digests",
                   allow_text=True,
                   notes="Exempt from the picture rule: this slide is a list of commands. Every figure in this deck "
                         "is a report figure or is drawn by report/talk/build_deck.py from the same evidence files.")

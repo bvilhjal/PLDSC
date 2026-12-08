@@ -209,7 +209,7 @@ def local_ld_scores(
 
     Correlations are computed from genotypes after projecting out an intercept
     and the supplied fixed covariates. The finite-sample adjustment uses the
-    residual rank as specified by Equation (7) in ``docs/IDEA_REVIEW.md``.
+    residual rank as specified by Equation (7) of the retired idea review (commit 90b9eed), superseded by Eq. M22 in report Appendix C.10.1.
     Negative adjusted terms are retained.
 
     This fixed-covariate calculation does not implement LOCO or mixed-model
@@ -233,7 +233,7 @@ def local_ld_scores(
         Denominator used in that adjustment, ``r2 - (1 - r2) / pair_df``.
         Defaults to ``residual_df - 1``, which assumes independent samples. A
         panel containing relatives has a higher unlinked-pair noise floor and
-        needs the smaller :func:`effective_pair_df`; see ``docs/METHOD.md``
+        needs the smaller :func:`effective_pair_df`; see Appendix C of ``report/pldsc-report.pdf``
         Section 10.1.
     include_self
         Include the standard LD Score self-term, fixed exactly to one.

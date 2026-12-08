@@ -1,0 +1,45 @@
+\chapter{A matched mixed-model score and the reason to archive it}\label{7-a-matched-mixed-model-score-and-the-reason-to-archive-it}
+PLDSC began one step earlier, at the association test. Let \(X\) hold target-chromosome genotypes and \(P_c\) be the residual precision operator, which removes fixed covariates and weights observations by a residual covariance \(V_c\) whose genomic relationship matrix (GRM) leaves chromosome \(c\) out (LOCO). For genotype column \(x_j\), define \(q_j=x_j^TP_cx_j>0\) and the score statistic \(z_j=x_j^TP_cy/\sqrt{q_j}\). If target effects have independent variances \(\tau_k^2\) and \(V_c\) is correctly specified,
+
+\[
+E[z_j^2\mid X,V_c]=1+\sum_k\tau_k^2
+             \frac{(x_j^TP_c x_k)^2}{q_j}. \tag{5}
+\]
+
+This is the tagging principle of ordinary LDSC, measured after the test's own adjustment: the leading 1 is the calibrated null, and each causal variant adds signal through its adjusted overlap with the tested variant. An estimated or misspecified \(V_c\) adds uncertainty or bias. \hyperref[s4-the-matched-mixed-model-identity]{Supplementary Method S4} proves the identity and \hyperref[app:mixed-model-theory]{Appendix C} states the model and its assumptions (see also \href{https://pubmed.ncbi.nlm.nih.gov/21878986/}{Mangin et al.}). With common \(\tau_k^2\), the slope on the matched row sum estimates per-variant effect variance; a whitened correlation score such as WhiLD rescales the causal genotypes to unit norm and so changes this target when their \(q_k\) differ. Table 6 asks whether matching the operator helps in practice.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3889}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3611}}@{}}
+\caption{\textbf{Table 6. Simulations distinguish null calibration at association from the downstream windowed LDSC fit.}}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Experiment
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Observation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Interpretation
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Experiment
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Observation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Interpretation
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Null target chromosome, \(N=400\), realized \(F_{ST}=0.080\), relatives present & Mean \(z^2\) was 2.25 for OLS, 1.08 with two LOCO PCs, and 1.00 for oracle \(P_c\). The unstructured control gave 1.00, 0.98 and 1.00. & PCs removed most structure. A matched residual covariance also handled the remaining relatedness. \\
+Covariance fitted by REML, 300 null replicates & Mean fitted-operator null statistic 1.010, SD 0.078. A separate 80-SNP toy gave 95.0\% intercept and 94.3\% slope interval coverage. & The coverage experiment used delete-one-SNP blocks with weak dependence. Genome-wide coverage and external GEMMA score-test parity are open. \\
+Downstream local scores, \(F_{ST}=0.15\) & Slope relative to the homogeneous baseline was 0.69 for ordinary LD, 1.00 with two PCs and 1.02 for the oracle. & The comparator already recovered the baseline slope. A separate sib-pair sweep gave little downstream effect. \\
+\end{longtable}
+
+The first row draws both populations from a common ancestral frequency spectrum (Section D.1). A wrong covariance defeats the identity: deliberate GRM undercoverage pushed the matched null statistic to 3.19 in one thinning experiment (\hyperref[app:experiments]{Appendix D}).
+
+For full siblings, subtracting the family mean makes the expected pedigree covariance a scalar on the remaining contrasts, and with consistently scaled uncertainty the within-family fixed-effect fit and the pedigree-weighted fit both recovered the simulated target. We archived the line because, for the intended application, it gave no advantage over PC-adjusted local scores or the standard full-sib comparator (\href{https://pubmed.ncbi.nlm.nih.gov/33987664/}{cov-LDSC}; \href{../experiments/within_family_killtest.py}{within-family comparison}).

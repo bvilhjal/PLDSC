@@ -2,7 +2,7 @@
 """Regenerate examples/mini/chr22_ldscores.npz from the local 1000G scratch data.
 
 The bundle is everything `multiancestry_1000g_meta.py` needs to reproduce
-MULTI_ANCESTRY.md Tables 3-5 *except* the raw genotypes: the (5, 5, J)
+report Tables B.3-B.5 *except* the raw genotypes: the (5, 5, J)
 cross-ancestry LD-score tensor at the 9,654 chr22 regression SNPs, the
 polymorphism mask, the per-ancestry genotype variances (inverse-variance
 meta weights), and the per-ancestry MAFs (GWAS availability and the
@@ -46,7 +46,7 @@ def main():
         window_cm=M.WINDOW_CM, maf_regression=M.MAF_REGRESSION, maf_gwas=M.MAF_GWAS,
     )
     print(f"wrote {out}: scores {s.scores.shape}, {os.path.getsize(out) / 1e6:.1f} MB")
-    print("  mean within-ancestry scores (should match MULTI_ANCESTRY Table 2): "
+    print("  mean within-ancestry scores (should match report Table B.2): "
           + ", ".join(f"{a} {s.scores[i, i].mean():.2f}"
                       for i, a in enumerate(ANCESTRIES)))
 

@@ -4,7 +4,7 @@ honest, fair version -- a prior draft used a rigged metric (see NOTE below).
 
 BACKGROUND. The one candidate niche left for PLDSC after the summary-statistics
 angle collapsed (relatedness does not reach the windowed LD-score regression;
-see map_ldsc_miscalibration.py and METHOD sec.13) was within-family / sib-GWAS,
+see map_ldsc_miscalibration.py and report Appendix C.13) was within-family / sib-GWAS,
 where relatedness is exactly known by pedigree so P_c is exact with no fitted-V_c
 fragility. The claim to test: the within-family genetic covariance that survives
 family-mean-centering (M_B = I - B(B^T B)^{-1}B^T) inflates the standard sib-GWAS
@@ -28,7 +28,7 @@ NOTE ON A RIGGED METRIC. Standardizing by x_j^T M_B x_j (the OLS/V=I variance)
 instead of the cluster-robust variance makes FE's null chi^2 read
 sigma_e^2 + 0.5 sigma_g^2 (~0.55-0.65) and P_c read 1.0 -- a 'gap' that is pure
 normalization, zero confounding. That is the analytic P2-identity metric
-EXTERNAL_REVIEW.md 5.1 flagged as circular; do not use it as the headline.
+the retired external review (section 5.1; commit 90b9eed) flagged as circular; do not use it as the headline.
 
 Part 2 confirms, by Monte Carlo with each estimator given a consistent (best-case
 cluster-robust-equivalent) SE, that FE and P_c BOTH recover a calibrated windowed

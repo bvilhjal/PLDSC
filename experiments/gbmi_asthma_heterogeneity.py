@@ -31,7 +31,7 @@ gbmi_asthma_casualty.py. Run from the repository root after
 multiancestry_genome_kappa.py:
   python experiments/gbmi_asthma_heterogeneity.py --out report/asthma_heterogeneity.json
 
-Outcome (2026-11-20, 937,544 SNPs, 92 s; report/methods.md Section 11).
+Outcome (2026-11-20, 937,544 SNPs, 92 s; report Chapter 11).
   A. g is 0.1250 (SE 0.0106) from both strata. From Z and Q it is 0.0977
      (0.0161) under inverse-variance weights, 0.027 lower (paired SE 0.012),
      and 0.1236 (0.0230) under sample-size weights. Z^2 alone gives 0.049

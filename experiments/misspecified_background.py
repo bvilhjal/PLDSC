@@ -2,7 +2,7 @@
 
 Every other experiment generates data under exactly the model Eq (3) assumes
 (epsilon ~ (0, V_c) with V_c = sigma_g^2 K_all + sigma_e^2 I, i.e. an
-INFINITESIMAL off-chromosome background). METHOD.md Section 6 flags the axis that
+INFINITESIMAL off-chromosome background). report Appendix C.6 flags the axis that
 matters most and implements it nowhere: what if the off-chromosome architecture
 is NOT infinitesimal -- sparse, or directional along the structure axis? Then the
 true Cov(epsilon) != V_c, the P2 identity P_c V_c P_c = P_c no longer applies to
@@ -110,7 +110,7 @@ def main():
     print("Read: control (f=1.0, alpha=0) must be 1.000 (P2 identity). If the")
     print("intercept moves as the background becomes sparse or directional, the")
     print("oracle calibration is FRAGILE to off-chromosome model misspecification")
-    print("-- the failure axis METHOD Section 6 names. This is the one non-circular")
+    print("-- the failure axis report Appendix C.6 names. This is the one non-circular")
     print("result: it violates epsilon ~ (0, V_c) rather than assuming it.")
 
 

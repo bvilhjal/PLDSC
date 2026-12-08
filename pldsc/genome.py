@@ -1,7 +1,7 @@
 """Genome-wide LOCO LD-score engine (numerical primitives).
 
-Shared infrastructure for the real-data survey (`docs/REAL_DATA_SURVEY.md`) and
-the two candidate notes (`docs/WHEN_STRUCTURE_MATTERS.md`, `docs/NOTE_OUTLINE.md`).
+Shared infrastructure for the real-data survey (report Section E.3) and
+the two candidate notes (report Sections E.3 and E.4).
 The `experiments/realdata_1000g_benchmarks.py` suite established the operators on
 three thinned chromosomes with an in-chromosome / two-chromosome-LOCO bracket and
 physical-kb windows. Scaling to all 22 autosomes needs three things that brute
@@ -10,7 +10,7 @@ definitions:
 
 1. A **genome-wide LD score without the M x M correlation matrix.** The total
    per-SNP squared-correlation sum is exactly the GRM quadratic form
-   (METHOD.md Section 14, Eq. D2):
+   (report Appendix C.14, Eq. D2):
 
        sum_k r_jk^2 = (M / N) sum_p lambda_p corr(xtilde_j, u_p)^2,
 
@@ -90,7 +90,7 @@ def pc_operator(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
     """Intercept-only mixed-model residual-precision operator ``P_c``.
 
     Built from a GRM eigendecomposition ``(w, U)`` under ``V = h2 K + (1-h2) I``:
-    ``P_c = V^{-1} - V^{-1} 1 (1^T V^{-1} 1)^{-1} 1^T V^{-1}`` (METHOD.md Eq. M4,
+    ``P_c = V^{-1} - V^{-1} 1 (1^T V^{-1} 1)^{-1} 1^T V^{-1}`` (report Appendix C, Eq. M4,
     intercept-only design). Matches ``pcov`` in the benchmark suite exactly.
     """
     w = np.asarray(w, dtype=np.float64)
@@ -134,7 +134,7 @@ def brute_full_scores(Xn: ArrayLike, block: int = 1000) -> FloatVector:
 def spectral_full_scores(Xn: ArrayLike) -> FloatVector:
     """Genome-wide per-SNP sum of squared correlations via the GRM spectrum.
 
-    Exact evaluation of ``sum_k r_jk^2`` using the identity (METHOD.md Eq. D2)
+    Exact evaluation of ``sum_k r_jk^2`` using the identity (report Appendix C, Eq. D2)
 
         sum_k r_jk^2 = xtilde_j^T (Xtilde Xtilde^T) xtilde_j
                      = || Xtilde^T xtilde_j ||^2,

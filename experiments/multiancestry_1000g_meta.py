@@ -1,7 +1,7 @@
 """What does a EUR LD score cost a multi-ancestry meta-analysis? (1000G chr22)
 
 The first real-data step of the multi-ancestry direction (docs/STRATEGY.md,
-docs/MULTI_ANCESTRY.md). From the 1000 Genomes phase-3 superpopulation panels
+report Appendix B). From the 1000 Genomes phase-3 superpopulation panels
 it computes the within- and cross-ancestry LD scores (MA1, MA7), the LD score
 a fixed-effect meta-analysis actually follows (MA2), and the slope factor
 panel plug-in kappa for a meta regressed on the 1000G EUR score (MA6). It is
@@ -40,7 +40,7 @@ environment, so the files came from mirrors:
 Run:  python experiments/multiancestry_1000g_meta.py [--thin 3]
       (`--thin 3` is a density-robustness rerun; it parses a denser cache.)
 
-Outcome (2026-09-25; docs/MULTI_ANCESTRY.md Tables 2-5). The kill rule reads
+Outcome (2026-09-25; report Tables B.2-B.5). The kill rule reads
 KEEP as pre-stated (Table B). A robustness check under LDSC-style weights,
 run after the rule, found two defects in the Table B computation: it
 ignored per-SNP N_j, and it kept EUR-rare regression SNPs. Table D corrects

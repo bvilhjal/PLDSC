@@ -1,6 +1,6 @@
 """Monte Carlo check of the multi-ancestry meta-analysis LD score (MA2, MA6).
 
-docs/MULTI_ANCESTRY.md derives the LD score a fixed-effect meta-analysis of
+report Appendix B derives the LD score a fixed-effect meta-analysis of
 ancestry-specific GWAS follows, and the slope factor kappa that a
 single-ancestry reference score induces. The unit tests check the in-sample
 algebra exactly. This script checks the claims that matter in use: GWAS
@@ -25,7 +25,7 @@ the single-ancestry arm (where the meta score IS the E score) returns
 h2_hat / h2 = 0.80. The toy's LDSC is attenuated about 20% before any
 multi-ancestry effect enters: errors-in-variables from a 400-person panel on
 LD scores with a very narrow spread (sd 0.32 about a mean of 1.9). The
-diagnostic in docs/MULTI_ANCESTRY.md §6 shows 0.85 / 0.97 / 1.02 at
+diagnostic in report Section B.6 shows 0.85 / 0.97 / 1.02 at
 N_REF = 400 / 1500 / 6000 on one realization. The observed E-only / meta
 slope ratio also came close to the panel plug-in kappa in every arm.
 With two noisy scores MA6 does not guarantee this agreement or recovery

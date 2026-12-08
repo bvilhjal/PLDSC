@@ -1,8 +1,8 @@
 """D2 kill-test: is the panel-relatedness noise-floor correction a paper or a paragraph?
 
-The one decision-gating measurement from docs/PROJECT_DIRECTIONS.md §4 (D2):
+The one decision-gating measurement from direction D2 (report Appendix E):
 compute the effective pair degrees of freedom ``tr(Atilde)^2 / tr(Atilde^2)``
-(METHOD.md §10.1, Eq. M22) against the naive residual df on real LD panels.
+(report Appendix C.10.1, Eq. M22) against the naive residual df on real LD panels.
 If the ratio is ~1 on the standard panels, the under-subtraction is negligible
 and D2 collapses to a one-paragraph caveat; if a standard panel shows a
 materially inflated unlinked-pair r^2 noise floor, the "LDSC intercept is not a
@@ -52,7 +52,7 @@ THIN = 25
 MAF = 0.05
 K_PC = 10
 SEED = 20260811
-S_WINDOW = 2000  # window-accumulated SNP count used in the METHOD §10.1 illustration
+S_WINDOW = 2000  # window-accumulated SNP count used in the report Appendix C.10.1 illustration
 
 
 def _project(K: np.ndarray, Q: np.ndarray) -> np.ndarray:

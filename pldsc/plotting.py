@@ -1,7 +1,7 @@
 """Figures for the multi-ancestry measurements (optional, needs matplotlib).
 
 Three plots carry the live project (STRATEGY §2/§4): the κ heatmap of the
-headline table (MULTI_ANCESTRY Table 3), the per-chromosome κ profile the
+headline table (report Table B.3), the per-chromosome κ profile the
 genome-wide step 1 produces, and the before/after forest plot of published
 h² the casualty step 3 produces. They are deliberately thin wrappers: all
 numbers are computed with the tested functions in ``pldsc.multiancestry``;

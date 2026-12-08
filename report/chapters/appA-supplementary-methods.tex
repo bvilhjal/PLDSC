@@ -1,0 +1,150 @@
+\chapter{Supplementary methods}\label{supplementary-methods}
+These methods give the mathematical and fitting details behind the main-text equations. Equations (1)--(10), Figures 1--4 and Tables 1--11 belong to the main text; supplementary equations have an S prefix.
+
+\section{S1. Regression weights and uncertainty}\label{s1-regression-weights-and-uncertainty}
+
+\textbf{Weights and the jackknife.} PLDSC uses one-step iteratively reweighted regression with two weight updates by default. Let \(d_j=\max(\ell_j,1)\), \(\mu_{tj}\) be the fitted marginal mean floored at one, and \(q_j\) the fitted cross mean. The marginal weight is \(1/(2d_j\mu_{tj}^2)\). The cross weight is \(1/[d_j\max(\mu_{1j}\mu_{2j}+q_j^2,10^{-6})]\). For \(B\) contiguous blocks and delete-block estimates \(\theta_{-b}\) with mean \(\bar\theta_-\), Equation (S1) gives the reported uncertainty.
+
+\[
+\operatorname{SE}_{\rm JK}(\hat\theta)=
+\sqrt{\frac{B-1}{B}\sum_{b=1}^{B}(\theta_{-b}-\bar\theta_-)^2}. \tag{S1}
+\]
+
+An invalid deletion makes its SE undefined. A fixed cross intercept in the bivariate fit leaves the two marginal intercepts free.
+
+\textbf{The reference estimator.} An opt-in mode (\texttt{-\/-ldsc-compat}) runs the estimator of the reference ldsc software instead: final weights held fixed in a 200-block jackknife, separate over-counting scores, no \(\chi^2\) cap, a two-step fit for \(h^2\) (intercept from variants with \(\chi^2<30\)) and one-step fits for \(r_g\). ldsc applies its two-step default only to \texttt{-\/-h2}; in \texttt{-\/-rg} it never takes effect, so published \(r_g\) estimates, and the heritabilities printed beside them, are one-step. On a committed fixture the mode agrees with ldsc's own regression code to rounding error. \href{../docs/LDSC.md\#ldsc-equivalence}{Comparison with ldsc}.
+
+\section{S2. Deriving the meta-analysis score}\label{s2-deriving-the-meta-analysis-score}
+
+For each causal variant \(k\), assume \(\operatorname{Cov}(\beta_{ak},\beta_{bk})=\rho_{ab}h_ah_b/M\), with \(h_a=\sqrt{h_a^2}\), and no covariance between effects at different variants. Independent strata have independent unit-variance sampling noise. Expanding the marginal association as a sum of tagged effects gives Equation (S2):
+
+\[
+\ell_j^{ab}=\sum_k r^a_{jk}r^b_{jk},\qquad
+E[z_{aj}z_{bj}]\simeq {\bf 1}_{a=b}
++\frac{\sqrt{N_aN_b}}{M}\rho_{ab}h_a h_b\,\ell_j^{ab}. \tag{S2}
+\]
+
+For the normalized weights in Chapter 2, expand \(E[(\sum_ac_{aj}z_{aj})^2]\) as the sum of \(c_{aj}c_{bj}E[z_{aj}z_{bj}]\) over all ordered pairs. The noise terms sum to \(\sum_ac_{aj}^2=1\). Substituting \(h_ah_b=h^2\sqrt{\eta_a\eta_b}\) in the remaining terms gives Equation (3). With overlapping strata, replace the indicator in Equation (S2) by their sampling-noise covariance.
+
+\textbf{Weighting schemes.} For sample-size weights, let \(f_a=N_a/N_j\) and take \(c_{aj}=\sqrt{f_a}\). For two groups and equal heritabilities, Equation (3) reduces to
+
+\[
+L_j=f_a^2\ell_j^{aa}+f_b^2\ell_j^{bb}
+       +2f_af_b\rho_{ab}\ell_j^{ab}. \tag{S3}
+\]
+
+For IVW of per-allele effects under the simple standardized quantitative-trait model, \(c_{aj}=\sqrt{f_a}\sigma_{aj}/\sqrt{\sum_bf_b\sigma_{bj}^2}\), where \(\sigma_{aj}\) is the genotype SD. Actual availability, imputation and effective sizes can change these weights across SNPs.
+
+\textbf{Score bounds.} For population scores, \(|\ell_j^{ab}|\leq\sqrt{\ell_j^{aa}\ell_j^{bb}}\) by Cauchy--Schwarz. With \(\eta=1\), nonnegative meta weights and a valid effect-correlation matrix, the two schemes therefore obey
+
+\[
+\begin{aligned}
+L_j^{\rm size}
+ &\leq\left(\sum_a f_a\sqrt{\ell_j^{aa}}\right)^2
+ \leq\sum_a f_a\ell_j^{aa},\\
+L_j^{\rm IVW}
+ &\leq\frac{\left(\sum_a f_a\sigma_{aj}\sqrt{\ell_j^{aa}}\right)^2}
+                  {\sum_a f_a\sigma_{aj}^2}
+ \leq\sum_a f_a\ell_j^{aa}.
+\end{aligned}\tag{S4}
+\]
+
+The last inequalities are further applications of Cauchy--Schwarz with \(\sum_af_a=1\). They bound a score at a SNP, whereas a slope depends on covariance across SNPs. Equality with a pooled-individual score additionally requires exact within-group centering, the same genotypes and uncorrected LD; \hyperref[app:multi-ancestry]{MA10--MA12 (Section B.5)} give that calculation.
+
+\section{S3. Projection and predictive information}\label{s3-projection-and-predictive-information}
+
+Let the correct mean be \(1+sx_L\) and regress it on an intercept and \(x_R\) using fixed weights \(w\). The weighted normal equations give the slope in Equation (4) and the intercept in Equation (S5):
+
+\[
+b_R=s\frac{\operatorname{Cov}_w(x_R,x_L)}{\operatorname{Var}_w(x_R)}=s\kappa,
+\qquad a_R=1+s(\bar x_{L,w}-\kappa\bar x_{R,w}). \tag{S5}
+\]
+
+Write \(u=x_L-\bar x_{L,w}-\kappa(x_R-\bar x_{R,w})\). The normal equations make \(u\) orthogonal to both the intercept and \(x_R\). Its coefficient is zero under a mean affine in \(x_R\) and \(s\) under a mean \(1+sx_L\), proving the interpretation of Equation (7). Under that second mean, the best affine \(x_R\) prediction misses \(su\). If the conditional noise has mean zero, its cross term with \(u\) vanishes, so
+
+\[
+\operatorname{MSE}_w(\text{best affine }x_R)
+-\operatorname{MSE}_w(1+sx_L)=s^2\operatorname{Var}_w(u). \tag{S6}
+\]
+
+Section 6.1 uses the measured predictors \(N_jL_j/M\) and \(N_j\ell_j/M\) and substitutes the fitted matched slope for \(s\). That benchmark conditions on the measured reference scores; it is not a calibration result for population LD.
+
+\section{S4. The matched mixed-model identity}\label{s4-the-matched-mixed-model-identity}
+
+Let \(C\) contain the fixed covariates, \(W=V_c^{-1}\), and \(+\) denote the Moore--Penrose inverse. The residual precision, genotype norm and score statistic are
+
+\[
+P_c=W-WC(C^TWC)^+C^TW,\qquad q_j=x_j^TP_cx_j,\qquad
+z_j=\frac{x_j^TP_c y}{\sqrt{q_j}}. \tag{S7}
+\]
+
+For fixed positive-definite \(V_c\), \(P_cC=0\) and \(P_cV_cP_c=P_c\). Write \(y=C\alpha+X\beta+\epsilon\), with mean-zero independent effects of variances \(\tau_k^2\) and a mean-zero residual vector independent of the effects, of covariance \(V_c\). Assume \(q_j>0\). Then the conditional variance of \(x_j^TP_cy\) is \(\sum_k\tau_k^2(x_j^TP_cx_k)^2+x_j^TP_cV_cP_cx_j\). Dividing by \(q_j\) proves Equation (5), since the last term becomes one. The sum must include all modeled effects for the identity to be exact; truncating it to an LD window is an additional approximation.
+
+\section{S5. Biological interpretation of the slope}\label{s5-biological-interpretation-of-the-slope}
+
+\textbf{Assortative mating.} Suppose mates sort on a phenotype \(S\). In a primary-assortment model with linear conditional means and independent mate genotypes given their mating phenotypes, their cross-genotype covariance is proportional to \(a a^T\), where \(a_j=\operatorname{Cov}(G_j,S)\). Mendelian transmission can then induce signed associations between loci on different chromosomes. For effects \(\beta\) on the trait under study, the corresponding contribution to its additive variance is
+
+\[
+V_{\rm cross}=2\sum_{j<k:\,{\rm chr}(j)\ne{\rm chr}(k)}
+                      \beta_j\beta_k r_{jk}. \tag{S8}
+\]
+
+A local squared-LD score drops the cross-chromosome pairs and loses the signs that matter in Equation (S8). The direction and magnitude of the error for another trait depend on how that trait aligns with the mating trait.
+
+\textbf{Parental covariance.} Under the random-mating and stable-LD assumptions of Chapter 9, offspring inherit half their alleles from each parent. On the shared standardized scale, \(\operatorname{Cov}(G_o,G_m)=\operatorname{Cov}(G_o,G_f)=\Sigma/2\). Substituting the parental phenotype model gives Equation (6), with effective offspring coefficient \(\beta_{\rm tag}=(\gamma_m+\gamma_f)/2\) despite a zero direct effect.
+
+For equal parental effects \(\gamma_m=\gamma_f=\gamma\) and no other phenotypic variance, the nurturing variance is \(2\gamma^T\Sigma\gamma\), whereas the tagged variance is \(\gamma^T\Sigma\gamma\), giving one half. With only one contributing parent the two quantities are \(\gamma^T\Sigma\gamma\) and \(\gamma^T\Sigma\gamma/4\), giving one quarter. The fractions concern the variance tagged by offspring genotypes under these thought-experiment assumptions.
+
+\section{S6. What Cochran's Q keeps and discards}\label{s6-what-cochrans-q-keeps-and-discards}
+
+Equation (8) is a rotation of \((z_E,z_F)\), and \(Q\) is Cochran's heterogeneity statistic. The stratum moments \(A\), \(B\) and \(C\) of Chapter 11 follow from Equation (S2), with \(a_{EF}=0\) without sample overlap or shared confounding, and the rotation gives
+
+\[
+\begin{aligned}
+E[Z^2]&=c_E^2A+c_F^2B+2c_Ec_FC,\\
+E[Q]&=c_F^2A+c_E^2B-2c_Ec_FC,\\
+E[ZD]&=c_Ec_F(A-B)-(c_E^2-c_F^2)\,C.
+\end{aligned}\tag{S9}
+\]
+
+The first two lines, also given in Equation (9), are what a release of \(Z\), \(Q\) and the weights can be regressed on. With unit intercepts they read \(1+c_E^2x_Eh_E^2+c_F^2x_Fh_F^2+2c_Ec_Fx_\times g\) and \(1+c_F^2x_Eh_E^2+c_E^2x_Fh_F^2-2c_Ec_Fx_\times g\). The third line is the moment the release discards. Write \(k=c_E^2-c_F^2\) for the weight imbalance at a SNP, so \(4c_E^2c_F^2=1-k^2\).
+
+\textbf{Proposition 1 (what \(Q\) discards).} At each SNP, \((E[Z^2],E[Q],E[ZD])\) is an invertible linear function of \((A,B,C)\), so the strata and the full rotated pair carry the same second moments. A release of \((Z,Q)\) keeps the first two as means of released statistics, but not the third. If \((z_E,z_F)\) is bivariate normal with mean zero, as under the random-effects model behind Equation (S2), the joint law of \((Z,Q)\) depends on \(E[ZD]\) only through its square.
+
+\emph{Proof.} The matrix of Equation (S9) is the action of the rotation \(R=\begin{pmatrix}c_E&c_F\\c_F&-c_E\end{pmatrix}\) on the covariance \(\Sigma=\begin{pmatrix}A&C\\C&B\end{pmatrix}\), \(R\Sigma R^\top=\begin{pmatrix}E[Z^2]&E[ZD]\\E[ZD]&E[D^2]\end{pmatrix}\), and \(R^{-1}=R\), so the map is invertible. For the second statement, \((Z,D)\) is bivariate normal with mean zero and covariance \(R\Sigma R^\top\), and \((Z,-D)\) is bivariate normal with the same variances and covariance \(-E[ZD]\). Since \(Q=D^2=(-D)^2\), the two covariances give the same law of \((Z,Q)\). \(\square\)
+
+It is tempting to say that a release of \(Z\), \(Q\) and the weights loses only the sign of \(D\). That is true of each SNP's realized values, but it understates the loss. \(E[ZD]\) no longer appears as a mean; its square enters only higher moments, as in \(E[Z^2Q]-E[Z^2]E[Q]=2E[ZD]^2\). And \(E[ZD]\) depends on \(g\) unless \(c_E=c_F\).
+
+\textbf{Proposition 2 (intercepts).} The intercept parts of the first two lines of Equation (S9) are \(c_E^2a_E+c_F^2a_F+2c_Ec_Fa_{EF}\) and \(c_F^2a_E+c_E^2a_F-2c_Ec_Fa_{EF}\). They are constant across SNPs for all intercept values if and only if \(c_E\) is constant, as with sample-size weights and a common \(N\) per stratum. Under IVW weights \(c_E\) varies with allele frequency, and a fit with one free constant per equation is misspecified whenever \(a_E\neq a_F\) or \(a_{EF}\neq0\). The three columns \((c_E^2,c_F^2,2c_Ec_F)\) and \((c_F^2,c_E^2,-2c_Ec_F)\) remove the misspecification. With constant \(c_E\) they span only two dimensions and the one-constant-per-equation form is equivalent.
+
+\emph{Proof.} Direct from Equation (S9); if \(c_E\) is constant the three columns in the two equations are constant vectors, of rank two in the stacked design because \((c_E^2,c_F^2,2c_Ec_F)\) and \((c_F^2,c_E^2,-2c_Ec_F)\) span the same space as \((1,0)\) and \((0,1)\) applied to the two equations. \(\square\)
+
+How much the misspecification matters depends on the LD and the weights. In the chr22 example of Chapter 11 (asthma IVW weights, stratum intercepts 1.076 and 0.983), the one-constant fit to the exact moments returns intercepts 1.060 and 0.997 and biases \(g\) by \(-9.4\%\), while the three-intercept fit is exact. The simulation arm with unequal intercepts gave \(-5.5\%\) and \(-0.2\%\) (Chapter 11).
+
+\textbf{Proposition 3 (identification and efficiency).} Assume constant weights at a SNP and moments near the null, so that \(Z\) and \(D\) are approximately independent with unit variance and \(\operatorname{Var}(Z^2)=\operatorname{Var}(D^2)=2\), \(\operatorname{Var}(ZD)=1\), all three uncorrelated.
+(a) If \(h_E^2\) and \(h_F^2\) are known, the information on \(g\) from \((Z^2,Q)\) at a SNP is \((1-k^2)\,x_\times^2\), against \(x_\times^2\) from the strata; the missing \(k^2x_\times^2\) is the information in \(ZD\).
+(b) At balanced weights (\(k=0\)), \(Z^2-Q=2z_Ez_F\) exactly, so the contrast is the strata's cross-product statistic and the covariance regression is the same.
+(c) If \(k\neq0\) is constant and the three scores are proportional (\(x_F=\beta x_E\), \(x_\times=\gamma x_E\)), \(g\) is not identified from \(E[Z^2]\) and \(E[Q]\), while the strata identify it from \(E[z_Ez_F]\).
+
+\emph{Proof.} (a) The derivatives of \((E[Z^2],E[Q],E[ZD])\) in \(g\) are \((2c_Ec_F,-2c_Ec_F,-k)\,x_\times\) by Equation (S9). With the stated covariance, the generalized-least-squares information from the first two is \((4c_E^2c_F^2+4c_E^2c_F^2)x_\times^2/2=(1-k^2)x_\times^2\) and from \(ZD\) it is \(k^2x_\times^2\). Their sum, \(x_\times^2\), is the information from \(z_Ez_F\), whose derivative is \(x_\times\) and whose variance is 1, as it must be by Proposition 1. (b) \(Z^2-D^2=k(z_E^2-z_F^2)+4c_Ec_Fz_Ez_F\), and \(k=0\) gives \(c_E=c_F=1/\sqrt2\). (c) With unit intercepts, \(E[Z^2]+E[Q]-2=x_E(h_E^2+\beta h_F^2)\) and \(E[Z^2]-E[Q]=x_E\left[k(h_E^2-\beta h_F^2)+4c_Ec_F\gamma g\right]\). Two functions of \(x_E\) times constants determine only two linear combinations of \((h_E^2,h_F^2,g)\); for \(k\neq0\), changing \(g\) by \(\delta\) and \((h_E^2,\beta h_F^2)\) by \(\mp2c_Ec_F\gamma\delta/k\) leaves both unchanged. The strata regress \(z_Ez_F\) on \(x_\times=\gamma x_E\) and identify \(g\). \(\square\)
+
+So the contrast identifies \(g\) without relying on differences among the three scores only at balanced weights. Away from balance \(g\) is identified only through those differences (and, under IVW, through the variation of \(c_E\) across SNPs, which Proposition 2 shows must not be confused with intercept differences). Part (a) bounds the loss from below: at a weight share of 0.85, \(k=0.7\) and the SD of \(\hat g\) is at least \(1/\sqrt{1-0.49}=1.40\) times that from the strata. The simulated ratio in Table 8, 1.7, includes the further loss from estimating \(h_E^2\) and \(h_F^2\) from nearly proportional scores. \emph{Conjecture:} the excess over the bound grows as the scores become more collinear, roughly in proportion to \(k^2/(1-r^2)\) with \(r\) the correlation between \(c_E^2x_E-c_F^2x_F\) and \(x_\times\); we have not derived it.
+
+With sample-size weights and unit intercepts, the second line of Equation (S9) is
+\[
+E[Q]\simeq 1+\frac{\tilde N}{M}\left(h_E^2\ell^{EE}+h_F^2\ell^{FF}-2g\ell^{EF}\right). \tag{S10}
+\]
+where \(\tilde N=N_EN_F/(N_E+N_F)\). With identical effects in both groups the bracket is \(h^2\sum_k(r^E_{jk}-r^F_{jk})^2\). Different LD alone therefore gives \(E[Q]>1\).
+
+\section{S7. Within-ancestry heterogeneity}\label{s7-within-ancestry-heterogeneity}
+
+Let ancestry \(a\) have \(K\) independent datasets with size fractions \(f_c\), \(\sum_cf_c=1\), common heritability \(h_a^2\) and pairwise genetic covariance \(\tau_a\). Assume unit stratum intercepts, no cross-dataset sampling covariance, the same LD score and all datasets available at each SNP. Sample-size meta weights give genetic coefficient
+
+\[
+H_a=\sum_cf_c^2h_a^2+\sum_{c\ne d}f_cf_d\tau_a
+   =\tau_a+(h_a^2-\tau_a)S_a,\qquad S_a=\sum_cf_c^2. \tag{S11}
+\]
+
+Since \(E[Z_a^2]\simeq1+x_aH_a\), the first part of Equation (10) follows. Cochran's statistic is \(Q_a=\sum_cz_c^2-Z_a^2\). The sum has expectation \(K+x_ah_a^2\), so subtracting the meta moment gives the second part of Equation (10). The ancestry index \(a\) is unrelated to the dataset index \(c\).
+
+Under exchangeable dataset-specific effects, the within-ancestry shared component has variance \(\tau_a\) and the dataset-specific component has variance \(h_a^2-\tau_a\). Thus \(g/\sqrt{\tau_E\tau_F}\) targets correlation between the shared components if cross-ancestry covariance comes from those components. The ordinary denominator \(\sqrt{H_EH_F}\) also includes dataset-specific variance left in each meta-analysis. A systematic difference shared by every dataset of one ancestry remains in the shared component and is not removed by this normalization. Table 9 reports both precision loss and inflated rejection rates in some cells; the decomposition alone does not establish calibrated inference.

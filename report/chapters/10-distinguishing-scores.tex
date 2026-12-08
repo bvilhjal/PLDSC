@@ -1,0 +1,28 @@
+\chapter{When can the two scores be distinguished?}\label{10-when-can-the-two-scores-be-distinguished}
+Residualize the matched predictor \(x_L\) on an intercept and the EUR predictor \(x_R\), using the analysis weights. The remainder \(u\) is where the two scores disagree, and its coefficient asks whether those SNPs also differ in association strength:
+
+\[
+ u=x_L-\bar x_{L,w}-\kappa(x_R-\bar x_{R,w}),\qquad
+ \theta_\perp=\frac{\operatorname{Cov}_w(u,z^2)}{\operatorname{Var}_w(u)}.
+ \tag{7}
+\]
+
+If \(E[z^2]=a+b x_R\), then \(\theta_\perp=0\); if \(E[z^2]=a+s x_L\), then \(\theta_\perp=s\). Both identities need true scores and positive residual variance (\hyperref[s3-projection-and-predictive-information]{Supplementary Method S3}). For asthma the predictors include \(N_j/M\), which puts \(\theta_\perp\) in heritability units.
+
+\textbf{An experiment with two known answers.} We simulated 16,384 independent two-SNP blocks, each with its own pair of population LD correlations, and drew the two correlated \(z\) statistics from their exact Gaussian joint distribution. Under the null the GWAS followed group E's LD while the candidate score used both groups; under the alternative it followed the matched score with \(\rho=0.8\) and \(s=1\). Each composition had 1,000 replicates with new GWAS statistics and independent reference panels, and a 32-region jackknife kept the two SNPs of a block together (Figure 3).
+
+\pandocbounded{\includegraphics[keepaspectratio,alt={False positive rates near five percent at all mixtures. Power rises from about 12 percent to 99 percent as the second group share increases.}]{figures/score_shape_power.pdf}}
+
+\textbf{Figure 3. Composition determines power in this fixed-sample simulation.} a, Two-sided rejection rate of \(\theta_\perp=0\) when the GWAS follows group E's LD, so that \(\theta_\perp=0\) is true. b, Rejection rate when the GWAS follows the matched score, so that \(\theta_\perp=1\). Markers give the LD reference: population LD (ink diamonds), 6,000 people per group (slate circles) and 400 people per group (pale squares); the panel sizes share their GWAS draws. Each cell has 1,000 replicates; error bars, 95\% Wilson intervals. Dashed lines mark the nominal 5\% false-positive rate and the 80\% power target. \href{score_shape_simulation.json}{All 18 cells}, \href{../experiments/score_shape_sim.py}{simulation driver} and \href{figures/score_shape_power_source_data.csv}{plotted values}.
+
+With exact LD, power was 11.8\%, 57.8\% and 99.0\% at second-group shares of 10\%, 25\% and 50\%; with 400 reference people per group it was 12.1\%, 58.3\% and 98.8\%. Interval coverage was 95.2--96.1\% across all cells, within the stated 92--98\% target. Only the balanced mixture reached 80\% power. Longer LD, ascertainment, unequal heritabilities and per-SNP variation in cohort contributions need their own calibration.
+
+\section{10.1 Designing an independent cohort test}\label{101-designing-an-independent-cohort-test}
+
+\textbf{Which cohort?} Validation needs people outside the training data, for example from the All of Us All by All resource, which provides ancestry-specific and meta-analysed common-variant association results in its Controlled Tier. We would freeze the asthma phenotype, effect scale, SNP universe and GBMI-derived sharing assumptions, check cohort overlap, and re-meta-analyse the matching strata with their recorded weights. Nonsignificant rows must be present genome-wide; the resource documents a June 2026 correction for missing nonsignificant variants in some v8 tables (\href{https://support.researchallofus.org/hc/en-us/articles/27049847988884-Overview-of-the-All-by-All-tables-available-on-the-All-of-Us-Researcher-Workbench}{data and revision record}).
+
+\textbf{Power before outcomes.} We would keep every eligible participant, since Figure 3 held total \(N\) fixed and balancing real groups by discarding people would also lower \(N\). Before seeing outcomes we would estimate residual score variance from reference genotypes and the planned sample sizes, then simulate the expected chromosome-block SE at the independently predicted \(s\); 80\% power in a two-sided 5\% normal test needs approximately \(\operatorname{SE}(\hat\theta_\perp)\leq |s|/2.8\). The EUR, within-group-only and full cross-term predictors would share weights, replicate or independent panels would measure reference uncertainty, and long-range LD, missing strata, panel size, effect architecture and the actual IVW weights would each be stress-tested before we trusted the pilot's power.
+
+\textbf{Decision.} An interval around zero that excludes the training prediction would count against the added tagging pattern in that cohort; one containing both would leave the models unresolved. Absolute calibration needs an independent estimate on the same SNP, phenotype and population scales, such as individual-level REML. Our question differs from those of \href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Popcorn} and \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{S-LDXR} (sharing), \href{https://github.com/JonJala/mama}{MAMA} (association estimation) and \href{https://pubmed.ncbi.nlm.nih.gov/33987664/}{cov-LDSC} (covariate adjustment): does the matched score predict which SNPs carry signal beyond a rescaled EUR score?
+
+A separate extension would estimate \(h^2\) and \(h^2\rho\) jointly from the within- and cross-group score components. On chr22 those components correlate 0.847, 0.813, 0.980 and 0.988 for EUR paired with AFR, EAS, SAS and AMR, which leaves little independent information about \(\rho\). Chapter 11 adds a statistic that supplies it.

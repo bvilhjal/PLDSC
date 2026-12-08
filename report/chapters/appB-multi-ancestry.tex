@@ -1,0 +1,177 @@
+\chapter{Multi-ancestry derivations and the chromosome 22 grid}\label{app:multi-ancestry}
+
+This appendix holds the derivations behind \texttt{pldsc/multiancestry.py} (labels MA1--MA12 and A1--A3, which the code cites; \texttt{tests/test\_multiancestry.py} checks the derivations as exact in-sample identities), the complete chromosome 22 grid (Tables B.1--B.7), its corrections and the panel provenance.
+
+\section{B.1 Setting}\label{b1-setting}
+
+In ancestry \(a=1,\dots,A\), variant \(j\) has genotype variance \(\sigma_{aj}^2\) and population LD correlations \(r^a_{jk}\), with the same allele counted in every panel. We assume:
+
+\begin{itemize}
+\tightlist
+\item (A1) Infinitesimal effects, standardized within each ancestry: \(\beta^a_k=\sigma_{ak}b^a_k\) (\(b^a_k\) per allele) have mean 0 and \(\operatorname{Cov}(\beta^a_k,\beta^b_l)=\delta_{kl}\tau_{ab}\), \(\tau_{aa}=h_a^2/M\), \(\tau_{ab}=\rho_{ab}h_ah_b/M\). \(\rho_{ab}\) is \href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Popcorn}'s standardized-scale genetic-impact correlation; under \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{S-LDXR}'s per-allele model, \(\tau_{ab,j}\) moves inside the sums (Section B.7).
+\item (A2) Each ancestry has its own GWAS on \(N_a\) unrelated individuals, with no sample overlap between ancestries.
+\item (A3) Structure is controlled within each GWAS, and phenotypes have unit variance in each ancestry.
+\end{itemize}
+
+The cross-ancestry LD score is
+\[
+\ell^{ab}_j=\sum_k r^a_{jk}r^b_{jk}, \tag{MA1}
+\]
+so \(\ell^{aa}_j\) is the ordinary LD score, and the self term contributes 1 to every \(\ell^{ab}_j\).
+
+\textbf{Lemma 1} (Bulik-Sullivan 2015 on the diagonal, Popcorn and S-LDXR off it). With \(z_{aj}=\sqrt{N_a}\,\hat r_a(g_j,y)\), \(E[z_{aj}z_{bj}]=\delta_{ab}+\sqrt{N_aN_b}\,\tau_{ab}\,\ell^{ab}_j\).
+
+\emph{Proof.} \(z_{aj}=\sqrt{N_a}(\sum_k r^a_{jk}\beta^a_k+\varepsilon_{aj})\), with sampling errors of variance \(1/N_a\), independent across ancestries by A2. Take the product and use A1. \(\square\)
+
+\section{B.2 Fixed-effect meta-analysis}\label{b2-fixed-effect-meta-analysis}
+
+A meta-analysis forms \(z_j=\sum_a c_{aj}z_{aj}\) with \(\sum_a c_{aj}^2=1\): \(c_{aj}^2=N_a/N_j\) for sample-size weights (Stouffer; METAL \texttt{SAMPLESIZE}), with \(N_j\) summed over the ancestries reporting \(j\), and \(c_{aj}^2\propto N_a\sigma_{aj}^2\) for per-allele inverse-variance weights.
+
+\textbf{Theorem 1} (the meta-analysis LD score). Under A1--A3, with \(\eta_a=h_a^2/h^2\) for a reference heritability \(h^2\),
+\[
+E[\chi^2_j]=1+\frac{N_jh^2}{M}L_j,\qquad
+L_j=\sum_a\sum_b\omega_{ab,j}\,\rho_{ab}\sqrt{\eta_a\eta_b}\,\ell^{ab}_j, \tag{MA2}
+\]
+\[
+\omega_{ab,j}=\frac{c_{aj}c_{bj}\sqrt{N_aN_b}}{N_j}. \tag{MA3}
+\]
+Sample-size weights give \(\omega_{ab}=f_af_b\), with \(f_a=N_a/N_j\); inverse-variance weights give \(\omega_{ab,j}=f_af_b\sigma_{aj}\sigma_{bj}/\bar\sigma_j^2\), with \(\bar\sigma_j^2=\sum_cf_c\sigma_{cj}^2\).
+
+\emph{Proof.} Expand \(E[z_j^2]=\sum_{ab}c_{aj}c_{bj}E[z_{aj}z_{bj}]\) and apply Lemma 1. \(\square\) This is Equation (3) of Chapter 2.
+
+(MA4) \(\sum_{ab}\omega_{ab,j}\) is 1 under sample-size weights and at most 1 under inverse-variance weights, since \((\sum_a f_a\sigma_{aj})^2\leq\sum_a f_a\sigma_{aj}^2\).
+
+(MA5) For population LD, \(\eta=1\) and nonnegative weights, both schemes give \(L_j\leq\sum_a f_a\ell^{aa}_j\) (Equation (S4)); the intermediate bounds differ. Two equal groups with \(\rho=1\), within scores 9 and 1, cross score 1 and genotype SDs 3:1 give an IVW score of 4.4, between the sample-size intermediate bound 4 and the common bound 5.
+
+\section{B.3 What a single-ancestry score costs}\label{b3-single-ancestry-cost}
+
+(MA6) LDSC regresses \(\chi^2_j\) on \(x_R=(N_j/\bar N)\ell^R_j\) for a reference score such as 1000G EUR, whereas by MA2 the correct predictor is \(x_L=(N_j/\bar N)L_j\). The weighted population regression has slope \((\bar Nh^2/M)\kappa\), with \(\kappa=\operatorname{Cov}_w(x_L,x_R)/\operatorname{Var}_w(x_R)\), and intercept \(1+(\bar Nh^2/M)(\bar x_{L,w}-\kappa\bar x_{R,w})\), as in Equations (4) and (S5), so \(\hat h^2/h^2\to\kappa\) (\texttt{single\_reference\_bias}). Finite-panel estimates of \(L\) give the panel plug-in \(\kappa\) of Section B.6 (caveat in Section B.7). In Chapter 3's identical-LD control the EUR and matched slopes recovered 0.917 and 0.959 of the truth, an EUR/meta ratio of 0.957.
+
+\section{B.4 Estimation from reference panels}\label{b4-estimation-from-panels}
+
+The estimators are
+\[
+\hat\ell^{aa}_j=\sum_{k\in W_j}\Bigl[\hat r^2_{ajk}-\frac{1-\hat r^2_{ajk}}{\nu_a}\Bigr],\qquad
+\hat\ell^{ab}_j=\sum_{k\in W_j}\hat r^a_{jk}\hat r^b_{jk}\quad(a\neq b), \tag{MA7}
+\]
+with \(\nu_a=n_a-2\) for unrelated panels, or \texttt{effective\_pair\_df} for related ones (Appendix C.10.1).
+
+(MA8) The noise floor is asymmetric (Chapter 3): MA7 removes the within-term null floor, \(E[\hat r^2]=1/(n-1)\) at zero population correlation, and cross terms have none, since \(E[\hat r^a\hat r^b]=E[\hat r^a]E[\hat r^b]\) for independent panels. Misplacing it misstates \(L\) by about \(\omega|W|/n\), roughly 2 LD-score units per term for about 1,000 window SNPs and \(n\approx500\).
+
+(MA9) For a common \(\rho\), MA2 splits as \(L=D+\rho X\), where \(D\) uses \(\rho=I\). Regressing the meta \(\chi^2\) on \((D,X)\) identifies \(h^2\) and \(h^2\rho\) at full rank, but \(D\) and \(X\) are highly correlated (Table B.5).
+
+\section{B.5 Pooled (mega-) analysis}\label{b5-pooled-analysis}
+
+A pooled analysis regresses on all \(N=\sum_aN_a\) individuals with covariates \(C\). Let \(\tilde x_j\) be \(g_j\) residualized on \(C\) and scaled to unit mean square over the pooled sample. Exactly given genotypes,
+\[
+m^a_{jk}=\frac{1}{N_a s_{ak}}\sum_{i\in a}\tilde x_{ij}g_{ik}, \tag{MA10}
+\]
+\[
+E[\chi^2_j\mid G]=(\text{noise})+N\frac{h^2}{M}L^{\rm pool}_j,\qquad
+L^{\rm pool}_j=\sum_{ab}f_af_b\rho_{ab}\sqrt{\eta_a\eta_b}\sum_k m^a_{jk}m^b_{jk}. \tag{MA11}
+\]
+
+\textbf{Proposition B.1} (MA12: pooled equals IVW meta-analysis for discrete groups). If the column space of \(C\) is exactly the span of the ancestry-group indicators, then \(\tilde x_{ij}=(g_{ij}-\bar g_{aj})/\tilde\sigma_j\) for \(i\in a\), and \(m^a_{jk}=s_{aj}\hat r^a_{jk}/\tilde\sigma_j\), so \(L^{\rm pool}_j\) is exactly the inverse-variance \(L_j\) of MA2.
+
+Partial adjustment, which leaves \(\sum_{i\in a}\tilde x_{ij}\neq0\) (the structure channel of Chapter 8), and admixture break the equivalence; \texttt{pooled\_ld\_scores} then evaluates MA11 on a composition-matched pooled panel, without a finite-sample correction.
+
+\section{B.6 Results}\label{b6-results}
+
+\textbf{Table B.1.} The Monte Carlo check (\href{../experiments/multiancestry_meta_sim.py}{\texttt{multiancestry\_meta\_sim.py}}) is Table 2 of Chapter 3; Table 2 omits one column, the slope on the \(\rho=1\) score divided by the slope on the estimated meta score: 1.000 against a predicted 1.000 in the three \(\rho=1.0\) arms, 0.890 against 0.889 at \(\rho=0.6\) with sample-size weights and 0.905 against 0.906 at \(\rho=0.6\) with IVW. Section D.23 gives the rules. The failed 400-person run reflects errors-in-variables on this toy's narrow LD-score spread (SD 0.32 around a mean of 1.9): on one realization (\texttt{-\/-baseline-check}), single-ancestry \(\hat h^2/h^2\) was 0.85, 0.97 and 1.02 at panel sizes 400, 1,500 and 6,000, and 1.04 with in-sample LD.
+
+\begin{longtable}[]{@{}lrrrrr@{}}
+\caption{\textbf{Table B.2. Mean LD scores on 1000G chr22} (every 10th biallelic SNP, \(\pm1\) cM, 9,654 regression SNPs with full-panel MAF \(\geq0.05\)). Diagonal corrected by MA7; off-diagonal, cross scores. AMR's large within score is admixture LD. A 1-in-3 cache scales every entry by about 3 (EUR 30.4).}\tabularnewline
+\toprule\noalign{}
+ & EUR & AFR & EAS & SAS & AMR \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+EUR & 9.76 & 5.08 & 6.68 & 7.92 & 8.65 \\
+AFR & & 7.32 & 4.32 & 4.70 & 5.95 \\
+EAS & & & 8.64 & 7.04 & 6.83 \\
+SAS & & & & 8.72 & 7.66 \\
+AMR & & & & & 12.33 \\
+\end{longtable}
+
+\begin{longtable}[]{@{}llrrr@{}}
+\caption{\textbf{Table B.3. Panel plug-in \(\kappa\) for a meta-analysis regressed on the 1000G EUR score.} Corrected computation (Table B.4), sample-size weights, 1-in-10 cache. EUR is the EUR share of \(N\). Cells give OLS/LDSC-style weights; bold cells are rule cells.}\tabularnewline
+\toprule\noalign{}
+X & EUR & \(\rho=1.0\) & \(\rho=0.8\) & \(\rho=0.6\) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+AFR & 0.90 & 0.908/0.906 & 0.890/0.889 & 0.872/0.873 \\
+AFR & 0.75 & 0.788/0.786 & \textbf{0.750/0.750} & 0.713/0.714 \\
+AFR & 0.50 & 0.643/0.644 & 0.592/0.595 & 0.541/0.546 \\
+EAS & 0.90 & 0.955/0.955 & 0.930/0.930 & 0.904/0.906 \\
+EAS & 0.75 & 0.896/0.898 & \textbf{0.841/0.845} & 0.787/0.792 \\
+EAS & 0.50 & 0.828/0.840 & 0.753/0.766 & 0.677/0.693 \\
+SAS & 0.90 & 0.971/0.970 & 0.940/0.940 & 0.910/0.910 \\
+SAS & 0.75 & 0.932/0.933 & \textbf{0.868/0.870} & 0.804/0.807 \\
+SAS & 0.50 & 0.879/0.889 & 0.794/0.805 & 0.709/0.720 \\
+AMR & 0.90 & 0.987/0.981 & 0.954/0.949 & 0.920/0.917 \\
+AMR & 0.75 & 0.977/0.963 & \textbf{0.907/0.896} & 0.838/0.829 \\
+AMR & 0.50 & 0.985/0.957 & 0.892/0.867 & 0.800/0.778 \\
+\end{longtable}
+
+At the rule cells the 1-in-3 cache (32,446 regression SNPs) gives AFR 0.743/0.748, EAS 0.830/0.845, SAS 0.870/0.870 and AMR 0.909/0.898. The intercept shift is +0.00 to +0.03 of the LD-driven excess \(\chi^2\) at EUR 0.75, and at most +0.08 at EUR 0.50 + AFR. The slope changes even when standardized effects are shared (\(\kappa<1\) at \(\rho=1\)); lower \(\rho\) adds a roughly linear loss. AFR, with the shortest LD, matters most.
+
+\begin{longtable}[]{@{}lrrrr@{}}
+\caption{\textbf{Table B.4. The pre-stated rule was met before and after correction} (\href{../experiments/multiancestry_1000g_meta.py}{\texttt{multiancestry\_1000g\_meta.py}}). Rule cell: EUR 0.75 of \(N\) plus one superpopulation X, \(\rho=0.8\), sample-size weights; the direction is kept if \(|\kappa-1|\geq0.10\) for any X. A later robustness check found the two errors named in Chapter 4; MA6 itself was unaffected. SNPs rare or absent in EUR, with EUR scores near 0, had dominated the weighted fit (\(\kappa\approx0.1\)--0.4). The pre-stated computation overstated the slope loss and the intercept inflation (+0.08 to +0.11, against the corrected +0.00 to +0.03).}\tabularnewline
+\toprule\noalign{}
+Computation & AFR & EAS & SAS & AMR \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+As pre-stated (constant \(N\), full-panel MAF filter) & 0.716 & 0.811 & 0.821 & 0.850 \\
+Corrected, OLS/LDSC-style & 0.750/0.750 & 0.841/0.845 & 0.868/0.870 & 0.907/0.896 \\
+\end{longtable}
+
+\begin{longtable}[]{@{}lrrrr@{}}
+\caption{\textbf{Table B.5. \(\rho\) is barely identifiable from the meta-analysis alone.} Correlation across SNPs of the \(N_j\)-scaled within part \(D\) and cross part \(X\) (MA9), at EUR 0.75. The design with an intercept keeps rank three on the 1-in-10 bundle, but the unweighted variance-inflation factors are about 25 (SAS) and 44 (AMR), against 3--4 for AFR and EAS.}\tabularnewline
+\toprule\noalign{}
+X & AFR & EAS & SAS & AMR \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+corr\((D,X)\), 1-in-10 & 0.847 & 0.813 & 0.980 & 0.988 \\
+corr\((D,X)\), 1-in-3 & 0.871 & 0.798 & 0.983 & 0.988 \\
+\end{longtable}
+
+Ancestry-specific statistics, valid \(\rho\) brackets or Cochran's \(Q\) (Chapter 11) must supply the missing information instead.
+
+\begin{longtable}[]{@{}lrrr@{}}
+\caption{\textbf{Table B.6. Genome-wide \(\kappa\) at the rule cell: checks not in Table 3} (EUR 0.75 + X, \(\rho=0.8\); \href{../experiments/multiancestry_genome_kappa.py}{\texttt{multiancestry\_genome\_kappa.py}}, 2026-10-08). Table 3 gives the genome-wide values (AFR 0.737/0.726) and their SEs. Cells are OLS/LDSC-style unless marked.}\tabularnewline
+\toprule\noalign{}
+X & Per chromosome (OLS) & MHC kept & IVW weights \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+AFR & 0.709--0.819 & 0.728/0.726 & 0.746/0.735 \\
+EAS & 0.753--0.936 & 0.820/0.836 & 0.849/0.841 \\
+SAS & 0.839--0.938 & 0.848/0.865 & 0.876/0.866 \\
+AMR & 0.849--0.939 & 0.875/0.890 & 0.893/0.890 \\
+\end{longtable}
+
+Gate G1 (Section D.25) passed, but the thinned-VCF bridge missed its tolerance (Chapter 5, Section D.25), so the headline stays chr22's; genome-wide \(\kappa\) is within 0.025 of chr22 in every cell. Genome-wide corr\((D,X)\) (0.87, 0.85, 0.98, 0.98) keeps Table B.5's conclusion. Per-chromosome outliers (chr12 EAS 0.75, chr14 0.82--0.94) come from a few extreme-LD regions that dominate OLS; on chr14, 0.1\% of SNPs carry 10\% of the EUR-score variance.
+
+\textbf{Table B.7. The GBMI asthma analysis} (\href{../experiments/gbmi_asthma_casualty.py}{\texttt{gbmi\_asthma\_casualty.py}}, 2026-10-08; rules stated before the files were read) is Table 5 of Chapter 6, with the 1.9 SE gate result (Section D.27). The AFR, SAS and AMR strata are too small to estimate \(\rho\) (\(h^2\) \(z\) = 2.1, 3.4 and 0.4), so their pairs are bracketed; their point estimates (EUR--AFR 0.73, EUR--SAS 0.83) lie inside the bracket. The paired SE refits \(\rho\) on each genomic deletion (a fixed-\(\rho\) SE was 0.0021) and conditions on the LD panels and the pair-selection rule. Table 5 uses rebuilt scores on the six checksum-matched GBMI files and an upper bracket of 0.901, the largest value valid for the full and delete-block fits; the first run used score caches whose keys omitted maps and scoring source, and a bracket of 1.0 that is indefinite with the EUR--EAS \(\hat\rho\).
+
+\section{B.7 Scope and caveats}\label{b7-scope-and-caveats}
+
+\begin{itemize}
+\tightlist
+\item Panels (Section D.24). Tables B.2--B.5 keep every tenth biallelic chr22 SNP, not HapMap3; 1-in-3 moves \(\kappa\) by at most 0.015. Table B.6 uses bigsnpr's set. Superpopulations (\(n=347\)--661) stand in for ancestries: AMR is admixed, SAS heterogeneous, and one population-averaged map serves all.
+\item Effect model. Shared per-allele effects with variance \(\propto[\bar p(1-\bar p)]^\alpha\) (Table 4) lower the penalty \(\pi=\kappa_{\rm meta}/\kappa_{\rm EUR}\) in every ancestry, so A1 is conservative. Genome-wide, \(\pi\) at \(\alpha=-0.38\) is within 0.03 of A1 (rule R2, stated after the chr22 miss and before the genome-wide run); chr22 alone missed by 0.009 (rule R1; Section D.26). There \(\rho\) is per-allele, and a standardized-scale LDSC \(\rho\) must not be plugged in.
+\item Weights. Our LDSC-style weights (overcounting times heteroscedasticity at mean \(\chi^2\) 1.5) simplify ldsc's two-step fit.
+\item Panel plug-in \(\kappa\). Every \(\kappa\) in Section B.6 uses finite-panel scores, whose correlated errors can mask attenuation, so we read the tables as sensitivities of the slope to the reference, not as calibrated absolute bias.
+\end{itemize}
+
+\section{B.8 Relationship to earlier work}\label{b8-earlier-work}
+
+\href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao (2025)} are prior art for the phenomenon (Chapter 2), though not for MA2 or \(\kappa\). A 2026 bioRxiv preprint (doi 10.64898/2026.07.05.736573, PMID 42465239) reports LDSC underestimating \(h^2\) on meta-analysed statistics (Alzheimer's disease 0.265 to 0.160 with imputed variants) but, on the available record, neither MA2 nor a panel-only \(\kappa\). The components are established: Popcorn, S-LDXR and MAMA (Turley et al.\ 2021) use cross-ancestry LD moments, and Proposition B.1 is the meta--mega equivalence of \href{https://pubmed.ncbi.nlm.nih.gov/19847795/}{Lin and Zeng (2010)} in LD-score form. MA2, MA5 and MA6 follow from standard algebra, so the contribution is empirical: the measured sensitivities and whether they predict new data (Section 6.1 and Chapter 10).

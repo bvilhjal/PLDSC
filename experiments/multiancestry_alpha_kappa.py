@@ -1,6 +1,6 @@
-"""Does the kappa headline depend on effect model A1? (MULTI_ANCESTRY section 7)
+"""Does the kappa headline depend on effect model A1? (report Section B.7)
 
-MULTI_ANCESTRY section 7 lists the effect model as an unexplored caveat: A1
+report Section B.7 lists the effect model as an unexplored caveat: A1
 gives every variant the same standardized effect variance within each
 ancestry, and alpha != -1 or eta != 1 would change kappa. Skoglund & Mathieson
 (Nat Rev Genet 27:935, 2026) summarise the case that stabilizing selection
@@ -48,7 +48,7 @@ Pre-stated rules (2026-11-17, written before the first run):
      reported as conditional on A1, a sensitivity row is added, and the
      genome-wide S(-0.38) run (`--chroms 1 ... 22`) is required before any
      headline number changes. 0.03 is the G2 bridge tolerance (twice the
-     density effect in MULTI_ANCESTRY Table 3); it is not revised after the run.
+     density effect in report Table B.3); it is not revised after the run.
 
 Everything else printed is descriptive: the implied eta per ancestry, the
 other ancestries, the rho grid, kappa_EUR and kappa_meta separately.
@@ -66,7 +66,7 @@ Outcome (2026-11-17, chr22, 10 s; rules committed in a65fff3 before the run).
 
   R2 (genome-wide; written after the chr22 outcome, before the first
      genome-wide run). Run with `--chroms 1 ... 22`. Precondition: the A1
-     rule-cell pi reproduces MULTI_ANCESTRY Table 6 (0.737 / 0.726, OLS /
+     rule-cell pi reproduces report Table B.6 (0.737 / 0.726, OLS /
      weighted) to three decimals; otherwise nothing is interpreted. The
      decision uses S(-0.38) only, under both fits. If
      |pi(S(-0.38)) - pi(A1)| <= 0.03, the chr22 miss is treated as
@@ -106,7 +106,7 @@ ALPHAS = (-1.0, -0.38)
 RHOS = (1.0, 0.8, 0.6)
 TOL = 0.03
 R0_TOL = 1e-10
-TABLE6_A1 = ("0.737", "0.726")      # MULTI_ANCESTRY Table 6 rule-cell AFR, OLS / weighted
+TABLE6_A1 = ("0.737", "0.726")      # report Table B.6 rule-cell AFR, OLS / weighted
 
 
 def effect_scales(panels, p_full, alpha):

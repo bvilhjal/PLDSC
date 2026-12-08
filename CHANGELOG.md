@@ -15,6 +15,21 @@ version 1.0.
 
 ### Changed
 
+- One report: `report/pldsc-report.tex` and its PDF (summary, 12 chapters,
+  Appendices A–F) replace `report/methods.md`/`.tex`/`.pdf` and the report-like
+  records `docs/METHOD.md` (Appendix C), `docs/MULTI_ANCESTRY.md` (Appendix B),
+  `experiments/RESULTS.md` with `docs/D1_ANNOTATION_GATE.md` and
+  `docs/GEMMA_PARITY.md` (Appendix D), and `docs/PROJECT_DIRECTIONS.md`,
+  `WHEN_STRUCTURE_MATTERS.md`, `REAL_DATA_SURVEY.md` and `PRIOR_ART.md`
+  (Appendix E). The reviews and plans (`EXTERNAL_REVIEW`, `IDEA_REVIEW`,
+  `DEVELOPMENT_PLAN`, `NOTE_OUTLINE`) and `READING_ORDER.md` are retired;
+  Appendix F links every retired file at commit 90b9eed. The source is now
+  LaTeX (one file per chapter) built with Tectonic, so Pandoc is no longer
+  needed. Old Section n is Chapter n; equations, figures and tables 1–11 keep
+  their numbers, and MA/M/D equation labels are unchanged. Docstrings, the
+  CLI help, guides and the talk's source lines cite the report. The appendices
+  are condensed (the volume is 50 pages): Appendix D gives each experiment
+  (D.1–D.30) in one paragraph, and the full earlier texts stay at 90b9eed.
 - PLDSC is now the family's only LDSC implementation: ldpred3's `ldsc_h2` and
   bipred's `ldsc_rg` run its regression, jackknife and kernels, with their
   results unchanged to the last bit (version 0.1.5).

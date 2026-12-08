@@ -1,4 +1,4 @@
-"""Illustration of the structure-aliasing limit (METHOD.md sec.14), scoped.
+"""Illustration of the structure-aliasing limit (report Appendix C.14), scoped.
 
 Marginal (structure-UNcorrected) per-SNP z_j = x_j^T y / sqrt(N). We compare the
 per-SNP inflation E[z_j^2] under three phenotype models that all load variance on
@@ -117,7 +117,7 @@ def main():
     # (C) HETEROSCEDASTIC genetic: per-SNP h^2 elevated for high-loading SNPs
     bC, iC, tC, mC = run_model(het_w=(c2 / c2.mean() + 1e-6))
 
-    print("Structure-aliasing illustration (METHOD.md sec.14), amplitude-matched")
+    print("Structure-aliasing illustration (report Appendix C.14), amplitude-matched")
     print(f"seed={SEED} bitgen=PCG64  N={N} target SNPs={Mc} lambda1={w[-1]:.1f}")
     print("interaction regressor uses CENTERED ell^local (orthogonalized vs corr^2)\n")
     print(f"  {'model':34s} {'meanChi2':>8s} {'b[corr^2]':>10s} {'t[corr^2 x local]':>18s}")
@@ -138,7 +138,7 @@ def main():
     print("  LD, so that part IS identifiable via the local channel.")
     print("Scope of the limit: the rank-1 directional component is aliased (every")
     print("structure-only correction co-attenuates it); the LD-borne heteroscedastic")
-    print("component is not. Matches METHOD.md sec.14.")
+    print("component is not. Matches report Appendix C.14.")
 
 
 if __name__ == "__main__":

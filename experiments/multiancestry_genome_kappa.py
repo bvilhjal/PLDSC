@@ -1,6 +1,6 @@
 """Genome-wide kappa: does the chr22 headline survive all 22 autosomes? (STRATEGY step 1)
 
-STRATEGY Table 3 step 1. The kappa table of docs/MULTI_ANCESTRY.md (Tables 3-4)
+STRATEGY Table 3 step 1. The kappa table of the report (Tables B.3-B.4)
 was measured on chr22 alone. This script computes the same quantities on every
 autosome and pools the regression SNPs genome-wide.
 
@@ -32,7 +32,7 @@ Pre-stated rules (2026-10-08, written before the first genome-wide run):
 
   G1 (the STRATEGY step-1 gate). PASS if the rule-cell AFR kappa is <= 0.90
      genome-wide under both OLS and LDSC-style weights. The rule cell is
-     MULTI_ANCESTRY Table 4's corrected computation: EUR 0.75 of N plus AFR
+     report Table B.4's corrected computation: EUR 0.75 of N plus AFR
      0.25, rho = 0.8 for every pair, sample-size weights, N_j-scaled
      regressors, regression SNPs with full-panel and EUR MAF >= 0.05. Genome-
      wide it also drops regression SNPs in the MHC (chr6:25-34 Mb), as ldsc's
@@ -44,7 +44,7 @@ Pre-stated rules (2026-10-08, written before the first genome-wide run):
      (VCF cache 1-in-10), chr21 and chr10 (1-in-25), the four rule-cell kappas
      (OLS) are computed from this variant set and from the VCF caches through
      the same code. If any |delta kappa| > 0.03 (twice the density effect in
-     MULTI_ANCESTRY Table 3), the genome-wide table is labelled
+     report Table B.3), the genome-wide table is labelled
      variant-set-specific and the thinned-VCF run is required before the
      headline changes. Otherwise the genome-wide numbers may replace it.
 
@@ -58,7 +58,7 @@ error: kappa is a property of these 2,490 genomes.
 Run:  python experiments/multiancestry_genome_kappa.py [--chroms 1 ... 22]
           [--check-segments] [--figure kappa_profile.pdf]
 
-Outcome (2026-10-08, 309 s; docs/MULTI_ANCESTRY.md Table 6). 1,190,723 rule
+Outcome (2026-10-08, 309 s; report Table B.6). 1,190,723 rule
 regression SNPs on 22 autosomes. Segmented and whole-chromosome scores agree
 to 1.2e-12 on chr22, and the VCF-cache route reproduces chr22's recorded
 0.750 / 0.841 / 0.868 / 0.907 exactly.

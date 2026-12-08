@@ -1,7 +1,7 @@
 """LD scores for multi-ancestry GWAS: meta-analysed and pooled designs.
 
 Derivations, assumptions and numbered equations are in
-``docs/MULTI_ANCESTRY.md``. In brief, for a fixed-effect meta-analysis of
+Appendix B of ``report/pldsc-report.pdf``. In brief, for a fixed-effect meta-analysis of
 ancestry-specific GWAS with z-weights ``c_aj`` (``sum_a c_aj^2 = 1``), MA2 is
 
     E[chi2_j] = 1 + (N_j h^2 / M) L_j,

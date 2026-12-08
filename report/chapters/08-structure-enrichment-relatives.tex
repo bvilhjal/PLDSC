@@ -1,0 +1,40 @@
+\chapter{Structure, enrichment and relatives in the reference panel}\label{8-structure-enrichment-and-relatives-in-the-reference-panel}
+\textbf{Where is the apparent structure?} Recompute squared correlations after projecting out PCs or whitening by \(P_c\), and subtract their row sums from ordinary LD scores. The difference depends on the operator and can be negative; a GRM that includes the test chromosome also whitens genuine local linkage, which a LOCO GRM avoids. In simulation, the difference for unrestricted LD correlated 0.99 with a top-ten-PC score, yet the PC truncation captured only about 37\% of its magnitude.
+
+In a rotating LOCO analysis of chromosomes 10, 21 and 22, the mixed 1000G panel lost 29.3\% of its ordinary LD score within \(\pm1\) cM and 90.0\% at unrestricted distances; for EUR the differences were \(-0.7\)\% and \(-9.2\)\%. The exact calculation takes \(O(MN^2)\) work from the sample Gram matrix and needs no \(M\) by \(M\) LD matrix (\href{../experiments/realdata_genome_loco.py}{LOCO study}; \hyperref[14-the-localnon-local-decomposition-organizing-framework]{decomposition identities, Appendix C.14}).
+
+\textbf{Does a functional enrichment survive adjustment?} An environmental shift along a PC \(u\) loads directly on \(a_j=\operatorname{corr}(x_j,u)^2\), whereas extra effect variance at high-loading causal SNPs also reaches their LD neighbours. Because the annotation LD score \(\sum_k r_{jk}^2 a_k\) contains \(a_j\) itself, entering the raw loading and its off-diagonal LD sum separately tests whether the neighbours carry additional signal; the price is power when true enrichment tracks ancestry. In simulation, a directional genetic shift and an environmental shift along the same PC gave identical mean \(\chi^2\) (2.49) and identical loading coefficients (28.73). Table 7 covers alternatives with signal in neighbouring SNPs, and relatives in the LD panel.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3750}}@{}}
+\caption{\textbf{Table 7. Simulations and panel measurements for three applications.}}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Application
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evidence
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Inference
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Application
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evidence
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Inference
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+False functional enrichment & Small admixed simulation, \(N=600\). The unadjusted annotation coefficient under pure confounding was 25.4. Adding the raw PC loading gave 0.0085, but retained only 12\% of the original coefficient under true ancestry-correlated enrichment. & A disappearing enrichment is ambiguous. The independent-annotation control retained 102\% of its coefficient. \\
+Local adaptation and real annotations & For a moderate simulated gradient, power at an empirically calibrated threshold was 0.38 at \(N=600\) and 0.75 at \(N=1{,}200\). In 96 real chr22 annotations the largest absolute loading correlation was 0.12. & Test predicted allele age and ancestry-specific LD annotations with realistic LD and null phenotypes before proposing a correction. \\
+Relatives in a panel & At \(N=400\), moving from unrelated people to 25 groups of 16 full siblings raised the unlinked \(r^2\) floor about 4.7-fold. On chr22, an imposed \(\chi^2\) slope of 0.05 or 0.3 gave absolute intercept shifts of about 0.005 or 0.03. & The trace ratio of the projected relationship matrix predicts the floor. A near-constant score offset primarily moves the intercept; varying SNP density can also affect the slope. \\
+\end{longtable}
+
+For a relationship matrix \(A\) with covariate effects projected out to give \(\tilde A\), the effective dimension is \((\operatorname{tr}\tilde A)^2/\operatorname{tr}(\tilde A^2)\); its inverse approximates the null squared-correlation floor. The panel-relatedness experiment in Table 7 took its corrected score as truth. Separately, adding the raw PC loading absorbed a simulated paired stratification shift but missed the prespecified genomic-control intercept target (\hyperref[d1-annotation-gate]{annotation gate, Section D.21}; \href{../experiments/relatedness_effective_df.py}{effective sample size}; \href{../experiments/gc_vs_stratification.py}{genomic-control study}).

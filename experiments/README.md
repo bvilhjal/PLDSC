@@ -1,12 +1,10 @@
 # Experiments
 
 The scripts here support the multi-ancestry research and the earlier,
-concluded estimator investigation. The [unified report](../report/methods.md)
-([PDF](../report/methods.pdf)) explains what the experiments establish.
-Detailed protocols, results, corrections
-and negative findings are retained in [RESULTS.md](RESULTS.md). See
-[MULTI_ANCESTRY.md](../docs/MULTI_ANCESTRY.md) for the current model and
-its limitations. Run commands from the repository root with PLDSC installed.
+concluded estimator investigation. The [report](../report/pldsc-report.pdf) explains what the experiments
+establish; its Appendix D keeps each experiment's protocol, outcome,
+corrections and negative findings, and Appendix B the multi-ancestry model
+and its limitations. Run commands from the repository root with PLDSC installed.
 
 ## Multi-ancestry studies
 
@@ -14,7 +12,7 @@ its limitations. Run commands from the repository root with PLDSC installed.
   `python experiments/multiancestry_meta_sim.py --n-ref 6000`. The default
   400-person reference-panel run failed its original calibration gate; the
   larger-panel rerun and its separately stated gates are documented in
-  MULTI_ANCESTRY section 6.
+  report Section B.6.
 - [Chromosome 22 panel analysis](multiancestry_1000g_meta.py): requires the
   1000 Genomes scratch data described below. The aggregate bundle reproduces
   selected tables without a download: `python examples/reproduce_chr22_tables.py`.
@@ -30,7 +28,7 @@ its limitations. Run commands from the repository root with PLDSC installed.
 - [Power to distinguish the two scores](score_shape_sim.py) uses independent
   Gaussian LD blocks, independent reference samples and known null and matched
   GWAS means. Run `python experiments/score_shape_sim.py --out report/score_shape_simulation.json`.
-  The [report](../report/methods.md#10-when-can-the-two-scores-be-distinguished) gives coverage, power and design implications.
+  Report Chapter 10 gives coverage, power and design implications.
 - [Reference-score noise](reference_score_noise.py): a known-truth simulation
   illustrating the limitations of panel plug-in slope comparisons.
 - [Cochran's Q as a second summary](q_heterogeneity_sim.py): a known-truth
@@ -44,7 +42,7 @@ its limitations. Run commands from the repository root with PLDSC installed.
   questions on the GBMI EUR and EAS releases. Exploratory; requires SciPy,
   the two GBMI files and the genome-wide score cache. Run
   `python experiments/gbmi_asthma_heterogeneity.py --out report/asthma_heterogeneity.json`.
-  The [report](../report/methods.md#11-what-does-cochrans-q-add) gives both sets of results.
+  Report Chapter 11 gives both sets of results.
 
 For the chromosome 22 genotype-based analysis, fetch the sources using
 `python scripts/fetch_1000g.py --maps 22 --chrom 22 --panel --build-cache 22`.
@@ -54,11 +52,10 @@ the committed aggregate bundle's provenance is in [examples/mini](../examples/mi
 
 ## Other investigations
 
-[RESULTS.md](RESULTS.md) describes the structure decomposition, annotation
-and relatedness studies and the concluded mixed-model estimator line. The
-scripts remain here so that the recorded configurations can be inspected
-and rerun. The [reading guide](../docs/READING_ORDER.md) distinguishes this
-historical record from current research.
+Report Appendix D describes the structure decomposition, annotation
+and relatedness studies and the concluded mixed-model estimator line, and
+Chapters 7–9 summarize them. The scripts remain here so that the recorded
+configurations can be inspected and rerun.
 
 For the overhead of the LDpred3 and bipred wrappers over pldsc's regression,
 and a check that they pass its results through unchanged, see [ldsc_provider_parity_bench.py](ldsc_provider_parity_bench.py)

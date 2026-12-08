@@ -6,7 +6,7 @@ and harmonize the GWAS summary statistics. The default estimators adapt the
 regression kernels of LDpred3 and bipred and differ from the reference
 `ldsc` software; an optional compat mode reproduces ldsc's estimator
 ([LDSC equivalence](#ldsc-equivalence)). The
-[unified report](../report/methods.md) ([PDF](../report/methods.pdf))
+[report](../report/pldsc-report.pdf)
 explains the regressions and how their interpretation changes with study
 design and reference population.
 
@@ -132,7 +132,8 @@ The scores must also match the ancestry of the GWAS. For a GWAS or
 meta-analysis that pools ancestries, a single-population reference such as
 `hm3-eur` mis-scales h² and the genetic covariance, and the estimate becomes a
 composition-weighted combination of the groups' heritabilities and
-cross-ancestry covariances; see [MULTI_ANCESTRY.md](MULTI_ANCESTRY.md).
+cross-ancestry covariances; see Chapters 2–6 and Appendix B of the
+[report](../report/pldsc-report.pdf).
 
 Set `--m-snps` as described in
 [LD scores and the variant count](#ld-scores-and-the-variant-count). The

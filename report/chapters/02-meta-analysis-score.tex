@@ -1,0 +1,20 @@
+\chapter{How a meta-analysis changes the score}\label{2-how-a-meta-analysis-changes-the-score}
+We now consider one trait measured in independent ancestry strata, within each of which population structure is controlled, phenotypes are standardized, all panels count the same allele and effects at different variants are uncorrelated. Write \(h_a^2\) for the heritability in group \(a\), \(h_a=\sqrt{h_a^2}\), and \(\rho_{ab}\) for the correlation of the trait's standardized effects between groups \(a\) and \(b\) (Equation (2) instead compares two traits). Let \(r^a_{jk}\) be the signed genotype correlation in group \(a\), and define the cross-group score \(\ell_j^{ab}=\sum_k r^a_{jk}r^b_{jk}\). Its diagonal is the ordinary LD score. An off-diagonal score is large when the same alleles tag the same causal variants in both groups with concordant signs.
+
+PLDSC's baseline measures effects per genotype SD, the genetic-impact scale of Popcorn (\href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Brown et al.}). S-LDXR (\href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{Shi et al.}) models per-allele effects, with allele-frequency factors in its scores, so its reported correlation cannot in general be inserted unchanged into the baseline.
+
+In simulations of EUR- and EAS-like data, \href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao} (Annals of Statistics, 2025, Section 5.3) showed that LD scores from pooled samples bias LDSC heritability and genetic correlation, and that heritability from meta-analysed statistics is biased. Our increment is the composition-weighted score for a given meta-analysis and a measurement of the change on real panels and a real trait.
+
+Let the meta-analysis report \(z_j=\sum_a c_{aj}z_{aj}\), where \(\sum_a c_{aj}^2=1\), and \(N_a\) is the effective size contributed by group \(a\) at variant \(j\), with total \(N_j\). Set \(\eta_a=h_a^2/h^2\) relative to a specified reference heritability \(h^2\). The matched score combines the within- and cross-group tagging with these weights:
+
+\[
+\begin{aligned}
+ E[z_j^2]&\simeq 1+\frac{N_jh^2}{M} L_j,\\
+ L_j&=\sum_{a,b}c_{aj}c_{bj}\frac{\sqrt{N_aN_b}}{N_j}
+      \rho_{ab}\sqrt{\eta_a\eta_b}\,\ell_j^{ab}.
+\end{aligned}\tag{3}
+\]
+
+A meta-analysis thus tags a causal variant through every contributing group and every pair of groups. In a two-group study, averaging the two ordinary LD scores misses the shared tagging term and gives the wrong within-group weights. Sample-size weights depend on each group's share of participants. Inverse-variance weights for per-allele effects (IVW) also depend on genotype variance, so the composition can change from SNP to SNP, as can availability, imputation and effective \(N\).
+
+\hyperref[s2-deriving-the-meta-analysis-score]{Supplementary Method S2} gives the derivation, the two-group formula, overlapping samples and bounds on the score at a SNP (which do not determine the slope across SNPs). \hyperref[b5-pooled-analysis]{Section B.5} (MA10--MA12, after \href{https://pubmed.ncbi.nlm.nih.gov/19847795/}{Lin and Zeng}) gives the conditions under which a pooled analysis of individuals agrees with IVW meta-analysis: exact adjustment for group indicators, the same genotypes and uncorrected LD.

@@ -1,0 +1,41 @@
+\chapter*{Summary}\label{summary}\addcontentsline{toc}{chapter}{Summary}\markboth{Summary}{}
+
+An LD score measures how much a variant tags causal variants nearby, and the same variant tags different neighbours in different populations. We ask how much the choice of LD reference changes the SNP heritability estimated from a GWAS that combines populations.
+
+For a study with 75\% European and 25\% African participants and a cross-ancestry effect correlation of 0.8, the matched score on 1000 Genomes chromosome 22 regressed on the European score has slope 0.750, so a European-reference estimate is 0.75 times the matched one. Yet only 2\% of the matched score's variation remains after fitting an intercept and rescaling the European score. The reference can thus change the reported heritability substantially while the data say little about which model describes the GWAS (Figure 1).
+
+The GBMI asthma data show the same pattern. Changing the reference moved the heritability estimate from 0.133 to 0.156 under our central assumptions about sharing between ancestries. On held-out chromosomes the matched score reduced the prediction error by only 0.0007\% (95\% interval \(-0.020\%\) to +0.022\%); an exactly correct one would have gained 0.008\%. A known-truth experiment shows why even a genome-wide study struggles to choose between the scores when one ancestry group dominates. The LD reference for a mixed-ancestry meta-analysis is therefore an assumption that sets the scale of the reported heritability, and we recommend reporting it with the estimate.
+
+A fixed-effect meta-analysis usually also reports Cochran's \(Q\), which carries much of the information the pooled statistic lacks. In simulations on 1000 Genomes LD, the pooled statistic and \(Q\) together recovered the cross-ancestry genetic covariance without ancestry-specific files. For asthma the same fit matched the two-strata estimate under sample-size weights, but under the inverse-variance weights that consortia use it fell 19\% (1.6 SE) below, even with a separate intercept for each stratum, and we do not know why. Within one ancestry, \(Q\) measures how much datasets differ: the 14 European asthma datasets shared 0.91 (SE 0.04) of a dataset's heritability, too little, averaged over 14 datasets, to explain why the EUR--EAS correlation is 0.74 rather than one.
+
+Table 1 maps the questions to the chapters. \hyperref[supplementary-methods]{Appendix A} (Supplementary Methods S1--S7) holds the derivations and fitting details, and \hyperref[app:multi-ancestry]{Appendices B--E} the longer records.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4048}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5952}}@{}}
+\caption{\textbf{Table 1. Research questions and evidence.}}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Question
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evidence in this report
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Question
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evidence in this report
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+What does the software estimate? & Univariate and cross-trait slopes, their scale and uncertainty. \hyperref[1-ordinary-ldsc-and-its-estimands]{Chapter 1} \\
+Which score describes a meta-analysis? & Matched score, simulation against known truth and two reference protocols. \hyperref[2-how-a-meta-analysis-changes-the-score]{Chapters 2--5} \\
+Does it matter for a real trait? & Asthma fitted with both scores, then a chromosome prediction test. \hyperref[6-what-changed-in-the-gbmi-asthma-analysis]{Chapter 6} \\
+What else can create the same signal? & Mixed models, relatives, enrichment, assortative mating and parental effects. \hyperref[7-a-matched-mixed-model-score-and-the-reason-to-archive-it]{Chapters 7--9} \\
+How could the model be falsified? & Power and false positives against known truth; a cohort test. \hyperref[10-when-can-the-two-scores-be-distinguished]{Chapter 10} \\
+What does Cochran's \(Q\) add? & A second moment equation, a simulation with stated rules, and asthma. \hyperref[11-what-does-cochrans-q-add]{Chapter 11} \\
+\end{longtable}

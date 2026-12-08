@@ -50,8 +50,9 @@ The script uses the S3 `v5a` mirror and checks the recorded SHA-256 digests;
 other experiments may require additional data. Record the source, inputs,
 configuration, seed and outcome for new experiments, including failed
 pre-stated gates. Preserve results and distinguish observed performance from
-untested expectations. The earlier estimator research is a historical record,
-as explained in the [reading guide](docs/READING_ORDER.md).
+untested expectations. New outcomes go into the report's experiment record (Appendix D of
+[report/pldsc-report.tex](report/pldsc-report.tex)); the earlier estimator
+research there is a historical record.
 
 Versions are single-sourced from `pldsc.__version__`; update `CITATION.cff`
 and `CHANGELOG.md` with a release. Keep benchmarks separate from tests.
