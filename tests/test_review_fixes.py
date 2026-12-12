@@ -166,3 +166,80 @@ def test_cache_binding_rejects_mixed_or_changed_maps(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="legacy"):
         G.load_scores()
     assert G.load_scores(allow_legacy=True)["M"] == 22
+
+
+def _float64_tiled_lowrank_scores(U, scale):
+    """The tiled low-rank path as it was, every tile widened to float64."""
+    m, rank = U.shape
+    score = np.zeros(m)
+    for a in range(0, rank, 512):
+        for b in range(a, rank, 512):
+            gram = np.zeros((min(512, rank-a), min(512, rank-b)))
+            for start in range(0, m, 512):
+                left = np.asarray(U[start:start+512, a:a+512], dtype=float)
+                right = left if a == b else np.asarray(U[start:start+512, b:b+512], dtype=float)
+                gram += left.T @ right
+            gram *= scale**2
+            for start in range(0, m, 512):
+                left = np.asarray(U[start:start+512, a:a+512], dtype=float)
+                right = left if a == b else np.asarray(U[start:start+512, b:b+512], dtype=float)
+                score[start:start+512] += np.einsum("ij,ij->i", left @ gram, right) * (scale**2 if a == b else 2 * scale**2)
+    diag = np.einsum("ij,ij->i", U, U, dtype=np.float64) * scale**2
+    return score + (1.0 - diag**2)
+
+
+def _lowrank_factor(m, rank, values, seed):
+    rng = np.random.default_rng(seed)
+    if values == "float32":
+        U = rng.normal(size=(m, rank)).astype(np.float32)
+        return U / np.float32(1.01 * np.sqrt(np.max(np.sum(U.astype(float)**2, axis=1)))), 1.0
+    if values == "extreme":
+        U = rng.choice(np.array([-127, 127], dtype=np.int8), size=(m, rank))
+        U[:, 0] = 127  # each 512-row tile's self product reaches 512 * 127**2
+    else:
+        U = rng.integers(-127, 128, size=(m, rank), dtype=np.int8)
+    return U, 1.0 / (127.0 * np.sqrt(rank))
+
+
+@pytest.mark.parametrize("m,rank,values,exact_rows", [
+    (512, 1, "extreme", None), (512, 3, "extreme", None), (1030, 517, "extreme", None),
+    (1030, 517, "uniform", None), (2101, 3, "extreme", None), (1, 1, "extreme", None), (700, 40, "uniform", 7),
+    (1030, 517, "float32", None)],
+    ids=["bound-rank1", "bound-rank3", "ragged-extreme", "ragged-uniform", "past-float32-exact-height", "single-row",
+         "split-tiles", "float32-factor"])
+def test_int8_lowrank_gram_tiles_match_the_float64_path(monkeypatch, m, rank, values, exact_rows):
+    import importlib
+    from pldsc import LowRankLD, ld_scores
+    module = importlib.import_module("pldsc.ld_scores")
+    monkeypatch.setattr(module, "_LD_SCORE_WORK_BYTES", 1)
+    if exact_rows is not None:
+        monkeypatch.setattr(module, "_F32_EXACT_ROWS", exact_rows, raising=False)
+    U, scale = _lowrank_factor(m, rank, values, seed=m + rank)
+    got = ld_scores([(LowRankLD(U, scale), np.arange(m))])
+    assert got.tobytes() == _float64_tiled_lowrank_scores(U, scale).tobytes()
+
+
+def test_int8_lowrank_gram_tiles_are_formed_in_float32(monkeypatch):
+    import importlib
+    from pldsc import LowRankLD, ld_scores
+    module = importlib.import_module("pldsc.ld_scores")
+    requested = []
+
+    class Spy:
+        def __getattr__(self, name):
+            return getattr(np, name)
+
+        def asarray(self, a, dtype=None, **kwargs):
+            if dtype is not None:
+                requested.append((np.asarray(a).dtype, np.dtype(dtype)))
+            return np.asarray(a, dtype=dtype, **kwargs)
+
+    monkeypatch.setattr(module, "_LD_SCORE_WORK_BYTES", 1)
+    monkeypatch.setattr(module, "np", Spy())
+    U, scale = _lowrank_factor(1030, 517, "extreme", seed=3)
+    ld_scores([(LowRankLD(U, scale), np.arange(1030))])
+    assert (np.dtype(np.int8), np.dtype(np.float32)) in requested
+    requested.clear()
+    U, _ = _lowrank_factor(1030, 517, "float32", seed=3)
+    ld_scores([(LowRankLD(U), np.arange(1030))])
+    assert requested and {d for _, d in requested} == {np.dtype(np.float64)}

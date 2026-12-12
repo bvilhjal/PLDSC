@@ -6,6 +6,9 @@ from ._numba import HAVE_NUMBA, _jit
 
 _LD_SCORE_WORK_BYTES = 32 << 20
 _Q8 = 127.0
+# An int8 Gram entry sums products of magnitude at most 128**2 over the rows of
+# a tile; every partial sum is an exact float32 integer for this many rows.
+_F32_EXACT_ROWS = (1 << 24) // (128 * 128)
 
 @_jit
 def _int8_sumsq(a, out):
@@ -49,7 +52,12 @@ class LowRankLD:
         return np.asarray(self.U).dtype == np.int8
 
 def _lowrank_ld_scores(R):
-    """Float64 contractions, tiled when widening the whole factor is costly."""
+    """Float64 contractions, tiled when widening the whole factor is costly.
+
+    On the tiled path an int8 factor's unscaled Gram tiles are formed in
+    float32, which is exact for the tile height used; accumulation, scaling
+    and the score pass stay float64.
+    """
     m, rank = R.U.shape
     scale = float(R.scale) if R.is_int8 else 1.0
     if 8 * (2 * m * rank + rank * rank) <= _LD_SCORE_WORK_BYTES:
@@ -65,14 +73,16 @@ def _lowrank_ld_scores(R):
     # A score contracts U_j with every Gram tile. Off-diagonal rank tiles
     # contribute twice; the diagonal correction restores the exact self term.
     # 512-row/rank windows bound scratch independently of both block axes.
+    # int8 Gram tiles are formed in float32, exactly equal to float64 ones.
+    tile_dtype, rows = (np.float32, min(512, _F32_EXACT_ROWS)) if R.U.dtype == np.int8 else (float, 512)
     score = np.zeros(m)
     for a in range(0, rank, 512):
         for b in range(a, rank, 512):
             gram = np.zeros((min(512, rank-a), min(512, rank-b)))
-            for start in range(0, m, 512):
-                left = np.asarray(R.U[start:start+512, a:a+512], dtype=float)
+            for start in range(0, m, rows):
+                left = np.asarray(R.U[start:start+rows, a:a+512], dtype=tile_dtype)
                 right = (left if a == b else np.asarray(
-                    R.U[start:start+512, b:b+512], dtype=float))
+                    R.U[start:start+rows, b:b+512], dtype=tile_dtype))
                 gram += left.T @ right
             gram *= scale**2
             for start in range(0, m, 512):

@@ -15,6 +15,10 @@ version 1.0.
 
 ### Changed
 
+- Tiled int8 `LowRankLD` scores form each Gram tile in float32 instead of
+  float64. A tile spans at most 512 rows, so every partial sum is an integer
+  below 2**24 and is exact. Scores are unchanged to the last bit, including
+  all 11,753 on a chromosome 22 LR8 fixture.
 - One report: `report/pldsc-report.tex` and its PDF (summary, 12 chapters,
   Appendices A–F) replace `report/methods.md`/`.tex`/`.pdf` and the report-like
   records `docs/METHOD.md` (Appendix C), `docs/MULTI_ANCESTRY.md` (Appendix B),
