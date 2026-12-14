@@ -54,7 +54,7 @@ The estimators are
 \hat\ell^{aa}_j=\sum_{k\in W_j}\Bigl[\hat r^2_{ajk}-\frac{1-\hat r^2_{ajk}}{\nu_a}\Bigr],\qquad
 \hat\ell^{ab}_j=\sum_{k\in W_j}\hat r^a_{jk}\hat r^b_{jk}\quad(a\neq b), \tag{MA7}
 \]
-with \(\nu_a=n_a-2\) for unrelated panels, or \texttt{effective\_pair\_df} for related ones (Appendix C.10.1).
+with \(\nu_a=n_a-2\) for unrelated panels with an intercept only. For related panels \texttt{effective\_pair\_df} returns the projected trace dimension minus one (Appendix C.10.1).
 
 (MA8) The noise floor is asymmetric (Chapter 3): MA7 removes the within-term null floor, \(E[\hat r^2]=1/(n-1)\) at zero population correlation, and cross terms have none, since \(E[\hat r^a\hat r^b]=E[\hat r^a]E[\hat r^b]\) for independent panels. Misplacing it misstates \(L\) by about \(\omega|W|/n\), roughly 2 LD-score units per term for about 1,000 window SNPs and \(n\approx500\).
 
@@ -62,7 +62,7 @@ with \(\nu_a=n_a-2\) for unrelated panels, or \texttt{effective\_pair\_df} for r
 
 \section{B.5 Pooled (mega-) analysis}\label{b5-pooled-analysis}
 
-A pooled analysis regresses on all \(N=\sum_aN_a\) individuals with covariates \(C\). Let \(\tilde x_j\) be \(g_j\) residualized on \(C\) and scaled to unit mean square over the pooled sample. Exactly given genotypes,
+A pooled analysis regresses on all \(N=\sum_aN_a\) individuals with covariates \(C\). Here \(f_a=N_a/N\) and \(s_{ak}\) is the genotype SD in group \(a\). Let \(\tilde x_j\) be \(g_j\) residualized on \(C\) and scaled to unit mean square over the pooled sample. We set \(m^a_{jk}=0\) if \(s_{ak}=0\). Otherwise,
 \[
 m^a_{jk}=\frac{1}{N_a s_{ak}}\sum_{i\in a}\tilde x_{ij}g_{ik}, \tag{MA10}
 \]
@@ -71,7 +71,9 @@ E[\chi^2_j\mid G]=(\text{noise})+N\frac{h^2}{M}L^{\rm pool}_j,\qquad
 L^{\rm pool}_j=\sum_{ab}f_af_b\rho_{ab}\sqrt{\eta_a\eta_b}\sum_k m^a_{jk}m^b_{jk}. \tag{MA11}
 \]
 
-\textbf{Proposition B.1} (MA12: pooled equals IVW meta-analysis for discrete groups). If the column space of \(C\) is exactly the span of the ancestry-group indicators, then \(\tilde x_{ij}=(g_{ij}-\bar g_{aj})/\tilde\sigma_j\) for \(i\in a\), and \(m^a_{jk}=s_{aj}\hat r^a_{jk}/\tilde\sigma_j\), so \(L^{\rm pool}_j\) is exactly the inverse-variance \(L_j\) of MA2.
+\textbf{Proposition B.1} (MA12). With the same genotypes, uncorrected LD and \(C\) spanning exactly the group indicators, the pooled and IVW predictors agree on the regression scale, \(N L^{\rm pool}_j=N_j L_j\). Here the meta-analysis counts the groups in which \(j\) is polymorphic. When all groups contribute, the scores themselves agree.
+
+\emph{Proof.} Write \(V_j=\sum_a N_a s_{aj}^2>0\). Group centering gives \(\tilde x_{ij}=(g_{ij}-\bar g_{aj})/\sqrt{V_j/N}\), so \(m^a_{jk}=s_{aj}\hat r^a_{jk}/\sqrt{V_j/N}\) with zero terms for monomorphic variants. In \(N L^{\rm pool}_j\), the pair weight is therefore \(N_aN_b s_{aj}s_{bj}/V_j\), exactly \(N_j\omega_{ab,j}\) in MA3. \(\square\)
 
 Partial adjustment, which leaves \(\sum_{i\in a}\tilde x_{ij}\neq0\) (the structure channel of Chapter 8), and admixture break the equivalence; \texttt{pooled\_ld\_scores} then evaluates MA11 on a composition-matched pooled panel, without a finite-sample correction.
 

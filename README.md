@@ -3,8 +3,8 @@
 PLDSC estimates SNP heritability with LD Score regression (LDSC) and genetic
 correlation with bivariate LDSC from GWAS summary statistics. We adapted its
 default regression kernels from LDpred3 and bipred, so they differ from the
-reference `ldsc` estimator; the opt-in `--ldsc-compat` mode reproduces that
-estimator and is tested against `ldsc`'s own code
+reference `ldsc` estimator. The opt-in `--ldsc-compat` mode follows that
+estimator on well-identified inputs and is tested against `ldsc`'s own code
 ([what differs](docs/LDSC.md#ldsc-equivalence)).
 [Allelign](https://github.com/bvilhjal/allelign) loads, filters and aligns
 the summary statistics, and optional Numba compilation speeds up the block
@@ -57,24 +57,25 @@ For real data, check four things before interpreting an estimate:
 
 - The reference LD scores must match the GWAS populations and genome build,
   in exactly the order of the reference variants.
-- `--m-snps` is the number of variants summed into each LD score, not the
-  number of GWAS rows kept after filtering, and h² scales with it. The
-  bundled `--ld-reference hm3-eur` count (9,997,231) gives h² 1.677 times
-  that of the MAF 5–50% count (5,961,159) that published `ldsc` results use.
-  To compare with them, pass `--m-snps 5961159`, and add `--ldsc-compat` to
-  use ldsc's estimator as well.
+- `--m-snps` sets the variant count M used to scale the slope. The bundled
+  `--ld-reference hm3-eur` count (9,997,231 variants summed into the scores)
+  is 1.677 times the MAF 5–50% count (5,961,159) used in published `ldsc`
+  analyses. At fixed regression weights, h² scales with M and M cancels in
+  the genetic correlation. In `--ldsc-compat` mode, clipping can also change
+  the weights. For the published convention use `--ldsc-compat --m-snps 5961159`.
 - The command line refuses runs with fewer than 200,000 regression SNPs
   (`--min-snps`, `--allow-low-coverage`) and, when `--sumstats-build` is
   given, a build that differs from the reference's. Without that option,
   allelign 0.3 or later detects a GWAS on the other build during alignment,
   lifts it over and records this in the alignment log.
-- It reads allelign-supported files and ldsc `munge_sumstats` output (SNP,
-  A1, A2, N, Z). The latter's N is a total sample size, so for case-control
-  traits see [the LDSC guide](docs/LDSC.md#use-your-own-files).
+- Check the sample-size source in the QC log, especially for case-control
+  traits. PLDSC reads signed Z files, including ldsc `munge_sumstats` output,
+  and converts COVID-HGI `all_inv_var_meta_effective` to balanced N. Refit
+  analyses that used the raw column as N. See [the LDSC guide](docs/LDSC.md#use-your-own-files).
 
 The QC and alignment logs show what was dropped and why. For a GWAS that
-pools ancestries, a single-population reference mis-scales h² and the
-genetic covariance; see [Multi-ancestry research](#multi-ancestry-research).
+pools ancestries, a single-population reference can change the scale of h²
+and genetic covariance. See [Multi-ancestry research](#multi-ancestry-research).
 
 ## Guides
 
@@ -86,19 +87,20 @@ genetic covariance; see [Multi-ancestry research](#multi-ancestry-research).
 
 ## Multi-ancestry research
 
-When a GWAS meta-analyses several ancestries, the LD score that matches it
-combines within- and cross-ancestry scores with weights set by each group's
-share of the sample (or its inverse-variance weight). Its slope estimates the
-heritability of the meta-analysed GWAS itself, a composition-weighted
-combination of the groups' heritabilities and cross-ancestry covariances,
-rather than the heritability of any one population.
+The matched LD score for a multi-ancestry GWAS combines within- and
+cross-ancestry LD using the meta-analysis weights, assumed effect correlations
+and relative heritabilities. With these ratios and correlations specified,
+the slope on `N_j L_j / M` estimates the reference heritability used to
+define the ratios. If all ratios are one, this is the common heritability
+across ancestries (report Equation 3).
 
-On 1000 Genomes chromosome 22, a study of 75% EUR and 25% AFR ancestry with
-effect correlation 0.8 gives a European-reference estimate 0.750 times the
-matched one, yet only 1.98% of the matched score's variation remains after
-rescaling the European score. The GBMI asthma data behave the same way. The
-matched score moved the heritability estimate from 0.133 to 0.155, but it did
-not predict held-out chromosomes better: on 953,596 SNPs the pooled
+On 1000 Genomes chromosome 22, a 75% EUR, 25% AFR study with equal
+heritabilities and effect correlation 0.8 gives a predicted EUR-to-matched
+slope ratio of 0.750. This measures sensitivity to the chosen panels and
+assumptions. Only 1.98% of the matched score's variation remains after
+rescaling the European score. In the GBMI asthma prediction analysis we
+fixed all cross-ancestry correlations at 0.8 and assumed equal heritabilities.
+The estimated h² rose from 0.133 to 0.155. On 953,596 SNPs the pooled
 prediction error fell by 0.0007% (95% interval −0.020% to +0.022%), and the
 matched score did better on 13 of 22 chromosomes. In simulations with known
 LD, the power to tell the two scores apart rose from 12% at a 90:10 mix to
@@ -109,23 +111,25 @@ A fixed-effect meta-analysis also reports Cochran's Q. In simulations on
 1000 Genomes LD, the pooled statistic and Q together recovered the
 cross-ancestry genetic covariance, at 1.7 times the standard deviation of the
 two-strata estimate for an 85% EUR study (2.0 times with the three stratum
-intercepts that inverse-variance weights need). In asthma this fit matched
-the two-strata estimate under sample-size weights, but under
+intercepts that allow for varying inverse-variance weights). In asthma this
+fit was close to the two-strata estimate under sample-size weights. Under
 inverse-variance weights it stayed 19% (1.6 SE) below it even with three
 intercepts, and we do not yet know why
 (report Chapter 11).
 
-The asthma fits assume equal heritabilities across groups and fixed or
-bracketed cross-ancestry correlations. Their estimates are on the balanced
-observed scale of a case-control study, so they need a prevalence-based
-conversion before comparison with liability-scale values. Appendix B of the
-report gives the full derivation.
+The Q analysis fits the two ancestry-specific heritabilities and their
+covariance separately. Its estimate of the fraction shared among EUR
+datasets assumes that each cohort's inverse-variance weight share equals
+its effective sample-size share. The released counts cannot verify this
+assumption (report Method S7). Asthma heritabilities use the balanced
+observed scale and need a prevalence-based conversion for comparison
+with liability-scale values.
 
 ![Estimated asthma heritability rises from 0.133 to 0.155. Prediction-error changes vary in sign across held-out chromosomes.](report/figures/asthma_prediction.png)
 
-Changing the reference raises the asthma estimate but does not improve
-prediction of held-out chromosomes (report Figure 2). Left: estimates with
-95% chromosome-jackknife intervals. Right: each point holds out a whole
+Changing the reference raises the asthma estimate without a clear gain in
+held-out prediction (report Figure 2). The left panel shows estimates with
+95% chromosome-jackknife intervals. Each point on the right holds out a whole
 chromosome, and the diamond pools the errors on all 953,596 SNPs.
 
 Reproduce the chromosome 22 tables from the committed aggregate LD-score

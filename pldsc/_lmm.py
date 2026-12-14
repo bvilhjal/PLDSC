@@ -5,8 +5,9 @@ precision ``P_c`` and the oracle conditional moment derived in
 Appendix C of ``report/pldsc-report.pdf``. This is deliberately private (underscore module): it makes
 no public estimator claim and is used by the test suite and the ``experiments/``
 scripts to validate the theory before any scalable or fitted-component path
-exists. It never constructs an ``M x M`` LD matrix and permits dense ``N x N``
-matrices only because it is the reference path.
+exists. Use it on small problems. The precision matrix is ``N x N``, and
+the LD-score calculation forms ``X.T @ P @ X`` and its elementwise square,
+both ``M x M``.
 
 All operators take the covariance and design as arrays, so the same code serves
 the oracle-``V_c`` case (Sections M2-M3) and, by passing a different ``V_true``

@@ -79,9 +79,16 @@ def test_stacked_fit_recovers_exact_moments_and_deletes_whole_groups():
 
 
 # ------------------------------------------------- intercept forms (q_model.py)
-from q_model import weights_vary, zq_design, zq_moments  # noqa: E402
+from q_model import correlation, weights_vary, zq_design, zq_moments  # noqa: E402
 
 MINI = Path(__file__).resolve().parents[1] / "examples" / "mini" / "chr22_ldscores.npz"
+
+
+def test_correlation_checks_each_variance_in_points_and_deletions():
+    assert np.isnan(correlation(.15, -.1, -.4))
+    deleted = correlation(.15, [.1, -.1, .1, 0, np.inf], [.4, -.4, -.4, .4, .4])
+    np.testing.assert_allclose(deleted, [.75, np.nan, np.nan, np.nan, np.nan])
+    assert np.isnan(jk_se(deleted[:2]))
 
 
 def _expected_fit(XZ, XQ, yZ, yQ, dW):

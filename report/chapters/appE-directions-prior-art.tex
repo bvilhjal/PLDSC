@@ -17,7 +17,7 @@ Direction & Outcome \\
 \bottomrule\noalign{}
 \endlastfoot
 D1. (a) Whether stratification leaks into the S-LDSC enrichment \(\tau_C\) of ancestry-correlated annotations, and (b) whether adding the raw loading fixes it & Survives, narrowed: the largest baseline-LD v2.2 correlation with PC loadings was 0.12 (LLD\_AFR, predicted allele age); mainstream annotations reached at most 0.055 (Section D.21). Test (b) was not run at scale. \\
-D2. The naive \(\nu-1\) noise floor under-corrects related LD panels and contaminates the intercept & Two regimes: the under-subtraction is real (PC-adjusted \(N_{\rm eff}\) ratios EUR 0.80, AFR 0.86, AMR 0.88, full 0.55) but shifts the intercept by about 0.005 at \(\chi^2\) slope 0.05 and 0.03 at 0.3, against a typical SE of 0.01 (Sections D.19--D.20). A caveat, not a paper. \\
+D2. Can LD-panel relatedness shift the intercept? & The 14 December 2026 rerun gave PC-adjusted dimension ratios of 0.80 (EUR), 0.86 (AFR), 0.88 (AMR) and 0.55 (full). On chr22 the absolute intercept shift was 0.005--0.007 at an imposed slope of 0.05 and 0.033--0.044 at 0.3 (Sections D.19--D.20). We retained the intercept caveat. \\
 D3. Auditing EUR-panel LD scores on multi-ancestry data & Became Chapters 2--6. \\
 D4. The minimal anchor identifying mate choice or nurture (Appendix C.15) & Not pursued: high prior-art risk (Border 2022, Kong 2018, Young 2018, DONUTS, DGREML). \\
 \end{longtable}
@@ -34,7 +34,7 @@ Nuisance & Magnitude & Moment & Remedy \\
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-Panel relatedness & \(O(1/N_{\rm eff})\) per pair; up to about 19 LD-score units at 2,000 SNPs (16-sibling design) & Intercept & Unrelated panels, or the \(N_{\rm eff}\) correction (Appendix C.10.1) \\
+Panel relatedness & Up to 18.9 LD-score units at 2,000 SNPs (16-sibling design) & Intercept & Unrelated panels, or denominator \(N_{\rm eff}-1\) (Appendix C.10.1) \\
 Population structure & \(O(1)\) in \(N\), but about 0\% (EUR) to 29\% (multi-ancestry) of the windowed score at \(\pm1\) cM & Slope & Cov-LDSC; a handful of PCs \\
 \end{longtable}
 

@@ -14,9 +14,9 @@ the rotation gives
 ``"three"`` fits the three intercepts aE, aF and aEF through the columns
 (cE^2, cF^2, 2 cE cF) and (cF^2, cE^2, -2 cE cF). ``"shared"`` is the form
 recorded on 2026-11-20 (one free constant per equation). The two agree when
-the weights are proportional across SNPs (sample-size weights), because the
+the weights are proportional across SNPs (fixed sample fractions), because the
 intercept parts of E[Z^2] and E[Q] are then constants. Under inverse-variance
-weights c varies with allele frequency, and unequal stratum intercepts leak
+weights c can vary with allele frequency, and unequal stratum intercepts can leak
 into the slopes of the shared form. On the chr22 example bundle, with
 EUR/EAS inverse-variance weights, aE = 1.076 and aF = 0.983, the shared form
 biases g by -9.4% in expectation and the three-intercept form is exact
@@ -30,6 +30,14 @@ from __future__ import annotations
 import numpy as np
 
 INTERCEPT_FORMS = ("three", "shared")
+
+
+def correlation(g, hE, hF):
+    """Scale a covariance by two positive variances, for points or deletions."""
+    hE, hF = np.asarray(hE), np.asarray(hF)
+    valid = (hE > 0) & (hF > 0) & np.isfinite(hE) & np.isfinite(hF) & np.isfinite(g)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(valid, g / np.sqrt(hE * hF), np.nan)
 
 
 def weights_vary(cE, rtol=1e-10):

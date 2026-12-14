@@ -12,7 +12,7 @@ import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _pinned_threads
 from ._common import _as_n_vector, _finite_control, _integer_at_least
-from .ldsc import _jackknife_bounds, _weights, _wls
+from .ldsc import _identified_deletions, _jackknife_bounds, _varies, _weights, _wls
 from ._ldsc_kernels import _jackknife_fits, _jackknife_fits_par
 
 def _require_slope_information(x, constrain):
@@ -20,7 +20,7 @@ def _require_slope_information(x, constrain):
     if x.size == 0:
         raise np.linalg.LinAlgError("LDSC regression has no observations")
     if constrain is None:
-        if x.size < 2 or not np.any(x != x[0]):
+        if not _varies(x.min(), x.max(), x.size):
             raise np.linalg.LinAlgError(
                 "LDSC slope and intercept require variation in LD score times N")
     elif not np.any(x != 0.0):
@@ -273,8 +273,9 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
     rg_jk = []
     intercept_jk = []
     h1_jk, h2_jk, gcov_jk = [], [], []
-    jackknife_valid = nb >= 2
-    if nb >= 2:
+    free = (x1, x2, xc) if constrain_intercept is None else (x1, x2)
+    jackknife_valid = nb >= 2 and all(_identified_deletions(x, starts, stops).all() for x in free)
+    if jackknife_valid:
         full = np.arange(m)
         # Keep the full-data point estimate on the reference route. Only the
         # repeated jackknife fits enter the compiled, allocation-free loop.

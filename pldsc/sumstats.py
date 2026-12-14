@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import gzip
-import math
 from os import PathLike
 from pathlib import Path
+import warnings
 
 import numpy as np
 import allelign
@@ -58,88 +57,80 @@ def _reference(variants, ld_scores):
 
 
 _Z_COLUMNS = ("Z", "ZSCORE", "Z_SCORE")
-_MUNGED_FIELDS = {"id": ("SNP", "RSID", "ID"), "ea": ("A1",), "oa": ("A2",), "n_eff": ("N",)}
+_EFFECT_FIELDS = ("beta", "or", "se", "pval", "log10p")
+_HGI_N = "all_inv_var_meta_effective"
+_EFFECTIVE_N_COLUMNS = {"n_eff", "neff", "n_effective", "effective_n", _HGI_N}
+
+
+def _balanced_n(ss, *, from_file):
+    """HGI stores a quarter of balanced N. Two Allelign 0.3.3 revisions differ here."""
+    log = ss.parse_log or {}
+    if log.get("n_eff_source") != "column:" + _HGI_N:
+        return ss
+    scale = log.get("n_eff_scale")
+    if scale is None and from_file:
+        # Older readers pass through the raw column. Only change fresh reads,
+        # never a caller's table whose N may already have been adjusted.
+        ss.n_eff *= 4
+        log["n_eff_scale"] = {"column": _HGI_N, "factor": 4.0, "reason": "PLDSC balanced HGI N"}
+    elif not isinstance(scale, dict) or scale.get("column") != _HGI_N or scale.get("factor") != 4:
+        raise ValueError("unverified COVID-HGI effective N scale; pass the original file to PLDSC")
+    return ss
 
 
 def read_ldsc_munged(path, *, n_eff=None, **columns):
-    """Read an ldsc ``munge_sumstats.py`` file (``SNP A1 A2 [N] Z``).
+    """Read a z-score file, such as ldsc ``munge_sumstats.py`` output (``SNP A1 A2 N Z``).
 
-    Z is with respect to A1. Returns an :class:`allelign.Sumstats` whose
-    ``beta`` is Z and ``se`` is 1, so ``beta / se`` is the z score; there is
-    no allele frequency, INFO or position, so variants are matched to the
-    reference by identifier. Rows with a missing Z or N are dropped and
-    counted in ``parse_log``. ``n_eff`` (a number) replaces the N column;
-    a string names the N column. ``id``, ``ea`` and ``oa`` may name columns.
+    Z is with respect to the effect allele (A1). The file goes through
+    :func:`allelign.read_sumstats` with the Z column as ``beta`` and ``se``
+    set to 1, so ``beta / se`` is the z score and every rule of the ordinary
+    reader applies: the ``TEST`` filter, coordinates, INFO and allele
+    frequency for QC, and the choice and scale of the sample size (an
+    effective-N column wins over total N). ``n_eff`` and ``columns`` are
+    passed to that reader. Rows missing Z or a positive N are dropped and counted.
     """
-    opener = gzip.open if str(path).endswith((".gz", ".bgz")) else open
-    with opener(path, "rt", encoding="utf-8") as stream:
-        first = stream.readline().rstrip("\r\n")
-        delim = "\t" if "\t" in first else None          # munge_sumstats writes tabs, NaN as empty
-        header = first.split(delim)
-        upper = [h.strip().upper() for h in header]
-
-        def find(field, names):
-            given = columns.get(field)
-            if given is not None:
-                if str(given).upper() not in upper:
-                    raise ValueError(f"{path}: column {given!r} not found")
-                return upper.index(str(given).upper())
-            for name in names:
-                if name in upper:
-                    return upper.index(name)
-            return None
-        idx = {f: find(f, names) for f, names in _MUNGED_FIELDS.items()}
-        if isinstance(n_eff, str):
-            if n_eff.upper() not in upper:
-                raise ValueError(f"{path}: N column {n_eff!r} not found")
-            idx["n_eff"], n_eff = upper.index(n_eff.upper()), None
-        iz = next((upper.index(n) for n in _Z_COLUMNS if n in upper), None)
-        missing = [f for f in ("id", "ea", "oa") if idx[f] is None] + (["Z"] if iz is None else [])
-        if n_eff is None and idx["n_eff"] is None:
-            missing.append("N (or a constant n_eff)")
-        if missing:
-            raise ValueError(f"{path}: not an ldsc munged file; missing {', '.join(missing)}")
-        ids, ea, oa, z, n = [], [], [], [], []
-        dropped = 0
-        for line_no, line in enumerate(stream, 2):
-            fields = line.rstrip("\r\n").split(delim)
-            if not any(f.strip() for f in fields):
-                continue
-            if len(fields) != len(header):
-                raise ValueError(f"{path}:{line_no}: expected {len(header)} fields, got {len(fields)}")
-            try:
-                zv = float(fields[iz])
-                nv = float(n_eff) if n_eff is not None else float(fields[idx["n_eff"]])
-            except ValueError:
-                dropped += 1
-                continue
-            if not (math.isfinite(zv) and math.isfinite(nv) and nv > 0):
-                dropped += 1
-                continue
-            ids.append(fields[idx["id"]].strip())
-            ea.append(fields[idx["ea"]].strip().upper())
-            oa.append(fields[idx["oa"]].strip().upper())
-            z.append(zv)
-            n.append(nv)
-    m = len(ids)
-    if m == 0:
-        raise ValueError(f"{path}: no rows with a finite Z and N")
-    log = {"format": "ldsc-munged", "n_input": m + dropped, "n_dropped_missing_z_or_n": dropped,
-           "columns": {f: header[i] for f, i in idx.items() if i is not None} | {"z": header[iz]},
-           "n_eff_source": "scalar" if n_eff is not None else "column:N (total sample size, ldsc convention)"}
-    return allelign.Sumstats(np.asarray(ids, dtype=object), np.full(m, "", dtype=object),
-                             np.zeros(m, dtype=np.int64), np.asarray(ea, dtype=object),
-                             np.asarray(oa, dtype=object), np.asarray(z, dtype=float), np.ones(m),
-                             np.asarray(n, dtype=float), np.full(m, np.nan), np.full(m, np.nan),
-                             parse_log=log)
+    if columns.keys() & set(_EFFECT_FIELDS):
+        raise ValueError("a z-score file takes no effect, SE or p-value column")
+    header, _ = allelign.detect_columns(path)
+    z = [h for h in header if h.strip().upper() in _Z_COLUMNS]
+    if not z:
+        raise ValueError(f"{path}: no Z column ({', '.join(_Z_COLUMNS)})")
+    if len(z) > 1:
+        raise ValueError(f"{path}: multiple Z columns ({', '.join(z)})")
+    if n_eff is None and not columns.keys() & {"n_cases", "n_controls"}:
+        sizes = [h for h in header if h.strip().lower() in _EFFECTIVE_N_COLUMNS]
+        if len(sizes) > 1:
+            raise ValueError(f"{path}: multiple effective N columns ({', '.join(sizes)}), select one with n_eff")
+    with warnings.catch_warnings():
+        # allelign's odds-ratio heuristic reads the beta column, here a z score.
+        warnings.filterwarnings("ignore", "BETA values are almost all positive", RuntimeWarning)
+        ss = allelign.read_sumstats(path, n_eff=n_eff, beta=z[0], **columns)
+    fields = ss.parse_log["columns"].keys()
+    if "id" not in fields and not {"chrom", "pos"} <= fields:
+        raise ValueError(f"{path}: need a variant identifier or chromosome and position")
+    keep = np.isfinite(ss.beta) & np.isfinite(ss.n_eff) & (ss.n_eff > 0)
+    dropped = len(ss) - int(np.count_nonzero(keep))
+    if dropped == len(ss):
+        raise ValueError(f"{path}: no rows with a finite Z and positive N")
+    if dropped:
+        ss = ss.subset(keep)
+    ss.se.fill(1.0)
+    log = ss.parse_log
+    for key in ("suspected_odds_ratio_in_beta", "n_se_from_pval"):
+        log.pop(key, None)
+    log["columns"] = {("z" if f == "beta" else f): c for f, c in log["columns"].items()
+                      if f not in _EFFECT_FIELDS[1:]}
+    log["format"] = "ldsc-munged"
+    log["n_dropped_missing_z_or_n"] = dropped
+    return _balanced_n(ss, from_file=True)
 
 
 def _read(path, read_options):
     options = dict(read_options or {})
     try:
-        return allelign.read_sumstats(path, **options)
+        ss = allelign.read_sumstats(path, **options)
     except ValueError as exc:
-        if options.keys() - _MUNGED_FIELDS.keys() or not Path(path).is_file():
+        if options.keys() & set(_EFFECT_FIELDS) or not Path(path).is_file():
             raise
         try:
             missing = allelign.inspect_columns(path, **options)["missing"]
@@ -150,7 +141,8 @@ def _read(path, read_options):
         try:
             return read_ldsc_munged(path, **options)
         except ValueError as munged_exc:
-            raise ValueError(f"{exc}; nor is it an ldsc munged file ({munged_exc})") from None
+            raise ValueError(f"{exc}; nor is it a z-score file ({munged_exc})") from None
+    return _balanced_n(ss, from_file=True)
 
 
 def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
@@ -160,6 +152,7 @@ def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
         raise ValueError("read_options apply only to a summary-statistics file")
     if not isinstance(data, allelign.Sumstats):
         raise TypeError("sumstats must be an allelign.Sumstats or a path")
+    _balanced_n(data, from_file=False)
     keep, qc = allelign.qc_sumstats(data, **(qc_options or {}))
     h = allelign.harmonize(data.subset(keep), variants, drop_ambiguous=drop_ambiguous)
     try:

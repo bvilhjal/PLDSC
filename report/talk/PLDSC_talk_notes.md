@@ -30,7 +30,7 @@ Read these aloud in order. They should be the talk; where two of them only conne
 - Slide 18 · *result* · Telling them apart needs a balanced mix · figure
 - Slide 19 · *method* · Z and Q carry the covariance with opposite signs · equation · addresses: A pooled meta-analysis alone cannot separate shared from ancestry-specific signal
 - Slide 20 · *result* · Z + Q recovers g; asthma under IVW falls short · figure, report
-- Slide 21 · *result* · European cohort differences do not explain ρ < 1 · figure, report
+- Slide 21 · *result* · The EUR adjustment barely changes ρ · figure, report
 - Slide 22 · *limits* · Four limits, each from our own evidence · text only
 - Slide 23 · *meaning* · Report the LD reference with every h² · diagram, icon
 - Slide 24 · *takehome* · Match the score to the mix, and say which · icon, matrix
@@ -300,17 +300,17 @@ Rows one to three, simulation on 1000 Genomes LD: Z and Q together land on the t
 
 Source: report/q_heterogeneity_simulation.json and asthma_heterogeneity.json; report Figure 4a; bars: SD (simulation), SE (asthma)
 
-### Slide 21 — European cohort differences do not explain ρ < 1 *(result)*
+### Slide 21 — The EUR adjustment barely changes ρ *(result)*
 
-Bridge: But the asthma correlation is 0.74. Could differences between cohorts, not ancestries, cause it?
+Bridge: How much could differences among the European cohorts affect the asthma correlation?
 
 Key points to mention
-- Within one ancestry, Q measures how much datasets differ.
-- A difference shared by all datasets of one ancestry remains possible.
+- Weight mismatch can mimic cohort differences.
+- The correction assumes sample-size weights within each ancestry.
 
-Within one ancestry, Q measures how much the datasets differ. The 14 European asthma datasets share 0.91 of a dataset's heritability, and a meta-analysis of 14 datasets averages most of the rest away: correcting the European side moves the correlation from 0.738 to 0.744. The East Asian side has five datasets, one dominant, and its ceiling is unresolved; correcting both sides gives 0.79 with a wide interval. In simulation, the correction recovers the truth. 29.15
+The 14 European asthma datasets have an estimated shared fraction of 0.91 if their inverse-variance weights correspond to effective sample sizes. The released counts cannot verify this at each SNP. Under that assumption, adjusting EUR moves the correlation from 0.738 to 0.744. One of the five East Asian datasets dominates. Adjusting both sides gives 0.793 with SE 0.070. A difference common to all datasets of one ancestry survives the adjustment. 29.15
 
-Source: report/asthma_heterogeneity.json; report Figure 4b and Table 10; Equation 10; ticks mark the truth in simulation
+Source: Figure 4b and Table 10. The plot adjusts both EUR and EAS. Ticks show simulation truth.
 
 ## So what
 
@@ -377,9 +377,9 @@ For 'is Q lossless': at balanced weights Z² − Q is exactly twice the cross-pr
 
 Source: Report Supplementary Method S6, Propositions 1 and 3
 
-### Slide 29 — Backup: datasets within one ancestry
+### Slide 29 — Within one ancestry under sample-size weights
 
-For 'what is the ceiling': with K datasets of size fractions f_c and S the sum of their squares, the ancestry's own Z and Q separate the shared covariance τ from the dataset-specific part. τ/h² is the genetic correlation between two datasets of one ancestry; dividing g by √(τ_E τ_F) corrects the cross-ancestry correlation.
+These equations assume exchangeable dataset effects and squared normalized Z weights equal to the effective sample fractions. With equal sizes and perfectly shared effects, squared weights of 0.7 and 0.3 would give an apparent shared fraction of 0.9165. If only the shared components covary across ancestries, g divided by √(τ_E τ_F) estimates their correlation.
 
 Source: Report Chapter 11, Equation 10, and Supplementary Method S7
 

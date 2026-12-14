@@ -96,12 +96,13 @@ def test_univariate_jackknife_parallel_and_numpy_agree(monkeypatch):
         serial = ldsc_h2(*args, **kwargs)
         assert ldsc_h2(*args, ncores=2, **kwargs) == serial
         cases.append((args, kwargs, serial))
-    # Deleting the first variant leaves a constant predictor. Its
-    # minimum-norm refit runs after collecting the compiled deletions.
+    # Deleting the first variant leaves a constant predictor: that deletion
+    # has no estimate on any path, so both SEs are NaN.
     args = (np.array([2.0, 3.0, 4.0]), np.array([4.0, 2.0, 2.0]), 1000)
     kwargs = dict(m_snps=20, n_blocks=3)
     serial = ldsc_h2(*args, **kwargs)
-    assert ldsc_h2(*args, ncores=2, **kwargs) == serial
+    assert np.isnan(serial.h2_se) and np.isnan(serial.intercept_se)
+    _assert_results_close(ldsc_h2(*args, ncores=2, **kwargs), serial)
     cases.append((args, kwargs, serial))
 
     monkeypatch.setattr(module, "HAVE_NUMBA", False)
@@ -354,3 +355,21 @@ def test_sumstats_cap_order_and_explicit_variant_count():
     ref.pos[[3, 4]] = ref.pos[[4, 3]]
     with pytest.raises(ValueError, match="sorted"):
         pldsc.ldsc_h2_sumstats(s1, ref, ell, m_snps=500)
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_rounding_in_per_snp_n_times_ld_does_not_identify_a_slope(compat):
+    ell = np.linspace(1., 150., 100)
+    n = 1e7 / ell
+    z = np.sqrt(np.linspace(1., 2., len(ell)))
+    kw = dict(m_snps=1e7, n_blocks=5, ldsc_compat=compat)
+    assert np.ptp(n * ell) > 0  # one ulp of apparent spread
+    with pytest.raises(ValueError, match="identif"):
+        ldsc_h2(z*z, ell, n, **kw)
+    with pytest.raises(ValueError, match="singular|identif"):
+        ldsc_rg_z(z, z, ell, n, n, **kw)
+    assert np.isfinite(ldsc_h2(z*z, ell, n, constrain_intercept=1., **kw).h2_se)
+    n[:20] *= .5
+    for func, args, attr in ((ldsc_h2, (z*z, ell, n), "h2_se"),
+                             (ldsc_rg_z, (z, z, ell, n, n), "gcov_se")):
+        assert np.isnan(getattr(func(*args, **kw), attr))

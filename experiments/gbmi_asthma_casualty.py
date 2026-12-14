@@ -121,6 +121,7 @@ sys.path.insert(0, HERE)
 
 from pldsc.multiancestry import meta_ld_scores, meta_weights, single_reference_bias  # noqa: E402
 import multiancestry_genome_kappa as GK  # noqa: E402
+from q_model import correlation  # noqa: E402
 
 GBMI_DIR = os.path.join(ROOT, ".scratch_gbmi", "asthma")
 PATTERN = "Asthma_Bothsex_{}inv_var_meta_GBMI_052021_nbbkgt1.txt.gz"
@@ -447,10 +448,9 @@ def main():
                 print(f"  {a}-{b}: {sel.sum()} shared variants, not estimated")
                 continue
             r = h2_and_cov([(a, a), (b, b), (a, b)], sel)
-            with np.errstate(invalid="ignore"):
-                full = r[(a, b)][0] / np.sqrt(r[(a, a)][0] * r[(b, b)][0])
-                dele = r[(a, b)][1] / np.sqrt(r[(a, a)][1] * r[(b, b)][1])
-            se = jk_se(full, dele) if np.all(np.isfinite(dele)) else np.nan
+            full = correlation(r[(a, b)][0], r[(a, a)][0], r[(b, b)][0])
+            dele = correlation(r[(a, b)][1], r[(a, a)][1], r[(b, b)][1])
+            se = jk_se(full, dele) if np.isfinite(full) and np.all(np.isfinite(dele)) else np.nan
             ok = h2z[a] > Z_MIN and h2z[b] > Z_MIN and np.isfinite(full)
             rho_hat[i, k] = rho_hat[k, i] = np.clip(full, -1.0, 1.0) if ok else np.nan
             usable[i, k] = usable[k, i] = ok
@@ -494,9 +494,7 @@ def main():
                 (np.sqrt(N[ia, ii] * N[ib, ii]) * lab, Z[ia, ii] * Z[ib, ii], wc))
         deleted = [slope_full_and_deleted(block_stats_at_indices(x, v, wt, ii, edges))[1][0]
                    for x, v, wt in rows]
-        with np.errstate(invalid="ignore", divide="ignore"):
-            rho_d = np.where((deleted[0] > 0) & (deleted[1] > 0),
-                             deleted[2] / np.sqrt(deleted[0] * deleted[1]), np.nan)
+        rho_d = correlation(deleted[2], deleted[0], deleted[1])
         rho_deleted[:, i, k] = rho_deleted[:, k, i] = np.clip(rho_d, -1.0, 1.0)
 
     def casualty(rho, n_j, label, *, propagate_rho=True):

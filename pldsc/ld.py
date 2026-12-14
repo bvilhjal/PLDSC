@@ -81,13 +81,14 @@ def effective_pair_df(
     For two unlinked variants in a panel with relationship matrix ``A`` and LD
     covariates ``C``, the finite-sample noise floor of the squared correlation
     is ``E[r^2] ~= tr(Atilde^2) / tr(Atilde)^2`` with ``Atilde = P_C A P_C``.
-    This returns its reciprocal ``tr(Atilde)^2 / tr(Atilde^2)``, the effective
-    denominator to pass as ``pair_df`` to :func:`local_ld_scores`.
+    Write this floor as ``1/d``. The correction ``r2 - (1 - r2) / pair_df``
+    centres it when ``pair_df = d - 1``. Pass the result directly to
+    :func:`local_ld_scores`. Add one to recover the effective dimension.
 
-    For unrelated individuals (``A = I``, intercept only) this is ``N - 1``,
-    reproducing the usual convention up to the customary O(1) offset. With
-    relatives it is strictly smaller, so the default ``residual_df - 1``
-    under-subtracts. Verified in ``experiments/relatedness_effective_df.py``.
+    With independent samples and only an intercept, the result is ``N - 2``.
+    Relatedness lowers it when the projected relationship has unequal
+    eigenvalues on the residual subspace. An equicorrelated panel retains
+    the independent-sample value.
 
     Parameters
     ----------
@@ -101,7 +102,8 @@ def effective_pair_df(
     Returns
     -------
     float
-        The effective pair degrees of freedom.
+        The positive correction denominator. The projected relationship
+        must have effective dimension greater than one.
     """
 
     A = np.asarray(relationship, dtype=np.float64)
@@ -127,10 +129,12 @@ def effective_pair_df(
     At = A - q @ qa - (A @ q) @ q.T + q @ (qa @ q) @ q.T
 
     trace = float(np.trace(At))
-    trace_sq = float(np.sum(At * At))
-    if trace_sq <= 0.0:
-        raise ValueError("projected relationship matrix has no variance")
-    return trace**2 / trace_sq
+    norm = np.linalg.norm(At)
+    # d > 1 requires trace > ||At||_F. Allow for roundoff from projecting A.
+    tol = np.finfo(float).eps * A.shape[0] * np.linalg.norm(A)
+    if norm <= tol or trace <= norm + tol:
+        raise ValueError("projected relationship matrix needs effective dimension greater than one")
+    return float((trace / norm) ** 2 - 1.0)
 
 
 def _window_bounds(
@@ -208,8 +212,8 @@ def local_ld_scores(
     """Calculate covariate-adjusted LD scores for one chromosome.
 
     Correlations are computed from genotypes after projecting out an intercept
-    and the supplied fixed covariates. The finite-sample adjustment uses the
-    residual rank as specified by Equation (7) of the retired idea review (commit 90b9eed), superseded by Eq. M22 in report Appendix C.10.1.
+    and the supplied fixed covariates. The default correction denominator
+    is the residual rank minus one (report Appendix C.10.1, Eq. M22a).
     Negative adjusted terms are retained.
 
     This fixed-covariate calculation does not implement LOCO or mixed-model
@@ -231,10 +235,9 @@ def local_ld_scores(
         correlations.
     pair_df
         Denominator used in that adjustment, ``r2 - (1 - r2) / pair_df``.
-        Defaults to ``residual_df - 1``, which assumes independent samples. A
-        panel containing relatives has a higher unlinked-pair noise floor and
-        needs the smaller :func:`effective_pair_df`; see Appendix C of ``report/pldsc-report.pdf``
-        Section 10.1.
+        Defaults to ``residual_df - 1``, which assumes independent samples.
+        For a related panel, :func:`effective_pair_df` estimates the
+        denominator from the projected relationship (Appendix C.10.1).
     include_self
         Include the standard LD Score self-term, fixed exactly to one.
 

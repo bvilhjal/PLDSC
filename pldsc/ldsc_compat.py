@@ -28,6 +28,12 @@ computes its weight updates from ``N * ell / mean(N)`` rather than ``ell``
 [-1, 1] inside the cross-trait weights. ``M`` must be given explicitly; the
 published ldsc results use the MAF 5-50% count (``M_5_50``).
 
+A free intercept needs resolvable variation in ``N * ell`` on the fitted
+rows. A singular design or fewer two-step rows than blocks raises a
+ValueError. A singular deletion leaves the full fit intact with NaN SEs.
+An r_g SE also requires both marginal h2 estimates in every deletion to
+be positive.
+
 Parity is tested against the reference code's output in
 ``tests/test_ldsc_compat.py``.
 """
@@ -36,32 +42,72 @@ from __future__ import annotations
 import numpy as np
 
 from ._common import _as_n_vector, _finite_control, _integer_at_least
-from .ldsc import LDSCResult
+from .ldsc import LDSCResult, _identified_deletions, _varies, _wls
 
 TWOSTEP_CUTOFF = 30.0
+_UNIDENTIFIED = ("N * ell does not vary across the regression rows{}, so a free intercept "
+                 "and the slope are not identified; fix the intercept or use variants "
+                 "spanning a range of LD scores")
 
 
 def _separators(n, n_blocks):
     return np.floor(np.linspace(0, n, n_blocks + 1)).astype(np.int64)
 
 
-def _jackknife(x, y, sep):
-    """Fixed-weight delete-a-block least squares (ldsc LstsqJackknifeFast).
+def _free_fit_rows(x, sep, where=""):
+    """Validate the fitted rows and flag deletions that preserve rank."""
+    if x.size < sep.size - 1:
+        raise ValueError(f"More blocks than data points: {sep.size - 1} jackknife blocks "
+                         f"for {x.size} rows{where}")
+    if not _varies(x.min(), x.max(), x.size):
+        raise ValueError(_UNIDENTIFIED.format(where))
+    return _identified_deletions(x, sep[:-1], sep[1:])
 
-    ``x`` and ``y`` are already multiplied by the square-root weights.
-    Returns the full estimate, the delete values and the jackknife covariance.
+
+def _jackknife(x, y, w, sep, ok):
+    """Solve fixed-weight full and delete-block fits from block cross-products.
+
+    Centering before forming the normal equations protects a narrow but
+    identifiable predictor. If subtracting a high-leverage block loses most
+    of the information, solve that deletion directly on the retained rows.
     """
     nb = sep.size - 1
     p = x.shape[1]
+    if p == 2:
+        weights = w * w
+        sw = weights.sum()
+        x0, y0 = (weights @ x[:, 0]) / sw, (weights @ y) / sw
+        del weights
+        xw = np.column_stack(((x[:, 0] - x0) * w, w))
+        yw = (y - y0) * w
+    else:
+        xw, yw = x * w[:, None], y * w
     xtx = np.empty((nb, p, p))
     xty = np.empty((nb, p))
     for b in range(nb):
-        xs, ys = x[sep[b]:sep[b + 1]], y[sep[b]:sep[b + 1]]
+        xs, ys = xw[sep[b]:sep[b + 1]], yw[sep[b]:sep[b + 1]]
         xtx[b] = xs.T @ xs
         xty[b] = xs.T @ ys
     XtX, Xty = xtx.sum(0), xty.sum(0)
     est = np.linalg.solve(XtX, Xty)
-    dele = np.linalg.solve(XtX[None] - xtx, (Xty[None] - xty)[..., None])[..., 0]
+    A, B = XtX - xtx, Xty - xty
+    # Compare each remaining determinant to the full one. In centered
+    # coordinates a near-total loss requires a high-leverage deletion.
+    if p == 2:
+        direct = A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1]**2 <= 1e-8 * XtX[0, 0] * XtX[1, 1]
+    else:
+        ok = np.ones(nb, dtype=bool)
+        direct = A[:, 0, 0] <= 1e-8 * XtX[0, 0]
+    take = ok & ~direct
+    dele = np.full((nb, p), np.nan)
+    dele[take] = np.linalg.solve(A[take], B[take, :, None])[..., 0]
+    if p == 2:
+        est[1] += y0 - x0 * est[0]
+        dele[:, 1] += y0 - x0 * dele[:, 0]
+    for b in np.flatnonzero(ok & direct):
+        keep = np.ones(y.size, dtype=bool)
+        keep[sep[b]:sep[b + 1]] = False
+        dele[b] = _wls(x[keep, 0], y[keep], w[keep]**2, None if p == 2 else 0., min_norm=False)[:p]
     return est, dele
 
 
@@ -71,13 +117,16 @@ def _pseudo_cov(est, dele):
     return np.atleast_2d(np.cov(pseudo.T, ddof=1)) / nb
 
 
-def _irwls(x, y, update, w0, sep):
+def _irwls(x, y, update, w0, sep, ok=None):
     """ldsc IRWLS: two weight updates, then the fixed-weight jackknife."""
     w = np.sqrt(w0)
     for _ in range(2):
-        coef = np.linalg.lstsq(x * w[:, None], y * w, rcond=None)[0]
+        coef, _, rank, _ = np.linalg.lstsq(x * w[:, None], y * w, rcond=None)
+        if rank < x.shape[1] and x.shape[1] == 2:
+            # SVD of the unscaled columns can discard a resolvable slope.
+            coef = _wls(x[:, 0], y, w * w, None, min_norm=False)
         w = np.sqrt(update(coef))
-    return _jackknife(x * w[:, None], y * w, sep)
+    return _jackknife(x, y, w, sep, ok)
 
 
 def _hsq_weights(ld, w_ld, N, M, hsq, intercept):
@@ -100,10 +149,10 @@ def _gencov_weights(ld, w_ld, N1, N2, M, h1, h2, rho_g, int_gc, int1, int2):
 def _regression(y, ld, w_ld, N, M, n_blocks, intercept, step1, null_intercept, weights):
     """ldsc's LD_Score_Regression for one annotation.
 
-    ``weights(ld_used, w_ld, rows, coef_slope_scaled, intercept)`` returns
+    ``weights(ld_used, rows, coef_slope_scaled, intercept)`` returns
     regression weights for the selected ``rows`` (a boolean mask or None).
     Returns (slope, intercept, slope delete values, intercept delete values,
-    jackknife covariance of (slope, intercept), n step-two filtered), with
+    slope SE, intercept SE, number excluded from step one), with
     the slope already converted to h2 or gcov units.
     """
     n = y.size
@@ -122,8 +171,9 @@ def _regression(y, ld, w_ld, N, M, n_blocks, intercept, step1, null_intercept, w
                 float(np.sqrt(cov[0, 0])) * M / Nbar, 0.0, 0)
     X = np.column_stack((xs, np.ones(n)))
     if step1 is None:
+        ok = _free_fit_rows(xs, sep)
         update = lambda a: weights(ld, None, M * a[0] / Nbar, a[1])          # noqa: E731
-        est, dele = _irwls(X, y, update, w0, sep)
+        est, dele = _irwls(X, y, update, w0, sep, ok)
         cov = _pseudo_cov(est, dele)
         return (M * est[0] / Nbar, float(est[1]), M * dele[:, 0] / Nbar, dele[:, 1],
                 float(np.sqrt(cov[0, 0])) * M / Nbar, float(np.sqrt(cov[1, 1])), 0)
@@ -132,8 +182,9 @@ def _regression(y, ld, w_ld, N, M, n_blocks, intercept, step1, null_intercept, w
     n1 = int(step1.sum())
     X1 = X[step1]
     sep1 = _separators(n1, n_blocks)
+    ok1 = _free_fit_rows(X1[:, 0], sep1, " below the two-step cutoff")
     update1 = lambda a: weights(xs[step1], step1, M * a[0] / Nbar, a[1])     # noqa: E731
-    est1, dele1 = _irwls(X1, y[step1], update1, w0[step1], sep1)
+    est1, dele1 = _irwls(X1, y[step1], update1, w0[step1], sep1, ok1)
     int1 = float(est1[1])
     # Step two: slope on all rows with that intercept fixed, on blocks whose
     # boundaries are the step-one boundaries mapped back to all rows.
@@ -245,8 +296,9 @@ def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_bl
                                               step1, 0.0, weights)
     if h1 > 0.0 and h2 > 0.0:
         rg = gc / np.sqrt(h1 * h2)
-        with np.errstate(invalid="ignore"):
-            ratio_dele = dg / np.sqrt(d1 * d2)
+        # ldsc takes sqrt(d1 * d2), which two negative deletions pass.
+        with np.errstate(invalid="ignore", divide="ignore"):
+            ratio_dele = np.where((d1 > 0.0) & (d2 > 0.0), dg / np.sqrt(d1 * d2), np.nan)
         pseudo = nb * rg - (nb - 1) * ratio_dele
         rg_se = float(np.sqrt(np.var(pseudo, ddof=1) / nb)) if np.all(np.isfinite(pseudo)) else float("nan")
     else:

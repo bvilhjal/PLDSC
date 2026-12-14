@@ -124,15 +124,15 @@ class LocalLdScoreTests(unittest.TestCase):
 
 
 class EffectivePairDfTests(unittest.TestCase):
-    def test_unrelated_panel_reduces_to_n_minus_one(self):
-        # A = I with an intercept only: Atilde = P, tr(P) = tr(P^2) = N - 1.
-        self.assertAlmostEqual(effective_pair_df(np.eye(40)), 39.0, places=9)
+    def test_unrelated_panel_reduces_to_n_minus_two(self):
+        # A = I with an intercept only gives dimension N - 1 and denominator N - 2.
+        self.assertAlmostEqual(effective_pair_df(np.eye(40)), 38.0, places=9)
 
     def test_extra_covariates_lower_the_df_by_their_rank(self):
         rng = np.random.default_rng(np.random.PCG64(11))
         covariates = rng.standard_normal((40, 3))
         self.assertAlmostEqual(
-            effective_pair_df(np.eye(40), covariates), 36.0, places=9
+            effective_pair_df(np.eye(40), covariates), 35.0, places=9
         )
 
     def test_full_sib_families_shrink_the_df(self):
@@ -144,11 +144,11 @@ class EffectivePairDfTests(unittest.TestCase):
         df = effective_pair_df(A)
 
         # Strictly below the unrelated value, and matching the closed form
-        # tr(Atilde)^2 / tr(Atilde^2) computed densely.
+        # tr(Atilde)^2 / tr(Atilde^2) - 1 computed densely.
         P = np.eye(40) - np.ones((40, 40)) / 40
         At = P @ A @ P
-        expected = np.trace(At) ** 2 / np.trace(At @ At)
-        self.assertLess(df, 39.0)
+        expected = np.trace(At) ** 2 / np.trace(At @ At) - 1
+        self.assertLess(df, 38.0)
         self.assertAlmostEqual(df, float(expected), places=9)
 
     def test_rejects_non_square_and_non_finite_input(self):

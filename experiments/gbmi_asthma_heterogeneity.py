@@ -7,18 +7,19 @@ keeps only Z, Cochran's Q = (cF zE - cE zF)^2 and the weights. It asks how
 much of the cross-ancestry genetic covariance g survives that compression,
 against the fit that uses both strata and the fit that uses Z^2 alone.
 
-Part B uses each ancestry's released heterogeneity p-value. With K datasets
-of effective-size fractions f, shared genetic variance tau and dataset
-heritability h2, the model is
+Part B uses each ancestry's released inverse-variance heterogeneity p-value.
+We assume each dataset's weight share equals its effective-size fraction f.
+With K datasets, shared genetic variance tau and dataset heritability h2,
+the model is
 
     E[Z_a^2] = 1 + (N l / M) (tau + (h2 - tau) S2),      S2 = sum f^2,
     E[Q_a]   = (K - 1) + (N l / M) (h2 - tau) (1 - S2).
 
-The ceiling tau / h2 is the genetic correlation between two datasets of one
-ancestry when their effects are exchangeable. The corrected cross-ancestry
-correlation divides g by sqrt(tau_EUR tau_EAS); the naive one divides by the
-two metas' own heritabilities. Dataset sizes are solved from the per-variant
-case and control counts and the direction strings.
+Under that assumption and exchangeable effects, tau / h2 is the genetic
+correlation between two datasets of one ancestry. The corrected correlation
+divides g by sqrt(tau_EUR tau_EAS). Dataset sizes follow from the per-variant
+case and control counts and direction strings. These cannot verify the
+weights. A mismatch can mimic cohort differences (report Method S7).
 
 Status. No decision rule was stated before this analysis. A first pass on
 2026-11-20 used sample-size weights in Part A and read a score cache without
@@ -68,7 +69,7 @@ from scipy.stats import chi2
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gbmi_asthma_casualty as G  # noqa: E402
-from q_model import zq_design  # noqa: E402
+from q_model import correlation, zq_design  # noqa: E402
 
 N_JK, GWS = 200, 29.716785
 
@@ -126,7 +127,7 @@ def se(dele):
 
 
 def est(full, dele):
-    return {"estimate": float(full), "se": se(np.asarray(dele))}
+    return {"estimate": float(full), "se": se(np.asarray(dele)) if np.isfinite(full) else np.nan}
 
 
 def main():
@@ -202,11 +203,11 @@ def main():
     hE, hEd = fit([(XE, zE ** 2, 1 / (dW * muE ** 2))], starts)
     hF, hFd = fit([(XF, zF ** 2, 1 / (dW * muF ** 2))], starts)
     g, gd = fit([(XX, zE * zF, 1 / (dW * (muE * muF + q0 ** 2)))], starts)
-    naive, naived = g[1] / np.sqrt(hE[1] * hF[1]), gd[:, 1] / np.sqrt(hEd[:, 1] * hFd[:, 1])
+    naive, naived = correlation(g[1], hE[1], hF[1]), correlation(gd[:, 1], hEd[:, 1], hFd[:, 1])
     out["strata"] = {"h2_EUR": est(hE[1], hEd[:, 1]), "h2_EAS": est(hF[1], hFd[:, 1]), "g": est(g[1], gd[:, 1]),
                      "correlation": est(naive, naived)}
     print(f"A. both strata: h2 {hE[1]:.4f} ({se(hEd[:, 1]):.4f}) and {hF[1]:.4f} ({se(hFd[:, 1]):.4f}); "
-          f"g {g[1]:.4f} ({se(gd[:, 1]):.4f}); correlation {naive:.3f} ({se(naived):.3f})")
+          f"g {g[1]:.4f} ({se(gd[:, 1]):.4f}); correlation {naive:.3f} ({out['strata']['correlation']['se']:.3f})")
 
     # ---- Part A: the rebuilt two-ancestry meta, under two weightings
     for label, wE, wF in (("inverse_variance", W[0, idx], W[1, idx]), ("sample_size", NE, NF)):
@@ -234,7 +235,7 @@ def main():
         top = Zm ** 2 > GWS
         res = {"EUR_weight_share_median": float(np.median(cE ** 2)),
                "Z_and_Q": {"intercepts": [float(f[0]), float(f[1])], "h2_EUR": est(f[2], d[:, 2]), "h2_EAS": est(f[3], d[:, 3]), "g": est(f[4], d[:, 4]),
-                           "correlation": est(f[4] / np.sqrt(f[2] * f[3]), d[:, 4] / np.sqrt(d[:, 2] * d[:, 3])),
+                           "correlation": est(correlation(f[4], f[2], f[3]), correlation(d[:, 4], d[:, 2], d[:, 3])),
                            "g_minus_strata": est(f[4] - g[1], d[:, 4] - gd[:, 1])},
                "Z_and_Q_three_intercepts": {"intercept_form": form3, "intercepts": [float(v) for v in f3[:-3]],
                                             "h2_EUR": est(f3[-3], d3[:, -3]), "h2_EAS": est(f3[-2], d3[:, -2]), "g": est(f3[-1], d3[:, -1]),
@@ -279,8 +280,8 @@ def main():
         print(f"B. {a}: {w['datasets_mode']} datasets at {w['share_at_mode']:.3f} of SNPs, median S2 {w['S2_median']:.3f}; mean Q per df {w['mean_Q_per_df']:.4f}; "
               f"tau {w['tau']['estimate']:.4f} ({w['tau']['se']:.4f}); h2 - tau {w['h2_minus_tau']['estimate']:.4f} ({w['h2_minus_tau']['se']:.4f}); "
               f"ceiling {w['ceiling']['estimate']:.3f} ({w['ceiling']['se']:.3f})")
-    both, bothd = g[1] / np.sqrt(tau["EUR"] * tau["EAS"]), gd[:, 1] / np.sqrt(taud["EUR"] * taud["EAS"])
-    eur, eurd = g[1] / np.sqrt(tau["EUR"] * hF[1]), gd[:, 1] / np.sqrt(taud["EUR"] * hFd[:, 1])
+    both, bothd = correlation(g[1], tau["EUR"], tau["EAS"]), correlation(gd[:, 1], taud["EUR"], taud["EAS"])
+    eur, eurd = correlation(g[1], tau["EUR"], hF[1]), correlation(gd[:, 1], taud["EUR"], hFd[:, 1])
     out["correlation"] = {"naive": est(naive, naived), "corrected_EUR_ceiling": est(eur, eurd), "corrected_both_ceilings": est(both, bothd),
                           "corrected_minus_naive": est(both - naive, bothd - naived)}
     c = out["correlation"]

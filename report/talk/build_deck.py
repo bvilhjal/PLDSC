@@ -633,20 +633,19 @@ def build(outdir, look):
     d.report_figure(s, FIGS / "heterogeneity.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0, 0, 0.42, 0), label_pt=6, alt="Genetic covariance relative to truth by input")
 
-    s = d.content("European cohort differences do not explain ρ < 1", beat="result", evidence="simulation, real data",
-                  link="But the asthma correlation is 0.74. Could differences between cohorts, not ancestries, cause it?",
-                  sub=f"14 EUR datasets share {eur_within['ceiling']['estimate']:.2f} of h²; correcting EUR moves ρ "
-                      f"from {corr['naive']['estimate']:.3f} to {corr['corrected_EUR_ceiling']['estimate']:.3f}",
-                  source="report/asthma_heterogeneity.json; report Figure 4b and Table 10; Equation 10; ticks mark "
-                         "the truth in simulation",
-                  key_points=["Within one ancestry, Q measures how much datasets differ.",
-                              "A difference shared by all datasets of one ancestry remains possible."],
-                  notes="Within one ancestry, Q measures how much the datasets differ. The 14 European asthma "
-                        "datasets share 0.91 of a dataset's heritability, and a meta-analysis of 14 datasets "
-                        "averages most of the rest away: correcting the European side moves the correlation from "
-                        "0.738 to 0.744. The East Asian side has five datasets, one dominant, and its ceiling is "
-                        "unresolved; correcting both sides gives 0.79 with a wide interval. In simulation, the "
-                        "correction recovers the truth. 29.15")
+    s = d.content("The EUR adjustment barely changes ρ", beat="result", evidence="simulation, real data",
+                  link="How much could differences among the European cohorts affect the asthma correlation?",
+                  sub=f"With sample-size weights, the EUR shared fraction is {eur_within['ceiling']['estimate']:.2f} "
+                      f"and ρ moves from {corr['naive']['estimate']:.3f} to {corr['corrected_EUR_ceiling']['estimate']:.3f}",
+                  source="Figure 4b and Table 10. The plot adjusts both EUR and EAS. Ticks show simulation truth.",
+                  key_points=["Weight mismatch can mimic cohort differences.",
+                              "The correction assumes sample-size weights within each ancestry."],
+                  notes="The 14 European asthma datasets have an estimated shared fraction of 0.91 if their "
+                        "inverse-variance weights correspond to effective sample sizes. The released counts "
+                        "cannot verify this at each SNP. Under that assumption, adjusting EUR moves the "
+                        "correlation from 0.738 to 0.744. One of the five East Asian datasets dominates. "
+                        "Adjusting both sides gives 0.793 with SE 0.070. A difference common to all datasets "
+                        "of one ancestry survives the adjustment. 29.15")
     top, bot = d.body_box(sub=True)
     d.report_figure(s, FIGS / "heterogeneity.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0.578, 0, 0, 0), label_pt=6, alt="Uncorrected and corrected cross-ancestry correlation")
@@ -771,12 +770,13 @@ def build(outdir, look):
         (r"\mathcal I(g)", "information on g per SNP near the null, heritabilities known"),
     ], size=18, sym_w=1.4)
 
-    s = d.content("Backup: datasets within one ancestry",
+    s = d.content("Within one ancestry under sample-size weights",
                   source="Report Chapter 11, Equation 10, and Supplementary Method S7",
-                  notes="For 'what is the ceiling': with K datasets of size fractions f_c and S the sum of their "
-                        "squares, the ancestry's own Z and Q separate the shared covariance τ from the "
-                        "dataset-specific part. τ/h² is the genetic correlation between two datasets of one "
-                        "ancestry; dividing g by √(τ_E τ_F) corrects the cross-ancestry correlation.")
+                  notes="These equations assume exchangeable dataset effects and squared normalized Z weights "
+                        "equal to the effective sample fractions. With equal sizes and perfectly shared effects, "
+                        "squared weights of 0.7 and 0.3 would give an apparent shared fraction of 0.9165. "
+                        "If only the shared components covary across ancestries, g divided by √(τ_E τ_F) "
+                        "estimates their correlation.")
     top, bot = d.body_box()
     d.equation(s, d.mx, top + 0.2, d.cw, 1.3,
                r"E[Z_a^2]\simeq 1+x_a\left[\tau_a+(h_a^2-\tau_a)S_a\right],\qquad "

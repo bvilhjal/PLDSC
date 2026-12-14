@@ -1,7 +1,7 @@
 """D2 kill-test: is the panel-relatedness noise-floor correction a paper or a paragraph?
 
 The one decision-gating measurement from direction D2 (report Appendix E):
-compute the effective pair degrees of freedom ``tr(Atilde)^2 / tr(Atilde^2)``
+compute the effective dimension ``tr(Atilde)^2 / tr(Atilde^2)``
 (report Appendix C.10.1, Eq. M22) against the naive residual df on real LD panels.
 If the ratio is ~1 on the standard panels, the under-subtraction is negligible
 and D2 collapses to a one-paragraph caveat; if a standard panel shows a
@@ -24,7 +24,8 @@ Two estimation notes, learned from a first pass of this script:
   which is structure (cov-LDSC territory), not the cryptic relatedness D2 is
   about.
 - ``tr(Atilde^2)`` is estimated by the split-half cross-product
-  ``tr(Atilde_a Atilde_b)`` from disjoint SNP halves. A plain ``tr(K^2)`` of a
+  ``tr(Atilde_a Atilde_b)`` from disjoint SNP halves. LD between halves can
+  still bias this estimate. A plain ``tr(K^2)`` of a
   finite-SNP GRM is inflated by ~N^2/M of estimation noise, which biases N_eff
   downward — materially so at biobank N.
 
@@ -67,7 +68,7 @@ def panel_report(name: str, G: np.ndarray) -> dict:
     keep = (np.minimum(p, 1 - p) >= MAF) & (G.var(0) > 0)
     Z = bench.std(G[:, keep])
     n, m = Z.shape
-    # Disjoint SNP halves (interleaved so LD is shared, noise independent).
+    # Interleaved SNP halves share local LD.
     Za = np.ascontiguousarray(Z[:, 0::2], dtype=np.float32)
     Zb = np.ascontiguousarray(Z[:, 1::2], dtype=np.float32)
     Ka = (Za @ Za.T) / Za.shape[1]
@@ -77,16 +78,17 @@ def panel_report(name: str, G: np.ndarray) -> dict:
 
     out = {}
     for label, C in (("intercept", None), (f"{K_PC} PCs", pcs)):
-        Q = np.linalg.qr(C if C is not None else np.ones((n, 1)))[0]
+        design = np.ones((n, 1)) if C is None else np.column_stack((np.ones(n), C))
+        Q = np.linalg.qr(design)[0]
         Aa, Ab = _project(Ka, Q), _project(Kb, Q)
         tr_a = 0.5 * (np.trace(Aa) + np.trace(Ab))
-        tr_a2 = float(np.sum(Aa * Ab))  # unbiased for tr(Atilde^2)
+        tr_a2 = float(np.sum(Aa * Ab))
         n_eff = float(tr_a**2 / tr_a2)
-        naive = n - Q.shape[1] - 1  # the package default: residual_df - 1
+        naive = n - Q.shape[1]  # residual dimension, one above the correction denominator
         ratio = n_eff / naive
         # Excess unlinked-pair noise floor accumulated over a window of
         # S_WINDOW SNPs, in LD-score units (typical LDSC intercepts ~1.0-1.1).
-        excess = S_WINDOW * (1.0 / n_eff - 1.0 / naive)
+        excess = (S_WINDOW - 1) * (naive / n_eff - 1) / (naive - 1)
         Am = 0.5 * (Aa + Ab)
         off = Am[np.triu_indices(n, k=1)]
         census = ", ".join(f">{t}: {int((off > t).sum())}" for t in (0.05, 0.1))
@@ -99,7 +101,7 @@ def panel_report(name: str, G: np.ndarray) -> dict:
 
 def main():
     t0 = time.time()
-    print("D2 kill-test: effective pair df vs naive residual df on real panels")
+    print("D2 kill-test: effective dimension vs residual dimension on real panels")
     bench.THIN.update({22: THIN, 21: THIN})
     samples, G22, _ = bench.load_chrom(22)
     s21, G21, _ = bench.load_chrom(21)
@@ -125,10 +127,10 @@ def main():
         Q = np.linalg.qr(np.ones((n, 1)))[0]
         A = _project(K, Q)
         n_eff = float(np.trace(A) ** 2 / np.sum(A * A))
-        ratio = n_eff / (n - 2)
-        excess = S_WINDOW * (1.0 / n_eff - 1.0 / (n - 2))
+        ratio = n_eff / (n - 1)
+        excess = (S_WINDOW - 1) * ((n - 1) / n_eff - 1) / (n - 2)
         print(f"  sibs {n_fam}x{sibs:<3d} intercept  N={n:5d}        "
-              f"N_eff={n_eff:9.1f}  naive={n - 2:6d}  ratio={ratio:.4f}  "
+              f"N_eff={n_eff:9.1f}  naive={n - 1:6d}  ratio={ratio:.4f}  "
               f"window excess={excess:8.3f}")
 
     real = {c: v[f"{K_PC} PCs"][0] for c, v in verdicts.items()}

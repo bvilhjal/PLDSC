@@ -7,14 +7,32 @@ version 1.0.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-14
+
 ### Fixed
 
-- Covariate-adjusted LD scores no longer fail on NumPy 1.x (`copy=None`).
-- Parallel jackknife launches are serialised on Numba's workqueue threading
-  layer, which aborts when two threads launch at once.
+- COVID-HGI `all_inv_var_meta_effective` is converted to balanced N once,
+  even with older allelign readers. Refit analyses that used the raw column
+  as N. The variant filter as well as the h² estimate can change.
+- Signed Z files now retain coordinates, quality fields and TEST filtering.
+  Effective N takes priority over total N. Check the source in the QC log.
+- A free intercept requires a varying predictor after filtering. A singular
+  deletion leaves the point estimate intact and affected SEs unavailable.
+  Both marginal h² estimates must be positive in every deletion for an r_g SE.
+- `effective_pair_df` now returns the correction denominator d − 1. Pass it
+  directly to `local_ld_scores`. Add one to recover the effective dimension d.
+- Pooled scores exclude numerically constant group dosages. Score routines
+  reject invalid tile sizes, mismatched group counts and flat proxy scores.
+- The Q simulations use distinct jackknife groups and report invalid tests,
+  rejection among valid tests and rejections per replicate separately.
+- The source distribution now includes the LDSC parity fixture.
 
 ### Changed
 
+- Pooled LD scoring splits residualized rows by group once per call.
+- The guide and report distinguish the matched slope from a proxy fit,
+  state the weight assumptions behind the asthma shared fraction, and
+  describe compatibility weighting and two-step deletion boundaries.
 - Tiled int8 `LowRankLD` scores form each Gram tile in float32 instead of
   float64. A tile spans at most 512 rows, so every partial sum is an integer
   below 2**24 and is exact. Scores are unchanged to the last bit, including
@@ -34,6 +52,17 @@ version 1.0.
   CLI help, guides and the talk's source lines cite the report. The appendices
   are condensed (the volume is 50 pages): Appendix D gives each experiment
   (D.1–D.30) in one paragraph, and the full earlier texts stay at 90b9eed.
+
+## [0.1.5] - 2026-12-07
+
+### Fixed
+
+- Covariate-adjusted LD scores no longer fail on NumPy 1.x (`copy=None`).
+- Parallel jackknife launches are serialised on Numba's workqueue threading
+  layer, which aborts when two threads launch at once.
+
+### Changed
+
 - PLDSC is now the family's only LDSC implementation: ldpred3's `ldsc_h2` and
   bipred's `ldsc_rg` run its regression, jackknife and kernels, with their
   results unchanged to the last bit (version 0.1.5).
@@ -168,7 +197,7 @@ version 1.0.
 
 ### Added
 
-- Unified [methods and evidence report](report/methods.md) with the
+- Unified [methods and evidence report](https://github.com/bvilhjal/PLDSC/blob/90b9eed7cf4ea10c7796b684327a71702bde880d/report/methods.md) with the
   simulation results and three reproducible figures on chr22 tagging,
   held-out chromosome prediction for GBMI asthma and simulation power.
 - Outcome test of the matched LD-score pattern, with aggregate chromosome

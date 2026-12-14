@@ -10,9 +10,9 @@ These methods give the mathematical and fitting details behind the main-text equ
 \sqrt{\frac{B-1}{B}\sum_{b=1}^{B}(\theta_{-b}-\bar\theta_-)^2}. \tag{S1}
 \]
 
-An invalid deletion makes its SE undefined. A fixed cross intercept in the bivariate fit leaves the two marginal intercepts free.
+With a free intercept the predictor must vary on the fitted rows, including after any first-step filter. PLDSC rejects an unidentified full fit. If a deletion loses rank, the point estimate stands but the affected SE is undefined. For \(r_g\), both marginal heritabilities must be positive in every deletion to report an SE. Fixing the cross intercept leaves the marginal intercepts free.
 
-\textbf{The reference estimator.} An opt-in mode (\texttt{-\/-ldsc-compat}) runs the estimator of the reference ldsc software instead: final weights held fixed in a 200-block jackknife, separate over-counting scores, no \(\chi^2\) cap, a two-step fit for \(h^2\) (intercept from variants with \(\chi^2<30\)) and one-step fits for \(r_g\). ldsc applies its two-step default only to \texttt{-\/-h2}; in \texttt{-\/-rg} it never takes effect, so published \(r_g\) estimates, and the heritabilities printed beside them, are one-step. On a committed fixture the mode agrees with ldsc's own regression code to rounding error. \href{../docs/LDSC.md\#ldsc-equivalence}{Comparison with ldsc}.
+\textbf{The reference estimator.} Compatibility mode (\texttt{-\/-ldsc-compat}) holds final weights fixed in a 200-block jackknife and allows separate over-counting scores. By default it applies no \(\chi^2\) cap, fits \(h^2\) in two steps (intercept from variants with \(\chi^2<30\)) and uses one step for all three regressions in \(r_g\). With an explicit two-step cutoff the marginal filters can give different deletion boundaries. Clipping inside the weight updates can make \(r_g\) sensitive to \(M\). On a committed fixture the mode agrees with ldsc's regression code to rounding error. See the \href{../docs/LDSC.md\#ldsc-equivalence}{LDSC guide}.
 
 \section{S2. Deriving the meta-analysis score}\label{s2-deriving-the-meta-analysis-score}
 
@@ -49,7 +49,7 @@ L_j^{\rm IVW}
 \end{aligned}\tag{S4}
 \]
 
-The last inequalities are further applications of Cauchy--Schwarz with \(\sum_af_a=1\). They bound a score at a SNP, whereas a slope depends on covariance across SNPs. Equality with a pooled-individual score additionally requires exact within-group centering, the same genotypes and uncorrected LD; \hyperref[app:multi-ancestry]{MA10--MA12 (Section B.5)} give that calculation.
+The last inequalities are further applications of Cauchy--Schwarz with \(\sum_af_a=1\). They bound a score at a SNP, whereas a slope depends on covariance across SNPs. With exact group centering, the same genotypes and uncorrected LD, the IVW and pooled scores agree after scaling by their respective sample sizes (\hyperref[b5-pooled-analysis]{MA10--MA12, Section B.5}).
 
 \section{S3. Projection and predictive information}\label{s3-projection-and-predictive-information}
 
@@ -115,9 +115,9 @@ The first two lines, also given in Equation (9), are what a release of \(Z\), \(
 
 It is tempting to say that a release of \(Z\), \(Q\) and the weights loses only the sign of \(D\). That is true of each SNP's realized values, but it understates the loss. \(E[ZD]\) no longer appears as a mean; its square enters only higher moments, as in \(E[Z^2Q]-E[Z^2]E[Q]=2E[ZD]^2\). And \(E[ZD]\) depends on \(g\) unless \(c_E=c_F\).
 
-\textbf{Proposition 2 (intercepts).} The intercept parts of the first two lines of Equation (S9) are \(c_E^2a_E+c_F^2a_F+2c_Ec_Fa_{EF}\) and \(c_F^2a_E+c_E^2a_F-2c_Ec_Fa_{EF}\). They are constant across SNPs for all intercept values if and only if \(c_E\) is constant, as with sample-size weights and a common \(N\) per stratum. Under IVW weights \(c_E\) varies with allele frequency, and a fit with one free constant per equation is misspecified whenever \(a_E\neq a_F\) or \(a_{EF}\neq0\). The three columns \((c_E^2,c_F^2,2c_Ec_F)\) and \((c_F^2,c_E^2,-2c_Ec_F)\) remove the misspecification. With constant \(c_E\) they span only two dimensions and the one-constant-per-equation form is equivalent.
+\textbf{Proposition 2 (intercepts).} The intercept parts of the first two lines of Equation (S9) are \(c_E^2a_E+c_F^2a_F+2c_Ec_Fa_{EF}\) and \(c_F^2a_E+c_E^2a_F-2c_Ec_Fa_{EF}\). For nonnegative weights they are constant across SNPs for all intercept values if and only if \(c_E\) is constant. Varying IVW shares can therefore invalidate a fit with one constant per equation when \(a_E\neq a_F\) or \(a_{EF}\neq0\). The three columns with rows \((c_E^2,c_F^2,2c_Ec_F)\) and \((c_F^2,c_E^2,-2c_Ec_F)\) span both intercept terms.
 
-\emph{Proof.} Direct from Equation (S9); if \(c_E\) is constant the three columns in the two equations are constant vectors, of rank two in the stacked design because \((c_E^2,c_F^2,2c_Ec_F)\) and \((c_F^2,c_E^2,-2c_Ec_F)\) span the same space as \((1,0)\) and \((0,1)\) applied to the two equations. \(\square\)
+\emph{Proof.} For constant weights the two rows are linearly independent and repeat across SNPs. The columns therefore span the same space as one constant per equation. Conversely, setting \(a_E=2\), \(a_F=1\) and \(a_{EF}=0\) gives \(1+c_E^2\) in the first equation, which varies with \(c_E\). Specific intercepts can still cancel the variation. For example, \(c_E^2\) alternating between 0.2 and 0.8 with \((a_E,a_F,a_{EF})=(1,1,0.05)\) gives constants 1.04 and 0.96. \(\square\)
 
 How much the misspecification matters depends on the LD and the weights. In the chr22 example of Chapter 11 (asthma IVW weights, stratum intercepts 1.076 and 0.983), the one-constant fit to the exact moments returns intercepts 1.060 and 0.997 and biases \(g\) by \(-9.4\%\), while the three-intercept fit is exact. The simulation arm with unequal intercepts gave \(-5.5\%\) and \(-0.2\%\) (Chapter 11).
 
@@ -138,13 +138,21 @@ where \(\tilde N=N_EN_F/(N_E+N_F)\). With identical effects in both groups the b
 
 \section{S7. Within-ancestry heterogeneity}\label{s7-within-ancestry-heterogeneity}
 
-Let ancestry \(a\) have \(K\) independent datasets with size fractions \(f_c\), \(\sum_cf_c=1\), common heritability \(h_a^2\) and pairwise genetic covariance \(\tau_a\). Assume unit stratum intercepts, no cross-dataset sampling covariance, the same LD score and all datasets available at each SNP. Sample-size meta weights give genetic coefficient
+Within ancestry \(a\), index the \(K\) datasets contributing at a SNP by \(i\). Let \(f_i\) be their effective-size fractions, \(h_a^2\) their common heritability and \(\tau_a\) their pairwise genetic covariance. Assume unit intercepts, independent sampling errors and common LD. For \(Z_a=\sum_i c_i z_i\), with \(\sum_i c_i^2=1\), the genetic part of \(E[z_i z_j]\) is \(x_a\sqrt{f_i f_j}\) times \(h_a^2\) for \(i=j\) or \(\tau_a\) otherwise. With \(c_i=\sqrt{f_i}\), the coefficient of \(x_a\) in \(E[Z_a^2]\) is
 
 \[
-H_a=\sum_cf_c^2h_a^2+\sum_{c\ne d}f_cf_d\tau_a
-   =\tau_a+(h_a^2-\tau_a)S_a,\qquad S_a=\sum_cf_c^2. \tag{S11}
+H_a=\sum_i f_i^2h_a^2+\sum_{i\ne j}f_i f_j\tau_a
+   =\tau_a+(h_a^2-\tau_a)S_a,\qquad S_a=\sum_i f_i^2. \tag{S11}
 \]
 
-Since \(E[Z_a^2]\simeq1+x_aH_a\), the first part of Equation (10) follows. Cochran's statistic is \(Q_a=\sum_cz_c^2-Z_a^2\). The sum has expectation \(K+x_ah_a^2\), so subtracting the meta moment gives the second part of Equation (10). The ancestry index \(a\) is unrelated to the dataset index \(c\).
+For general weights, expanding the square gives \(H_{Z,a}\). Subtracting \(Z_a^2\) from \(\sum_i z_i^2\), whose expectation is \(K+x_a h_a^2\), gives the coefficient \(H_{Q,a}\) for \(Q_a\).
+
+\[
+H_{Z,a}=\tau_a\left(\sum_i c_i\sqrt{f_i}\right)^2
++(h_a^2-\tau_a)\sum_i c_i^2 f_i,\qquad
+H_{Q,a}=h_a^2-H_{Z,a}. \tag{S11a}
+\]
+
+Equation (10) follows for sample-size weights. If effects are identical, \(H_{Q,a}=h_a^2[1-(\sum_i c_i\sqrt{f_i})^2]\) can still be positive. With two equally large datasets and squared weights \(p,1-p\), fitting Equation (10) gives an apparent shared fraction \(2\sqrt{p(1-p)}\), since \(S_a=1/2\).
 
 Under exchangeable dataset-specific effects, the within-ancestry shared component has variance \(\tau_a\) and the dataset-specific component has variance \(h_a^2-\tau_a\). Thus \(g/\sqrt{\tau_E\tau_F}\) targets correlation between the shared components if cross-ancestry covariance comes from those components. The ordinary denominator \(\sqrt{H_EH_F}\) also includes dataset-specific variance left in each meta-analysis. A systematic difference shared by every dataset of one ancestry remains in the shared component and is not removed by this normalization. Table 9 reports both precision loss and inflated rejection rates in some cells; the decomposition alone does not establish calibrated inference.

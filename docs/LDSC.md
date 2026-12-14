@@ -55,9 +55,10 @@ rebuilds it). Fifty-three printed SNPs whose published score is not positive
 are excluded and listed in the provenance. Its `m_snps` is 9,997,231, the
 number of panel variants summed into each score; the original LDSC software
 uses the MAF 5–50% count (5,961,159, `ref.m_snps_5_50`, passed with
-`--m-snps` in the second example). The choice rescales h² and the genetic
-covariance but leaves r_g unchanged when the same count is used in all three
-regressions, so state which count a reported h² used.
+`--m-snps` in the second example). The choice rescales h² and genetic
+covariance. A common factor cancels from r_g for the default fits.
+Compatibility weights can also change with the count
+([LDSC equivalence](#ldsc-equivalence)). Report both the count and estimator.
 
 By default the bundle also leaves out the 30,437 variants in allelign's GRCh37
 long-range LD regions, including the MHC, and records the count in
@@ -128,11 +129,13 @@ build when it matches less than half of the reference, lifts it over
 the alignment log. With older allelign such a file fails the `--min-snps`
 check.
 
-The scores must also match the ancestry of the GWAS. For a GWAS or
-meta-analysis that pools ancestries, a single-population reference such as
-`hm3-eur` mis-scales h² and the genetic covariance, and the estimate becomes a
-composition-weighted combination of the groups' heritabilities and
-cross-ancestry covariances; see Chapters 2–6 and Appendix B of the
+For a meta-analysis combining ancestries, the matched LD score incorporates
+study weights, relative heritabilities and cross-ancestry effect correlations.
+Under those assumptions its slope estimates the reference group's h², common
+to all groups if their heritabilities are equal. With a single-population
+proxy such as `hm3-eur`, the slope also depends on how well the proxy tracks
+the matched score across variants. Sample fractions alone cannot determine
+that change. See Chapters 2–6 and Appendix B of the
 [report](../report/pldsc-report.pdf).
 
 Set `--m-snps` as described in
@@ -153,15 +156,20 @@ variants you want does not change `M`. The converter neither infers `M` nor
 checks builds: take `M` from the score construction or the matching LDSC
 `.M` or `.M_5_50` file.
 
-`allelign inspect trait1.tsv.gz` shows the columns allelign detects. Output
-of ldsc's `munge_sumstats.py` (`SNP`, `A1`, `A2`, `N`, `Z`) is also read, as
-z scores with unit SE; rows missing Z or N are dropped and counted, and the
-parse log reports the format as `ldsc-munged`. These files have no
-positions, MAF or INFO, so those filters do not apply. Their `N` is ldsc's
-total sample size, which for a case-control GWAS puts h² on the observed
-scale at the sample's case fraction φ, 4φ(1 − φ) times the balanced-scale
-value. We therefore recommend a constant effective N with `--n-eff`
-(`--n-eff1`, `--n-eff2` for r_g).
+`allelign inspect trait1.tsv.gz` shows the columns allelign detects. PLDSC
+also reads signed Z scores relative to A1, including the five columns from
+ldsc's `munge_sumstats.py` (`SNP`, `A1`, `A2`, `N`, `Z`). The reader uses unit
+SE, drops and counts rows lacking a finite Z or positive finite N, and logs
+`ldsc-munged`. Extended files keep coordinates, INFO, EAF and TEST for the
+same checks as effect-size files. An effective-size column such as `NEFF`
+takes priority over `N`. Supply one Z column and an identifier or coordinates.
+If several effective sizes are present, select one with `--column n_eff=NEFF`
+or its equivalent. Check `sumstats_parse.n_eff_source` in the QC log.
+
+If `N` is total sample size with case fraction φ, the observed-scale h² is
+4φ(1 − φ) times its balanced-scale value under the usual case-control model.
+Prefer a per-variant effective size. Use `--n-eff` (`--n-eff1`, `--n-eff2` for
+r_g) only if a constant is justified.
 
 For nonstandard column names, map each field with `--column` for h², or
 `--column1`/`--column2` independently for r_g:
@@ -244,9 +252,9 @@ The reference can also be a path to a `.bim` or `.pvar` file. If you load
 scores from another format, check variant identities and alleles, not just
 the vector length.
 
-Each GWAS file needs effect and other alleles, a signed effect (beta or odds
-ratio) with its standard error or a p-value, and a per-variant N column or
-case/control columns from which allelign derives effective N; the
+Each GWAS file needs effect and other alleles and either a signed Z score
+or an effect (beta or odds ratio) with its standard error or a p-value.
+Supply a per-variant N or case/control columns for effective N. The
 `sumstats_parse` entry in the QC log names the source used. Column aliases
 are listed under `allelign.read_sumstats`; pass other names explicitly, for
 example `read_options={"beta": "EFFECT", "se": "STDERR", "n_eff": "NEFF"}`.
@@ -265,6 +273,13 @@ case-control study the usual effective sample size is
 `4 / (1 / N_cases + 1 / N_controls)`. For a meta-analysis of non-overlapping
 studies with different case fractions, sum the studies' effective sample
 sizes rather than applying this formula to pooled counts.
+
+In COVID-HGI files, `all_inv_var_meta_effective` stores a quarter of the
+balanced effective size. When this column supplies N, PLDSC ensures the
+factor of four is applied exactly once and recorded in
+`sumstats_parse.n_eff_scale`. For an in-memory HGI table without that
+record, pass the original file so PLDSC can verify the scale. Refit any
+analysis that used the raw column as N. The χ² filter may also change.
 
 ## QC and variant selection
 
@@ -368,8 +383,8 @@ Two estimators are available, and neither changes the other's defaults.
 | χ² cap max(80, 0.001 N) | on in the sumstats functions and CLI | off | off for one-annotation h² and r_g |
 | M | bundled count 9,997,231 unless `--m-snps` | must be given | `M_5_50` in published runs |
 
-The compat mode agrees with the estimator code of `bulik/ldsc` (commit
-2fdeeb3, run under Python 3 with import changes only) to about 1e-15 for h²,
+On the regular designs tested, compat mode agrees with `bulik/ldsc` (commit
+2fdeeb3, run under Python 3 with import changes only) to a few times 1e-15 for h²,
 intercept, r_g, genetic covariance and every SE. We checked this on the
 committed fixture `tests/data/ldsc_parity.npz` (3,000 SNPs with per-SNP N,
 `w_ld` different from the regression scores, and outliers that trigger the
@@ -388,23 +403,26 @@ program does: on the parity fixture `ldsc --rg` gives r_g 0.3924
 0.3284 (0.0895), as does `ldsc_rg_compat(..., twostep=30)`. As in ldsc, a
 two-step cutoff cannot be combined with a fixed cross-trait intercept.
 
+In one-step r_g the three fits delete the same rows. With an explicit
+two-step cutoff each marginal fit selects its own first-step rows, and the
+cross fit uses their intersection. As in ldsc, a common block number can
+then refer to different rows. At cutoff 30 on the fixture, 304 of 3,000
+variants fell in different blocks in the two marginal fits. This affects
+the interpretation of the ratio jackknife SE.
+
 On equal inputs (`w_ld` equal to the regression scores, the same N and M, no
 χ² cap) the default estimator and ldsc's one-step fit agree to about 1e-4 in
 h², but their standard errors differ more: 0.0592 against 0.0512 with 200
 blocks each on the parity fixture, because the default jackknife refits the
 weights in every deletion.
 
-In practice the M convention is the largest difference, since at a given
-slope h² and the genetic covariance scale with M. The bundled count
-9,997,231 is 1.677 times `M_5_50` = 5,961,159, so default h² from
-`--ld-reference hm3-eur` is 1.677 times what the same fit gives with ldsc's
-convention; r_g is unchanged. In a review run on 2026-11-23 (not part of the
-test suite; regression scores used as `w_ld`), the 2010 GIANT height GWAS
-gave h² 0.325 with the default settings and 0.193 with ldsc's estimator and
-`M_5_50`, a factor of 1.68. For the 2010 HDL GWAS the factor was 1.19,
-because for traits with large loci the two-step estimator and the χ² cap
-also matter. We therefore recommend reporting which M and which estimator an
-h² used.
+The bundled count 9,997,231 is 1.677 times `M_5_50` = 5,961,159. At fixed
+regression slopes this factor multiplies both h² estimates and the genetic
+covariance, so it cancels from r_g. In compat mode the weight updates clip
+h² to [0, 1] and covariance to [−1, 1]. Changing M can activate those limits
+and change the fitted slopes. On the parity fixture with the first trait's
+N multiplied by 0.4, changing M from 200,000 to 335,412 moved compat r_g
+from 0.39237 to 0.39736. Default r_g stayed at 0.38950.
 
 The two jackknives also differ in cost. The default refits the weights in
 every deletion, whereas the compat jackknife solves one small system per
@@ -432,11 +450,19 @@ marginal intercepts stay free. A cross-trait intercept can reflect sample
 overlap, correlated confounding or model/reference mismatch, and on its own
 it does not separate these.
 
-The estimates are not clipped: a noisy h² can be negative and r_g can fall
-outside [-1, 1]. r_g is NaN if a marginal h² is non-positive, and its SE is
-NaN if a required jackknife replicate is invalid or fewer than two blocks are
-available. Binary-trait h² is not transformed to the liability scale, and
-neither estimator implements partitioned h².
+With a free intercept the predictor must vary on the rows used to fit it.
+For h² check N times the LD score, and for covariance use the geometric
+mean of the two sample sizes. Compat mode also requires at least one
+first-step row per block. An unidentified full fit raises an error. If
+only a deletion loses rank, the point estimate remains and affected SEs
+are NaN.
+
+Reported estimates are unconstrained. A noisy h² can be negative and r_g can
+fall outside [−1, 1]. Each marginal h² must be positive for r_g, including
+in every deletion for its SE. Even two negative values invalidate the ratio.
+These safeguards can differ from upstream ldsc on weak or singular designs.
+Binary-trait h² stays on the supplied scale. Neither estimator implements
+partitioned h².
 
 `ncores` (or `--ncores`) runs deletions of the default fits in parallel; the
 NumPy fallback and the compat mode are serial. Each univariate worker uses

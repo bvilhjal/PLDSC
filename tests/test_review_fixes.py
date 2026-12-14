@@ -52,7 +52,7 @@ def test_rank_deficient_covariates_do_not_change_pair_df():
     A = a @ a.T
     c = rng.normal(size=n)
     redundant = np.column_stack((c, c, np.ones((n, 9))))
-    assert effective_pair_df(np.eye(n), redundant) == pytest.approx(n - 2)
+    assert effective_pair_df(np.eye(n), redundant) == pytest.approx(n - 3)
     assert effective_pair_df(A, redundant) == pytest.approx(effective_pair_df(A, c), rel=1e-12)
     with pytest.raises(ValueError, match="residual degrees"):
         effective_pair_df(np.eye(n), np.eye(n))
@@ -243,3 +243,244 @@ def test_int8_lowrank_gram_tiles_are_formed_in_float32(monkeypatch):
     U, _ = _lowrank_factor(1030, 517, "float32", seed=3)
     ld_scores([(LowRankLD(U), np.arange(1030))])
     assert requested and {d for _, d in requested} == {np.dtype(np.float64)}
+
+
+# ----------------------------------------------------------------------------
+# Review of 2026-12-14 (outputs/reviews/PLDSC/2026-12-14-methods).
+
+def _target_h2_inputs(tmp_path, m=240):
+    """A reference with chi-square means 1 + 0.1 N ell / M exactly (h2 0.1, intercept 1)."""
+    M, stored = 9_997_231, 132_366          # COVID-HGI R7: floor(sum a b / (a + b)) over 100 cohorts
+    ell = np.linspace(10, 110, m)
+    z = np.sqrt(1 + .1 * (4 * stored) * ell / M)
+    ref = tmp_path / "ref.bim"
+    ref.write_text("".join(f"1\trs{i}\t0\t{100000 + i}\tA\tC\n" for i in range(m)))
+    return ref, ell, z, stored, M
+
+
+def test_covid_hgi_effective_n_is_put_on_the_balanced_scale_once(tmp_path):
+    from pldsc import ldsc_h2_sumstats
+    from pldsc.sumstats import _read
+    ref, ell, z, stored, M = _target_h2_inputs(tmp_path)
+    path = tmp_path / "hgi.tsv"
+    path.write_text("#CHR\tPOS\tREF\tALT\tSNP\tall_inv_var_meta_beta\tall_inv_var_meta_sebeta\t"
+                    "all_inv_var_meta_effective\trsid\n"
+                    + "".join(f"1\t{100000 + i}\tC\tA\t1:{100000 + i}:C:A\t{v * .01:.17g}\t0.01\t{stored}\trs{i}\n"
+                              for i, v in enumerate(z)))
+    data = _read(path, None)
+    np.testing.assert_array_equal(data.n_eff, np.full(ell.size, 4.0 * stored))
+    fit = ldsc_h2_sumstats(path, ref, ell, m_snps=M, n_blocks=12)
+    assert fit.estimate.h2 == pytest.approx(.1, abs=1e-10)
+    for scale in (None, {"column": "all_inv_var_meta_effective", "factor": 1}):
+        data.parse_log["n_eff_scale"] = scale
+        with pytest.raises(ValueError, match="unverified COVID-HGI"):
+            ldsc_h2_sumstats(data, ref, ell, m_snps=M)
+        np.testing.assert_array_equal(data.n_eff, np.full(ell.size, 4.0 * stored))
+
+
+@pytest.mark.filterwarnings("ignore:ignored 20 of 240 rows")
+def test_z_only_file_applies_every_rule_of_the_ordinary_reader(tmp_path):
+    # Rows 160-239 carry twice the signal and must go: low INFO, low MAF, a
+    # dominance TEST and a position absent from the reference, 20 rows each.
+    from pldsc import ldsc_h2_sumstats
+    ref, ell, z, stored, M = _target_h2_inputs(tmp_path)
+    for effect in ("Z", "BETA SE"):
+        lines = [f"SNP A1 A2 N CHR BP INFO EAF TEST {effect}"]
+        for i, v in enumerate(z):
+            v = v if i < 160 else 2 * v
+            value = f"{v:.17g}" if effect == "Z" else f"{v * .01:.17g} .01"
+            lines.append(f"rs{i} A C {4 * stored} 1 {100000 + i + int(i >= 220)} {.2 if 160 <= i < 180 else 1.} "
+                         f"{.001 if 180 <= i < 200 else .3} {'DOM' if 200 <= i < 220 else 'ADD'} {value}")
+        path = tmp_path / f"{effect[0]}.txt"
+        path.write_text("\n".join(lines) + "\n")
+        fit = ldsc_h2_sumstats(path, ref, ell, m_snps=M, n_blocks=12)
+        np.testing.assert_array_equal(np.sort(fit.reference_index), np.arange(160))
+        assert fit.estimate.h2 == pytest.approx(.1, abs=1e-10)
+
+
+def test_z_only_file_prefers_an_effective_n_column(tmp_path):
+    from pldsc import ldsc_h2_sumstats
+    from pldsc.sumstats import _read
+    ref, ell, z, stored, M = _target_h2_inputs(tmp_path)
+    path = tmp_path / "z.tsv"
+    path.write_text("SNP\tA1\tA2\tN\tNEFF\tZ\n"
+                    + "".join(f"rs{i}\tA\tC\t{8 * stored}\t{4 * stored}\t{v:.17g}\n" for i, v in enumerate(z)))
+    assert _read(path, None).parse_log["n_eff_source"] == "column:neff"
+    fit = ldsc_h2_sumstats(path, ref, ell, m_snps=M, n_blocks=12)
+    assert fit.estimate.h2 == pytest.approx(.1, abs=1e-10)
+
+
+def test_pooled_scores_treat_rounding_level_spread_as_monomorphic():
+    # A constant non-integer dosage has a per-group SD of order 1e-17, not 0.
+    n = 10
+    A = np.column_stack([np.full(n, .1), np.arange(n) % 3, np.arange(n) % 2])
+    B = np.roll(A, 1, axis=1)
+    g = np.repeat([0, 1], n)
+    pos = np.array([0., .1, .2])
+    X = np.vstack([A, B])
+    z = cross_ancestry_ld_scores([A, B], pos, finite_sample_correction=False)
+    W, N = meta_weights([n, n], z.available, variances=z.variances, scheme="ivw")
+    np.testing.assert_allclose(pooled_ld_scores(X, g, pos, covariates=g),
+                               N * meta_ld_scores(z, W) / len(X), atol=1e-13, rtol=0)
+
+    def direct():                       # unadjusted, from the definition (MA11)
+        T = X - X.mean(0)
+        T /= np.sqrt((T * T).mean(0))
+        data = np.zeros_like(X)
+        for group, Z in enumerate([A, B]):
+            data[g == group] = np.divide(Z, Z.std(axis=0), out=np.zeros_like(Z), where=np.ptp(Z, axis=0) > 0)
+        return ((T.T @ data / len(X)) ** 2).sum(1)
+    np.testing.assert_allclose(pooled_ld_scores(X, g, pos), direct(), atol=1e-13, rtol=0)
+
+
+@pytest.mark.parametrize("case", ["flat", "flat_below_cutoff", "fewer_step_one_rows_than_blocks", "rg_flat"])
+def test_compat_rejects_an_unidentified_free_intercept_fit(case):
+    from pldsc import ldsc_h2_compat, ldsc_rg_compat
+    rng = np.random.default_rng(42)
+    n = 200 if case == "fewer_step_one_rows_than_blocks" else 400
+    ell = np.full(n, 100.)
+    y = rng.standard_normal(n) ** 2
+    if case == "flat_below_cutoff":
+        ell[:20], y[:20] = 50., 36.     # the only variation lies above the two-step cutoff
+    if case == "fewer_step_one_rows_than_blocks":
+        ell, y[30] = np.linspace(1., 90., n), 36.
+    with pytest.raises(ValueError, match="identif|blocks than"):
+        if case == "rg_flat":
+            ldsc_rg_compat(rng.standard_normal(n), rng.standard_normal(n), ell, 1e5, 1e5, m_snps=6e6)
+        else:
+            ldsc_h2_compat(y, ell, 1e5, m_snps=6e6)
+    fixed = ldsc_h2_compat(y, ell, 1e5, m_snps=6e6, constrain_intercept=1.0)
+    assert np.isfinite(fixed.h2) and np.isfinite(fixed.h2_se) and fixed.h2_se > 0
+
+
+def test_compat_withholds_ses_when_a_deletion_is_unidentified():
+    from pldsc import ldsc_h2_compat, ldsc_rg_compat
+    rng = np.random.default_rng(42)
+    n = 2000
+    ell = np.full(n, 100.)
+    ell[:10] = 50.                      # all variation in the first of 200 blocks
+    z1, z2 = rng.standard_normal((2, n))
+    for twostep in (30.0, None):
+        fit = ldsc_h2_compat(z1 * z1, ell, 1e5, m_snps=6e6, twostep=twostep)
+        assert np.isfinite(fit.h2) and np.isfinite(fit.intercept)
+        assert np.isnan(fit.h2_se) and np.isnan(fit.intercept_se)
+    rg = ldsc_rg_compat(z1, .6 * z1 + .8 * z2, ell, 1e5, 1e5, m_snps=6e6)
+    assert np.isfinite(rg.gcov) and np.isnan(rg.gcov_se) and np.isnan(rg.gcov_intercept_se)
+
+
+@pytest.mark.parametrize("M", [5e6, 1e7])
+def test_default_h2_withholds_ses_when_a_deletion_is_unidentified(M):
+    from pldsc import ldsc_h2
+    N, ell = 1e5, np.r_[np.full(20, 60.), np.full(80, 10.)]       # variation in one of five blocks
+    fit = ldsc_h2(1 + .2 * ell * N / 5e6, ell, N, m_snps=M, n_blocks=5)
+    assert fit.h2 == pytest.approx(.2 * M / 5e6, rel=1e-12)
+    assert np.isnan(fit.h2_se) and np.isnan(fit.intercept_se)
+
+
+def test_default_h2_rejects_a_one_row_free_intercept_fit():
+    from pldsc import ldsc_h2
+    with pytest.raises(ValueError, match="identified"):
+        ldsc_h2(np.array([2.0]), np.array([3.0]), 1000, m_snps=20)
+
+
+@pytest.mark.parametrize("n", [21, 24, 29, 1000])
+def test_single_reference_bias_rejects_a_constant_reference(n):
+    with pytest.raises(ValueError, match="variance"):
+        single_reference_bias(np.linspace(1., 5., n), np.ones(n))
+    R = 1 + 1e-6 * np.linspace(-1, 1, n)    # small but resolvable spread
+    fit = single_reference_bias(2 + 3 * R, R)
+    assert fit.kappa == pytest.approx(3, rel=1e-6)
+
+
+def test_reference_projection_ignores_zero_weight_outliers():
+    fit = single_reference_bias([1e30, 5, 8, 11], [1e30, 1, 2, 3], weights=[0, 1, 2, 1])
+    assert fit.kappa == pytest.approx(3)
+    assert fit.offset == pytest.approx(2)
+    with pytest.raises(ValueError, match="variance"):
+        single_reference_bias([2, 3, 5], [2, 1, 1], weights=[0, 1, 1])
+
+
+def test_compat_rg_se_is_unavailable_when_both_marginal_deletions_are_negative():
+    from pldsc import ldsc_rg_compat
+    from pldsc.ldsc_compat import _h2_parts
+    rng = np.random.default_rng(244)
+    n, nb, M = 1000, 50, 6e6
+    ell = rng.uniform(1, 200, n)
+    z1, w = rng.normal(size=(2, n))
+    z2 = .9 * z1 + np.sqrt(1 - .81) * w
+    d1, d2 = (_h2_parts(z * z, ell, ell, np.full(n, 1e5), M, nb, None, None)[2] for z in (z1, z2))
+    assert np.any((d1 < 0) & (d2 < 0)) and np.all(d1 * d2 > 0)      # a product check passes
+    fit = ldsc_rg_compat(z1, z2, ell, 1e5, 1e5, m_snps=M, n_blocks=nb)
+    assert min(fit.h2) > 0 and np.isfinite(fit.rg)
+    assert np.isnan(fit.rg_se)
+
+
+def test_q_simulation_tests_need_positive_heritabilities_and_ses():
+    import q_heterogeneity_sim as QS
+    rho, _ = QS.derived(np.array([-.1, .1]), np.array([-.2, .2]), np.array([.05, .05]))
+    assert np.isnan(rho[0]) and rho[1] == pytest.approx(.05 / np.sqrt(.02))
+    est = [(.1, .02, .5, .1, .3, .1),       # rejects rho < 1 and v > 0
+           (.1, .02, .5, 0., .3, 0.),       # zero SEs: no test
+           (.1, .02, .95, .1, .1, .1)]      # rejects neither
+    s = QS.summarise(est, .1)
+    assert (s["rho_invalid"], s["reject_rho_lt_1"], s["yield_rho_lt_1"]) == (1, .5, pytest.approx(1 / 3))
+    assert (s["v_invalid"], s["reject_v_gt_0"], s["yield_v_gt_0"]) == (1, .5, pytest.approx(1 / 3))
+
+
+def test_q_simulation_deletes_distinct_groups_with_few_ld_blocks(monkeypatch):
+    import q_heterogeneity_sim as QS
+    rng = np.random.default_rng(11)
+    B = 3                               # fewer LD blocks than the 200 jackknife groups
+    XE, XF = (rng.normal(size=(B, k, QS.BLOCK)).astype(np.float32) for k in (60, 75))
+    P = {"XE": XE, "XF": XF, "sdE": np.full(B * QS.BLOCK, .4), "sdF": np.full(B * QS.BLOCK, .4), "N": 2000.0}
+    P["scores"] = QS.ld_scores(XE, XF)
+    seen, fit = [], QS.fit
+    def recorded(groups, starts):
+        seen.append(np.array(starts))
+        return fit(groups, starts)
+    monkeypatch.setattr(QS, "fit", recorded)
+    QS.part1_cell(P, .85, 1.0, "inf", 2, np.random.default_rng(1))
+    assert seen and all(s[0] == 0 and s.size == B and np.all(np.diff(s) > 0) for s in seen)
+    with pytest.raises(ValueError, match="two LD blocks"):
+        QS.jackknife_starts(1)
+
+
+def test_meta_weights_reject_a_size_vector_of_the_wrong_length():
+    with pytest.raises(ValueError, match="n_samples"):
+        meta_weights([100], np.ones((2, 3), bool))
+
+
+@pytest.mark.parametrize("block_size", [0, -3, 2.5])
+def test_multi_ancestry_scores_reject_a_bad_block_size(block_size):
+    A = np.column_stack([np.arange(10) % 3, np.arange(10) % 2, np.arange(10) % 5]).astype(float)
+    pos = np.array([0., .1, .2])
+    with pytest.raises(ValueError, match="block_size"):
+        pooled_ld_scores(np.vstack([A, A[::-1]]), np.repeat([0, 1], 10), pos, block_size=block_size)
+    with pytest.raises(ValueError, match="block_size"):
+        cross_ancestry_ld_scores([A, A[::-1]], pos, block_size=block_size)
+
+
+def test_effective_pair_df_centres_the_noise_floor():
+    # Equicorrelated full sibs project to d = tr(A~)^2 / tr(A~^2) = n - 1 dimensions;
+    # an orthonormal basis of them has mean squared correlation 1/d over all pairs.
+    from itertools import product
+    from pldsc import local_ld_scores
+    n = 10
+    D = effective_pair_df(.5 * (np.eye(n) + np.ones((n, n))))
+    G = np.linalg.qr(np.c_[np.ones(n), np.eye(n)])[0][:, 1:]
+    floor = np.mean([local_ld_scores(G[:, [i, j]], np.zeros(2), pair_df=D, include_self=False)[0]
+                     for i, j in product(range(n - 1), repeat=2)])
+    assert floor == pytest.approx(0, abs=1e-14)
+    # Projecting out the common component leaves a scaled rank-four projector.
+    assert effective_pair_df(np.ones((5, 5)) + 1e-3 * np.eye(5)) == pytest.approx(3)
+
+
+def test_effective_pair_df_needs_more_than_one_effective_dimension():
+    v = np.arange(5.)
+    for A in (np.ones((5, 5)), np.outer(v, v)):
+        with pytest.raises(ValueError, match="relationship"):
+            effective_pair_df(A)
+    # Two positive eigenvalues may give a dimension strictly between 1 and 2.
+    u = np.array([1., -1., 0., 0.])
+    v = np.array([0., 0., 1., -1.])
+    assert effective_pair_df(np.outer(u, u) + 2 * np.outer(v, v)) == pytest.approx(.8)

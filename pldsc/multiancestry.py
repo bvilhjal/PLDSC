@@ -29,6 +29,7 @@ from typing import Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._common import _integer_at_least
 from .ld import _as_genotype_matrix, _residualize, _window_bounds
 
 FloatArray = NDArray[np.float64]
@@ -193,8 +194,7 @@ def cross_ancestry_ld_scores(
             raise ValueError("pair_df must have one entry per panel")
         if not all(np.isfinite(d) and d > 0 for d in pair_df):
             raise ValueError("pair_df entries must be finite and positive")
-    if block_size < 1:
-        raise ValueError("block_size must be positive")
+    block_size = _integer_at_least("block_size", block_size, 1)
     scales = None
     if effect_scales is not None:
         if len(effect_scales) != A:
@@ -285,7 +285,7 @@ def meta_weights(
         raise ValueError("available must have shape (ancestries, variants)")
     A, J = avail.shape
     n = np.asarray(n_samples, dtype=np.float64)
-    if n.ndim == 1:
+    if n.shape == (A,):
         n = np.broadcast_to(n[:, None], (A, J))
     if n.shape != (A, J):
         raise ValueError("n_samples must have shape (A,) or (A, J)")
@@ -388,15 +388,24 @@ def single_reference_bias(
             raise ValueError("sample_sizes must be finite, nonnegative, one per variant")
         L, R = L * (n / n.mean()), R * (n / n.mean())
     w = np.ones_like(L) if weights is None else np.asarray(weights, dtype=np.float64)
-    if w.shape != L.shape or not np.all(np.isfinite(w)) or np.any(w < 0) or w.sum() <= 0:
+    if w.shape != L.shape or not np.all(np.isfinite(w)) or np.any(w < 0) or not np.any(w):
         raise ValueError("weights must be finite, nonnegative and not all zero")
-    w = w / w.sum()
-    mL, mR = float(w @ L), float(w @ R)
-    var = float(w @ (R - mR) ** 2)
-    if var <= 0.0:
+    # Neither the centering origin nor the rank tolerance should see excluded rows.
+    if np.any(w == 0):
+        used = w > 0
+        L, R, w = L[used], R[used], w[used]
+    w = w / w.max()
+    w /= w.sum()
+    # Shift before centering, so identical scores give exact zeros, and treat
+    # a spread no larger than rounding error as none.
+    dL, dR = L - L[0], R - R[0]
+    mL, mR = float(w @ dL), float(w @ dR)
+    cR = dR - mR
+    var = float(w @ cR ** 2)
+    if np.sqrt(var) <= np.finfo(np.float64).eps * R.size * np.max(np.abs(R)):
         raise ValueError("reference_scores has no weighted variance")
-    kappa = float(w @ ((L - mL) * (R - mR))) / var
-    return ReferenceBias(kappa=kappa, offset=mL - kappa * mR)
+    kappa = float(w @ ((dL - mL) * cR)) / var
+    return ReferenceBias(kappa=kappa, offset=L[0] + mL - kappa * (R[0] + mR))
 
 
 def pooled_ld_scores(
@@ -423,12 +432,15 @@ def pooled_ld_scores(
     covariates enter through ``sum_{i in a} xtilde_ij != 0``.
 
     No finite-sample correction is applied. Use it in-sample, or with a large
-    composition-matched pooled panel. With group indicators among the
-    covariates spanning exactly the group indicators it reproduces the
-    inverse-variance meta score exactly (MA12). Additional covariates generally
-    change the residualized genotypes and require matched meta adjustments.
+    composition-matched pooled panel. With covariates spanning exactly the
+    group indicators it reproduces the inverse-variance meta score on the
+    regression scale, ``N L_pool = N_j L_meta`` (MA12), so the two scores
+    themselves agree only where the variant is polymorphic in every group.
+    Additional covariates generally change the residualized genotypes and
+    require matched meta adjustments.
     """
 
+    block_size = _integer_at_least("block_size", block_size, 1)
     G = _as_genotype_matrix(genotypes)
     N, m = G.shape
     g = np.asarray(groups)
@@ -440,18 +452,21 @@ def pooled_ld_scores(
     idx = _check_regression(regression, m)
     F = _pair_factors(A, rho, h2_ratio)
 
-    resid, _ = _residualize(G, covariates)
-    unit, _ = _unit_columns(resid, G)
-    xt = unit * np.sqrt(N)               # unit mean square over the pooled sample
-
+    unit, _ = _unit_columns(_residualize(G, covariates)[0], G)
     members = [np.flatnonzero(g == lab) for lab in labels]
+    # Unit mean square over the pooled sample, split by group once: gathering
+    # a group's rows in the tile loop copied every column for every tile.
+    xt = [unit[mem] * np.sqrt(N) for mem in members]
+    del unit
     f = np.array([mem.size / N for mem in members])
-    scaled = []                          # g_ik / (N_a s_ak), zero if s_ak = 0
+    scaled = []                          # g_ik / (N_a s_ak), zero if k is monomorphic in a
     for mem in members:
         Ga = G[mem]
         sd = Ga.std(axis=0)
+        # _unit_columns' test: a constant non-integer dosage has a rounding-size SD.
+        live = sd * np.sqrt(mem.size) > (np.finfo(np.float64).eps * max(Ga.shape)
+                                         * np.maximum(np.linalg.norm(Ga, axis=0), 1.0))
         inv = np.zeros(m)
-        live = sd > 0
         inv[live] = 1.0 / (mem.size * sd[live])
         scaled.append(Ga * inv)
 
@@ -465,8 +480,7 @@ def pooled_ld_scores(
         rows = np.arange(lo, hi)
         inwin = ((rows[:, None] >= lo_all[None, start:stop])
                  & (rows[:, None] < hi_all[None, start:stop]))
-        Mom = [(scaled[a][:, lo:hi].T @ xt[members[a]][:, cols]) * inwin
-               for a in range(A)]
+        Mom = [(scaled[a][:, lo:hi].T @ xt[a][:, cols]) * inwin for a in range(A)]
         for a in range(A):
             for b in range(A):
                 out[start:stop] += (f[a] * f[b] * F[a, b]

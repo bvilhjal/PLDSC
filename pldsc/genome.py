@@ -12,7 +12,7 @@ definitions:
    per-SNP squared-correlation sum is exactly the GRM quadratic form
    (report Appendix C.14, Eq. D2):
 
-       sum_k r_jk^2 = (M / N) sum_p lambda_p corr(xtilde_j, u_p)^2,
+       sum_k r_jk^2 = M sum_p lambda_p (xtilde_j^T u_p)^2,
 
    where xtilde_k = x_k / ||x_k|| are unit-norm columns and (lambda_p, u_p) are
    the eigenpairs of K = Xtilde Xtilde^T / M. This is O(M N^2), not O(M^2), so it
@@ -145,8 +145,8 @@ def spectral_full_scores(Xn: ArrayLike) -> FloatVector:
     """
     Xn = np.asarray(Xn, dtype=np.float64)
     # score_j = ||Xtilde^T xtilde_j||^2 = xtilde_j^T (Xn Xn^T) xtilde_j.
-    # Form the N x N sample Gram once, then a per-column quadratic form: this
-    # stays O(M N^2) time and O(N^2) memory, never materializing M x M.
+    # The sample Gram and its product with Xn take O(N^2 + N M) scratch
+    # space. Computing all column-wise quadratic forms takes O(M N^2) time.
     S = Xn @ Xn.T                       # N x N
     return np.einsum("ij,ij->j", Xn, S @ Xn)
 

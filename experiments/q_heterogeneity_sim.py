@@ -17,9 +17,10 @@ into consecutive 250-SNP blocks; LD is the in-panel correlation within a
 block and zero between blocks, so every score is known exactly. Standardized
 effects have variance h2/M (the PLDSC baseline). Association statistics are
 exact Gaussian draws, z = sqrt(N) R b + e with cov(e) = R. The meta-analysis
-is inverse-variance weighted on the per-allele scale. All fits are two-step
-weighted least squares with free intercepts and a 200-group jackknife over
-LD blocks. The full run uses chromosomes 14-22. Total N is set so that an
+uses per-allele inverse-variance weights across ancestries in Part 1 and
+sample-size weights within each ancestry in Part 2. All fits use two-step
+weighted least squares with free intercepts and up to 200 jackknife groups
+of whole LD blocks. The full run uses chromosomes 14-22. Total N is set so that an
 all-EUR GWAS of that size would have mean chi-square near 2.
 
 Rules, stated before the full run (2026-11-20).
@@ -68,6 +69,10 @@ unequal stratum intercepts leak into g when the inverse-variance weights vary
 across SNPs (q_model.py). Each cell also reports ZQ3, the fit with three
 stratum intercepts, and one arm has intercepts 1.08 and 1.0 (rule R4). Both
 were first run on 2026-11-23; the outcome is in report Appendix D.
+
+The archived results use revision c7383b0. New runs check both marginal
+variances, report rejection rates among valid tests (reject_*), rejections
+per replicate (yield_*) and counts of invalid tests (report Chapter 11).
 """
 from __future__ import annotations
 
@@ -83,7 +88,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import multiancestry_genome_kappa as GK  # noqa: E402
-from q_model import zq_design  # noqa: E402
+from q_model import correlation, zq_design  # noqa: E402
 
 BLOCK, N_JK, H2, SEED, PI_SPARSE = 250, 200, 0.3, 20261120, 0.02
 CRIT = 1.6448536269514722
@@ -145,6 +150,18 @@ def draw_z(X, beta, N, rng):
 
 
 # ----------------------------------------------------------------- regression
+def jackknife_starts(B):
+    """First rows of min(N_JK, B) jackknife groups of whole LD blocks.
+
+    More groups than blocks would repeat a start, and ``np.add.reduceat``
+    counts one row for each repeat.
+    """
+    if B < 2:
+        raise ValueError("the jackknife requires at least two LD blocks")
+    k = min(N_JK, B)
+    return (np.arange(k) * B // k) * BLOCK
+
+
 def fit(groups, starts):
     """Stacked WLS over row groups that share SNP order; full and delete-group fits."""
     p = groups[0][0].shape[1]
@@ -173,22 +190,38 @@ def slope(x, y, dW, starts, cross=None):
 
 
 def derived(hE, hF, g):
-    with np.errstate(invalid="ignore", divide="ignore"):
-        rho = np.where(hE * hF > 0, g / np.sqrt(np.abs(hE * hF)), np.nan)
-    return rho, hE + hF - 2.0 * g
+    """Correlation (defined only when both heritabilities are positive) and variance of the difference."""
+    return correlation(g, hE, hF), hE + hF - 2.0 * g
+
+
+def one_sided(estimate, se, null, sign):
+    """One-sided tests ``sign * (estimate - null) / se > CRIT``.
+
+    A test exists only where the estimate is finite and its SE positive and
+    finite. Returns the rejection rate among those tests, the unconditional
+    yield (rejections over all replicates) and the number without a test.
+    """
+    estimate, se = np.asarray(estimate, dtype=float), np.asarray(se, dtype=float)
+    valid = np.isfinite(estimate) & np.isfinite(se) & (se > 0)
+    reject = np.zeros(estimate.shape, dtype=bool)
+    reject[valid] = sign * (estimate[valid] - null) / se[valid] > CRIT
+    rate = float(reject[valid].mean()) if valid.any() else float("nan")
+    return rate, float(reject.mean()), int((~valid).sum())
 
 
 def summarise(est, truth_g):
     """est: replicate rows (g, se_g, rho, se_rho, v, se_v)."""
     e = np.asarray(est)
-    ok = np.isfinite(e[:, 2]) & np.isfinite(e[:, 3])
+    ok = np.isfinite(e[:, 2]) & np.isfinite(e[:, 3]) & (e[:, 3] > 0)
     q = np.nanpercentile(e[ok, 2], [25, 50, 75]) if ok.any() else [np.nan] * 3
+    rho_rate, rho_yield, rho_invalid = one_sided(e[:, 2], e[:, 3], 1.0, -1.0)
+    v_rate, v_yield, v_invalid = one_sided(e[:, 4], e[:, 5], 0.0, 1.0)
     return {
         "g_mean": float(e[:, 0].mean()), "g_sd": float(e[:, 0].std(ddof=1)), "g_mcse": float(e[:, 0].std(ddof=1) / np.sqrt(len(e))),
         "g_jk_se_mean": float(e[:, 1].mean()), "g_truth": float(truth_g),
-        "rho_median": float(q[1]), "rho_robust_sd": float((q[2] - q[0]) / 1.349), "rho_invalid": int((~ok).sum()),
-        "reject_rho_lt_1": float(np.mean(((1.0 - e[ok, 2]) / e[ok, 3]) > CRIT)) if ok.any() else float("nan"),
-        "reject_v_gt_0": float(np.mean(e[:, 4] / e[:, 5] > CRIT)),
+        "rho_median": float(q[1]), "rho_robust_sd": float((q[2] - q[0]) / 1.349), "rho_invalid": rho_invalid,
+        "reject_rho_lt_1": rho_rate, "yield_rho_lt_1": rho_yield,
+        "v_invalid": v_invalid, "reject_v_gt_0": v_rate, "yield_v_gt_0": v_yield,
     }
 
 
@@ -209,7 +242,7 @@ def part1_cell(P, shareE, rho, arch, reps, rng, *, hE=H2, hF=H2, ref=None, intE=
     cE, cF = np.sqrt(wE / (wE + wF)), np.sqrt(wF / (wE + wF))
     xE, xF, xX = NE * rEE / M, NF * rFF / M, np.sqrt(NE * NF) * rEF / M
     dW = np.maximum(rEE, 1.0)
-    starts = (np.arange(N_JK) * B // N_JK) * BLOCK
+    starts = jackknife_starts(B)
     one = np.ones(M)
     XZ, XQ, _ = zq_design(cE, cF, xE, xF, xX, "shared")
     XZ3, XQ3, form3 = zq_design(cE, cF, xE, xF, xX, "three")
@@ -234,7 +267,7 @@ def part1_cell(P, shareE, rho, arch, reps, rng, *, hE=H2, hF=H2, ref=None, intE=
         Q = D * D
         meanQ.append(Q.mean()); meanZ2.append(np.mean(Z * Z))
         bq = np.add.reduceat(Q - 1.0, starts) / np.add.reduceat(one, starts)
-        naive.append(bq.mean() / (bq.std(ddof=1) / np.sqrt(N_JK)) > CRIT)
+        naive.append(bq.mean() / (bq.std(ddof=1) / np.sqrt(starts.size)) > CRIT)
         # both strata
         fE, dE, X1 = slope(xE, zE * zE, dW, starts)
         fF, dF, X2 = slope(xF, zF * zF, dW, starts)
@@ -274,7 +307,7 @@ def part2_cell(P, shareE, fE, fF, rw, ranc, reps, rng, *, shared_pair=False, sca
     lEE, lFF, lEF = P["scores"]
     xE, xF, xX = NE * lEE / M, NF * lFF / M, np.sqrt(NE * NF) * lEF / M
     dW = np.maximum(lEE, 1.0)
-    starts = (np.arange(N_JK) * B // N_JK) * BLOCK
+    starts = jackknife_starts(B)
     S2E, S2F = float(np.sum(np.square(fE))), float(np.sum(np.square(fF)))
     sc = np.float32(np.sqrt(H2 / M))
 
@@ -307,10 +340,8 @@ def part2_cell(P, shareE, fE, fF, rw, ranc, reps, rng, *, shared_pair=False, sca
         def combine(mE, mF, HE, HF, G):
             tE, tF = mE - HE * S2E / (1.0 - S2E), mF - HF * S2F / (1.0 - S2F)
             with np.errstate(invalid="ignore", divide="ignore"):
-                naive = G / np.sqrt(mE * mF)
-                corr = np.where(tE * tF > 0, G / np.sqrt(np.abs(tE * tF)), np.nan)
                 ceilE, ceilF = tE / (tE + HE / (1.0 - S2E)), tF / (tF + HF / (1.0 - S2F))
-            return naive, corr, ceilE, ceilF
+            return correlation(G, mE, mF), correlation(G, tE, tF), ceilE, ceilF
 
         full = combine(fmE[1], fmF[1], fHE[1], fHF[1], fG[1])
         dele = combine(dmE[:, 1], dmF[:, 1], dHE[:, 1], dHF[:, 1], dG[:, 1])
@@ -322,12 +353,14 @@ def part2_cell(P, shareE, fE, fF, rw, ranc, reps, rng, *, shared_pair=False, sca
     naive_truth = fs * tau * ranc / np.sqrt(hmE * (tau + (H2 - tau) * S2F))
     med = lambda x: float(np.nanmedian(x))
     rsd = lambda x: float(np.subtract(*np.nanpercentile(x, [75, 25])) / 1.349)
+    c_rate, c_yield, c_invalid = one_sided(e[:, 1], e[:, 4], 1.0, -1.0)
+    n_rate, n_yield, n_invalid = one_sided(e[:, 0], e[:, 5], 1.0, -1.0)
     return {"naive_median": med(e[:, 0]), "naive_truth": float(naive_truth), "naive_robust_sd": rsd(e[:, 0]),
             "corrected_median": med(e[:, 1]), "corrected_truth": float(ranc), "corrected_robust_sd": rsd(e[:, 1]),
             "corrected_jk_se_median": med(e[:, 4]), "corrected_invalid": int(np.isnan(e[:, 1]).sum()),
             "ceiling_E_median": med(e[:, 2]), "ceiling_F_median": med(e[:, 3]), "ceiling_truth": float(rw),
-            "reject_corrected_lt_1": float(np.nanmean((1.0 - e[:, 1]) / e[:, 4] > CRIT)),
-            "reject_naive_lt_1": float(np.nanmean((1.0 - e[:, 0]) / e[:, 5] > CRIT)), "reps": reps}
+            "corrected_test_invalid": c_invalid, "reject_corrected_lt_1": c_rate, "yield_corrected_lt_1": c_yield,
+            "naive_test_invalid": n_invalid, "reject_naive_lt_1": n_rate, "yield_naive_lt_1": n_yield, "reps": reps}
 
 
 # ----------------------------------------------------------------------- main
@@ -353,7 +386,7 @@ def main():
     reps_main, reps = (10, 10) if args.quick else (200, 100)
     sp = GK.read_superpops(GK.BFILE)
     t0 = time.time()
-    res, cell = {"config": {"chroms": chroms, "block": BLOCK, "h2": H2, "seed": SEED, "jackknife_groups": N_JK}}, 0
+    res, cell = {"config": {"chroms": chroms, "block": BLOCK, "h2": H2, "seed": SEED, "max_jackknife_groups": N_JK}}, 0
 
     def run(label, fn, *a, key=None, **k):
         nonlocal cell
@@ -381,7 +414,8 @@ def main():
         print(f"[{time.time() - t0:5.0f}s] {a}-{b}{' half panels' if ref else ''}: {M} SNPs in {M // BLOCK} blocks, n = {P['XE'].shape[1]} and {P['XF'].shape[1]}, "
               f"total N {P['N']:.0f}; mean scores {l[0].mean():.2f} {l[1].mean():.2f} {l[2].mean():.2f}; "
               f"corr(EE,EF) {np.corrcoef(l[0], l[2])[0, 1]:.3f}, corr(FF,EF) {np.corrcoef(l[1], l[2])[0, 1]:.3f}", flush=True)
-        res[f"panel {a}-{b}{' half' if ref else ''}"] = {"M": M, "N": P["N"], "mean_scores": [float(x.mean()) for x in l]}
+        res[f"panel {a}-{b}{' half' if ref else ''}"] = {"M": M, "N": P["N"], "mean_scores": [float(x.mean()) for x in l],
+                                                         "jackknife_groups": int(jackknife_starts(M // BLOCK).size)}
         return P, ref
 
     # Part 1, EUR-EAS, exact scores

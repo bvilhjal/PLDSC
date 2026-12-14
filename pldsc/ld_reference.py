@@ -12,9 +12,9 @@ record naming its source files and checksums. Scores are stored as
 float32 and returned as float64; the regression SNP set, panel, genome
 build and both published variant counts (``m_snps`` for every variant
 summed into the scores, ``m_snps_5_50`` for the MAF 5-50% subset the
-original LDSC software uses by default) are part of the record, because
-the choice rescales h2 while leaving rg unchanged when applied
-consistently.
+original LDSC software uses by default) are part of the record. Changing
+the count rescales h2. A common factor cancels from rg at fixed slopes,
+but clipping in the compatibility weights can change those slopes.
 """
 from __future__ import annotations
 

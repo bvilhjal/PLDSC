@@ -51,10 +51,9 @@ def _read_options(columns, n_eff):
 
 
 ANCESTRY_CAVEAT = (
-    "The LD scores must describe the population that produced the GWAS. For a GWAS or meta-analysis that "
-    "pools ancestries, a single-population reference (such as hm3-eur) mis-scales h2 and the genetic "
-    "covariance, and the estimate is a composition-weighted quantity rather than any one population's "
-    "heritability; see report Appendix B.")
+    "Match the LD scores to the study design. For a GWAS combining ancestries, a single-population "
+    "reference such as hm3-eur can change the scale of h2 and genetic covariance. The slope depends on "
+    "LD, study weights and sharing of effects across groups. See report Appendix B.")
 
 
 def _parser():

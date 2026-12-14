@@ -201,7 +201,7 @@ In simulation, \(r_{jk}^{(P_c)}\) within a physical window was close to the raw 
 
 \subsection{C.10.1 Relatedness in the LD panel: the residual-df correction}\label{101-relatedness-in-the-ld-panel-the-residual-df-correction}
 
-The finite-sample adjustment in \texttt{pldsc.ld.local\_ld\_scores}, \(\widetilde r^2=r^2-(1-r^2)/(\nu-1)\) with \(\nu=N-\operatorname{rank}(C)\) (Equation (7) of \href{https://github.com/bvilhjal/PLDSC/blob/90b9eed/docs/IDEA_REVIEW.md}{the retired idea review}, its Section 5), subtracts the chance noise floor of two unlinked variants. That floor is \(1/(N-1)\) only for independent rows. For a panel with relationship matrix \(A\) and LD covariates \(C\), taking expectations over one variant at a time gives \(E[(x_j^\top x_k)^2]=\operatorname{tr}(\widetilde A^2)\) and \(E\|x_j\|^2=\operatorname{tr}(\widetilde A)\) with \(\widetilde A=P_CAP_C\), so
+Let \(C\) include the intercept, \(P_C\) project off its columns and \(\nu=N-\operatorname{rank}(C)\). Consider two independent, centred genotype vectors \(x_j,x_k\) after projection, each with covariance \(\widetilde A=P_CAP_C\). Then \(E[(x_j^\top x_k)^2]=\operatorname{tr}(\widetilde A^2)\) and \(E\|x_j\|^2=\operatorname{tr}(\widetilde A)\). Replacing the random squared lengths in the denominator by their expectations gives
 \[
 E[\widehat r_{jk}^2]\;\approx\;
 \frac{\operatorname{tr}(\widetilde A^2)}{\operatorname{tr}(\widetilde A)^2}
@@ -209,9 +209,17 @@ E[\widehat r_{jk}^2]\;\approx\;
 N_{\mathrm{eff}}:=\frac{\operatorname{tr}(\widetilde A)^2}{\operatorname{tr}(\widetilde A^2)}.
 \tag{M22}
 \]
-\(N_{\mathrm{eff}}\), the participation ratio of the projected relationship spectrum, is exactly \(N-1\) for \(A=I\) with an intercept and strictly smaller with relatives, so \(\nu-1\) under-subtracts. It is exposed as \texttt{pldsc.effective\_pair\_df} and accepted by \texttt{local\_ld\_scores(...,\ pair\_df=...)}. With Mendelian transmission, unlinked SNPs and \(N=400\) (\hyperref[relatedness_effective_dfpy--the-residual-df-correction-under-relatedness]{Section D.16}), (M22) was accurate to within 1\% across full-sib designs spanning a 4.7-fold inflation of the floor (\(N_{\mathrm{eff}}=399\to228\to145\to84\)), while \(\nu-1\) was wrong by the same 4.7-fold; the unrelated control reproduced \(1/(N-1)\).
+The effective dimension \(N_{\mathrm{eff}}\) is at most \(\nu\) by Cauchy--Schwarz. Equality holds when the covariance is a positive multiple of the identity on the residual subspace. This includes both unrelated samples and an equicorrelated panel, since projection removes the common component. The floor is exact for isotropic Gaussian residuals. With Mendelian transmission in full-sib families it was accurate to within 2\% (\hyperref[relatedness_effective_dfpy--the-residual-df-correction-under-relatedness]{Section D.16}).
 
-Over a window of \(S\) variants the omitted floor is \(S(1/N_{\mathrm{eff}}-1/(\nu-1))\), up to about 19 LD-score units at \(S=2000\) in the 16-sib design. It is near-uniform across variants at fixed \(S\), so to first order it moves the LDSC intercept, not the slope: \(h^2\) is protected, but an intercept read as a confounding measure on a related in-sample panel is not. Variation in \(S\) is a separate density artifact. LD from unrelated individuals (\(N_{\mathrm{eff}}=N-1\)) remains the standard remedy; (M22) matters when that is not possible. It does not revive a relatedness case for \(P_c\) (Section C.13), which was built for slope effects.
+For a correction denominator \(D>0\), (M22) gives
+\[
+E\!\left[\widehat r_{jk}^2-\frac{1-\widehat r_{jk}^2}{D}\right]
+\;\approx\; \frac{(D+1)/N_{\mathrm{eff}}-1}{D}.
+\tag{M22a}
+\]
+Thus \texttt{pldsc.effective\_pair\_df} returns \(N_{\mathrm{eff}}-1\) for use as \texttt{pair\_df} in \texttt{local\_ld\_scores}. This requires \(N_{\mathrm{eff}}>1\). With only an intercept and independent rows, the denominator is \(N-2\).
+
+Using the default \(D=\nu-1\) leaves about \((S-1)(\nu/N_{\mathrm{eff}}-1)/(\nu-1)\) LD-score units in a window of \(S\) unlinked variants, since the self term stays one. This reaches 18.9 at \(S=2000\) in the 16-sib design. A common offset moves the intercept, while variation in window density can also affect the slope. A GRM or PCs fitted on the scored variants add dependence beyond the fixed-covariate calculation.
 
 \section{C.11 Numerical confirmation}\label{11-numerical-confirmation}
 

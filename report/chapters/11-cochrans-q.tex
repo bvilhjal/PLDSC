@@ -16,7 +16,7 @@ E[Q]&=c_F^2A+c_E^2B-2c_Ec_FC.
 \end{aligned}\tag{9}
 \]
 
-The cross-ancestry covariance enters them with opposite signs, so fitting both separates shared from ancestry-specific signal. \hyperref[s6-what-cochrans-q-keeps-and-discards]{Supplementary Method S6} proves three qualifications.
+The cross-ancestry covariance enters with opposite signs. When the design has full rank we can estimate \(g\), \(h_E^2\) and \(h_F^2\) separately. \hyperref[s6-what-cochrans-q-keeps-and-discards]{Supplementary Method S6} proves three qualifications.
 
 \textbf{Information is still lost.} With equal weights, \(Z^2-Q=2z_Ez_F\), exactly the cross-product the strata use to estimate \(g\). With unequal weights the discarded signed moment \(E[ZD]\) also carries information about \(g\): near the null, a weight share of 0.85 raises the SD of \(\hat g\) at least 1.40-fold even if both heritabilities were known, and with unequal constant weights and proportional score components the two mean equations cannot identify all three genetic parameters (Propositions 1 and 3).
 
@@ -33,7 +33,7 @@ The cross-ancestry covariance enters them with opposite signs, so fitting both s
   >{\raggedleft\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
   >{\raggedleft\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
   >{\raggedleft\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}@{}}
-\caption{\textbf{Table 8. Recovering the genetic covariance from three inputs, 200 replicates per cell.} The SD is for \(\hat g\) at \(\rho=0.74\) (\(g=0.222\)). The remaining columns give how often a one-sided 5\% jackknife test declared \(\rho<1\). For \(Z\) alone, 66--73 of the 200 replicates at 85\% EUR had no valid correlation, and the rates use the remainder.}\tabularnewline
+\caption{\textbf{Table 8. Recovering the genetic covariance from three inputs, 200 replicates per cell.} The SD is for \(\hat g\) at \(\rho=0.74\) (\(g=0.222\)). The remaining columns give how often a one-sided 5\% jackknife test declared \(\rho<1\). Rates use replicates with finite estimates and SEs. For \(Z\) alone at 85\% EUR this excluded 66--73 per cell.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 EUR share
@@ -82,24 +82,24 @@ The three-intercept fit was also within 2\% of truth in every exact-score cell, 
 
 Three descriptive arms complete the picture. With identical effects, mean \(Q\) was 1.05 at 85\% EUR and 1.09 at 50\%, and a test of mean \(Q\) above one rejected in 98\% and 100\% of replicates. With generating LD and reference scores from disjoint halves of each panel, about 250 people each, the mean estimate was 0.297 against 0.300 and 0.214 against 0.222. When the groups shared per-allele effects of constant variance, the standardized-scale covariance was 0.293; the \(Z\)-and-\(Q\) fit gave 0.267 and the two-strata fit 0.315.
 
-\textbf{Cohorts as replicate measurements.} A cross-ancestry correlation is also a correlation across cohorts, health systems and case definitions. Suppose ancestry \(a\) contributes \(K\) independent datasets with effective-size fractions \(f_c\), each with heritability \(h_a^2\) and any two sharing genetic covariance \(\tau_a\). With \(S_a=\sum_cf_c^2\), the ancestry's meta-analysis and its Cochran statistic satisfy
+\textbf{Cohorts as replicate measurements.} A cross-ancestry comparison also compares cohorts, health systems and case definitions. Suppose \(K\) independent datasets of ancestry \(a\) have common LD, heritability \(h_a^2\) and pairwise genetic covariance \(\tau_a\). Let \(f_i\) be dataset \(i\)'s fraction of effective sample size at a SNP and \(S_a=\sum_i f_i^2\). If both \(Z_a\) and \(Q_a\) use weights \(c_i=\sqrt{f_i}\), then with unit sampling variances
 
 \[
 E[Z_a^2]\simeq 1+x_a\left[\tau_a+(h_a^2-\tau_a)S_a\right],\qquad
 E[Q_a]\simeq K-1+x_a(h_a^2-\tau_a)(1-S_a). \tag{10}
 \]
 
-A meta-analysis of many datasets averages the dataset-specific part down, and \(Q_a\) measures it (\hyperref[s7-within-ancestry-heterogeneity]{Supplementary Method S7}). The ratio \(\tau_a/h_a^2\) is the genetic correlation between two datasets of one ancestry, and so tells us how much cohort differences could attenuate the cross-ancestry comparison. The usual estimate divides \(g\) by the two meta-analyses' own heritabilities; the corrected one divides by \(\sqrt{\tau_E\tau_F}\) and, if dataset-specific effects are exchangeable, estimates the correlation between the effects that the datasets of each ancestry share. Table 9 tests this with four EUR datasets (fractions 0.55, 0.25, 0.12 and 0.08) and two EAS datasets (0.7 and 0.3).
+The ratio \(\tau_a/h_a^2\) is the genetic correlation between two datasets. Averaging retains a fraction \(S_a\) of the dataset-specific variance, leaving \(1-S_a\) in the \(Q_a\) slope (\hyperref[s7-within-ancestry-heterogeneity]{Supplementary Method S7}). The usual correlation divides \(g\) by the geometric mean of the two meta-analysis heritabilities. With exchangeable dataset effects and cross-ancestry covariance confined to the shared components, \(g/\sqrt{\tau_E\tau_F}\) estimates the correlation of those components. Table 9 tests this correction with four EUR datasets (fractions 0.55, 0.25, 0.12 and 0.08) and two EAS datasets (0.7 and 0.3).
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}@{}}
-\caption{\textbf{Table 9. Uncorrected and corrected cross-ancestry correlation, 100 replicates per cell.} Entries are medians, with the analytic expectation of the uncorrected value in parentheses. The last two columns give how often each estimate was declared below one.}\tabularnewline
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) / 7}@{}}
+\caption{\textbf{Table 9. Uncorrected and corrected cross-ancestry correlation, 100 replicates per cell.} Entries are medians, with the analytic expectation of the uncorrected value in parentheses. The last two columns give rejections per 100 replicates, counting missing tests as non-rejections.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 EUR share
@@ -146,18 +146,22 @@ Corrected \(<1\)
 85\% & 1.0 & 1.00 & 1.004 (1.000) & 0.994 & 6\% & 10\% \\
 \end{longtable}
 
-The third rule passed: every corrected median was within 0.05 of truth and every uncorrected median within 0.03 of its expectation. The correction costs precision. The robust SD rose from 0.05 to 0.065 at 50\% EUR and from about 0.10 to between 0.12 and 0.28 at 85\%, where the corrected test rejected a true correlation of one in 10--17\% of replicates, above its nominal 5\%. Two cells probe exchangeability: with two of the four EUR datasets sharing a definition the corrected median was 0.944 against a truth of one, and with proportional dataset effects and heritabilities in ratio 1.4, 0.8, 0.6 and 1.0 it was 1.017 (\href{../experiments/q_heterogeneity_sim.py}{simulation driver and rules}; \href{q_heterogeneity_simulation.json}{all cells}).
+In the archived run the third rule passed. Every corrected median was within 0.05 of truth and every uncorrected median within 0.03 of its expectation. The correction costs precision. The robust SD rose from 0.05 to 0.065 at 50\% EUR and from about 0.10 to between 0.12 and 0.28 at 85\%, where the corrected test rejected a true correlation of one in 10--17\% of replicates, above its nominal 5\%. Two cells probe exchangeability: with two of the four EUR datasets sharing a definition the corrected median was 0.944 against a truth of one, and with proportional dataset effects and heritabilities in ratio 1.4, 0.8, 0.6 and 1.0 it was 1.017 (\href{https://github.com/bvilhjal/PLDSC/blob/c7383b05cd7f79cf7aa11f9e0a6765f5c06e77e4/experiments/q_heterogeneity_sim.py}{archived simulation driver} and \href{q_heterogeneity_simulation.json}{all cells}).
 
-\textbf{Asthma.} The GBMI EUR and EAS releases allow both analyses on 937,544 SNPs. We rebuilt a two-ancestry meta-analysis from the strata and fitted Equation (9) to its \(Z\), \(Q\) and weights. We recovered each ancestry's \(Q_a\) from its released heterogeneity p-value, with dataset sizes that follow exactly from the per-variant case and control counts and the direction strings: 14 EUR datasets with median \(S=0.145\) and 5 EAS datasets with median \(S=0.524\). No rule was stated before this analysis, and we specified the IVW fit after a first pass with sample-size weights had suggested full agreement. Figure 4 and Table 10 give the estimates.
+\textbf{Reading the November simulations.} The driver for Tables 8--9 and Figure 4 could form a correlation from two negative variance estimates. The summaries cannot tell us how often this happened or how many tests in Table 9 lacked an SE. Rows 4 and 5 had one and two missing corrected estimates, respectively. The current driver requires two positive finite variances and a positive finite test SE. It reports missing tests, rejection among valid tests and rejections per replicate separately.
 
 \pandocbounded{\includegraphics[keepaspectratio,alt={Estimates of the genetic covariance from both strata, from Z and Q with one or three intercepts and from Z alone, for three simulated settings and for asthma under two weightings, followed by uncorrected and corrected correlations.}]{figures/heterogeneity.pdf}}
 
-\textbf{Figure 4. Cochran's \(Q\) restores most of the information about cross-ancestry covariance, and its within-ancestry counterpart bounds what cohort differences can explain.} a, \(\hat g\) relative to the truth in simulation (\(\rho=0.74\), 200 replicates per row; the third row has stratum intercepts 1.08 and 1.0) and to the two-strata estimate for asthma, from both strata (ink diamonds), \(Z\) and \(Q\) with one intercept per equation (open teal circles) or three stratum intercepts (filled teal circles), and \(Z\) alone (rust squares). b, Cross-ancestry correlation before (rust squares) and after (teal circles) the within-ancestry correction; simulation rows have within-ancestry correlation 0.8 and 100 replicates, and ticks mark the truth. Simulation points are means (a) or medians (b) with the SD (a) or robust SD (b) across replicates; asthma error bars are jackknife standard errors. \href{asthma_heterogeneity.json}{Asthma estimates}, \href{reference_figure.py}{figure code} and \href{figures/heterogeneity_source_data.csv}{plotted values}.
+\textbf{Figure 4. Covariance and correlation estimates from the November simulations and the asthma analysis.} a, \(\hat g\) relative to the truth in simulation (\(\rho=0.74\), 200 replicates per row; the third row has stratum intercepts 1.08 and 1.0) and to the two-strata estimate for asthma, from both strata (ink diamonds), \(Z\) and \(Q\) with one intercept per equation (open teal circles) or three stratum intercepts (filled teal circles), and \(Z\) alone (rust squares). b, Cross-ancestry correlation before (rust squares) and after (teal circles) the within-ancestry correction; simulation rows have within-ancestry correlation 0.8 and 100 replicates, and ticks mark the truth. Simulation points are means (a) or medians (b) with the SD (a) or robust SD (b) across replicates; asthma error bars are jackknife standard errors. \href{asthma_heterogeneity.json}{Asthma estimates}, \href{reference_figure.py}{figure code} and \href{figures/heterogeneity_source_data.csv}{plotted values}.
+
+\textbf{Asthma.} On 937,544 SNPs we rebuilt a two-ancestry meta-analysis from the GBMI EUR and EAS strata and fitted Equation (9) using their observed weights. We chose IVW after a first pass with sample-size weights. We had no prespecified decision rule.
+
+Within each ancestry we recovered \(Q_a\) from the released IVW heterogeneity p-value (\texttt{inv\_var\_het\_p}). Case and control counts and direction strings gave effective-size fractions. The modal dataset counts were 14 EUR and 5 EAS, with median \(S_a\) of 0.145 and 0.524, respectively. These data cannot verify that each cohort's IVW share equals \(f_i\) at each SNP, as Equation (10) assumes.
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
   >{\raggedleft\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
-\caption{\textbf{Table 10. Asthma, EUR and EAS.} Chapter 6 gave a correlation of 0.755 on its own SNPs and weights.}\tabularnewline
+\caption{\textbf{Table 10. Asthma, EUR and EAS.} Shared fractions and corrections assume cohort IVW shares equal effective-size fractions. Chapter 6 gave 0.755 on its own SNPs and weights.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 Quantity
@@ -187,8 +191,10 @@ EUR--EAS correlation, uncorrected & 0.738 (0.043) \\
 EUR--EAS correlation, both sides corrected & 0.793 (0.070) \\
 \end{longtable}
 
-Adding \(Q\) reduced the standard error of \(g\) about 3.6-fold relative to \(Z\) alone under either weighting. The sample-size-weighted fit reproduced the two-strata estimate, but the IVW fit with one intercept per equation was 0.027 lower (paired SE 0.012), a shortfall of 22\%. With the three stratum intercepts, fitted at 1.061, 0.998 and 0.018, the IVW estimate was 0.1008 (0.0187), still 0.024 below the two-strata estimate (paired SE 0.015), a shortfall of 19\%. The refit moved \(g\) by only +0.003 (paired SE 0.007), so the intercept leak explains little of the shortfall; what remains is 1.6 standard errors from zero, and we have not established its cause. Under sample-size weights the three-intercept fit gave 0.1220 (0.0233). Mean \(Q\) was 1.084, against 1.049 predicted by identical effects with different LD.
+Adding \(Q\) reduced the standard error of \(g\) about 3.6-fold relative to \(Z\) alone under either weighting. The sample-size-weighted fit was close to the two-strata estimate, but the IVW fit with one intercept per equation was 0.027 lower (paired SE 0.012), a shortfall of 22\%. With the three stratum intercepts, fitted at 1.061, 0.998 and 0.018, the IVW estimate was 0.1008 (0.0187), still 0.024 below the two-strata estimate (paired SE 0.015), a shortfall of 19\%. The refit moved \(g\) by only +0.003 (paired SE 0.007), so the intercept leak explains little of the shortfall; what remains is 1.6 standard errors from zero, and we have not established its cause. Under sample-size weights the three-intercept fit gave 0.1220 (0.0233). Mean \(Q\) was 1.084, against 1.049 predicted by identical effects with different LD.
 
-The European datasets differ a little, \(h^2-\tau=0.014\) (SE 0.007), but a 14-dataset meta-analysis averages most of that away: correcting the European side moved the correlation from 0.738 to 0.744. The East Asian side has five datasets, one of which dominates, and its ceiling is unresolved. Idiosyncratic differences among European biobanks therefore do not explain the shortfall from one. A difference shared by all datasets of one ancestry, in biology, environment or case definition, remains possible, and this design cannot remove it (\href{../experiments/gbmi_asthma_heterogeneity.py}{asthma driver}).
+Under the weight assumption, \(h^2-\tau=0.014\) (SE 0.007) for EUR. Correcting EUR moved the correlation from 0.738 to 0.744. Correcting both sides gave 0.793 (SE 0.070), with considerable uncertainty in the EAS shared fraction (\href{https://github.com/bvilhjal/PLDSC/blob/c7383b05cd7f79cf7aa11f9e0a6765f5c06e77e4/experiments/gbmi_asthma_heterogeneity.py}{archived asthma driver}). A difference common to all datasets of one ancestry survives the correction.
+
+\textbf{Sensitivity to cohort weights.} Take two equally large cohorts with identical effects, \(\tau=h^2=0.30\). With squared weights 0.70 and 0.30, fitting Equation (10) gives an apparent shared fraction \(2\sqrt{0.70\times0.30}=0.9165\) instead of one (Equation (S11a)). The bias in asthma is unknown. This example concerns the within-ancestry correction and leaves the separate 19\% gap in \(g\) unexplained.
 
 \textbf{Limits.} The simulation's LD is known within blocks and absent between them, every dataset reports every SNP, and only one arm had unequal stratum intercepts. The correction assumes exchangeable dataset effects. The moment model does not calibrate \(Q\) at single loci: at the 2,229 asthma SNPs with pooled \(p<5\times10^{-8}\), mean \(Q\) was 3.50 against a Gaussian conditional expectation of 1.25--1.34. We recommend the three-intercept fit for any pooled release with IVW weights. Before use on real releases, the method still needs a between-ancestry \(Q\) separated from within-ancestry heterogeneity, and tests on other traits under a rule stated in advance.

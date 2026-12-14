@@ -62,7 +62,7 @@ Table 2. One question, three parts.
 |---|---|---|
 | 1. LD scores (core) | Which LD score does a multi-ancestry GWAS follow, and what does the EUR score cost in h² and r_g? | h² done (report §2–6, 10–11); r_g and the cohort test open |
 | 2. Enrichment | Do ancestry-informative annotations (LLD_AFR, allele age) show false S-LDSC enrichment in multi-ancestry data? | pending the D1(b) kill-test with the raw-loading control (report Section D.21) |
-| 3. Intercept | How much do relatives in the LD panel shift the intercept? | small: ~0.005 typical, ~0.03 at biobank slope (report §8; `effective_pair_df`) |
+| 3. Intercept | How much do relatives in the LD panel shift the intercept? | Chr22 sensitivity of 0.005–0.007 at slope 0.05 and 0.033–0.044 at 0.3 (report §8, `effective_pair_df`) |
 
 ## 4. Next steps, each with its gate
 

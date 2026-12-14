@@ -14,9 +14,9 @@ The appendices hold what the chapters draw on:
 
 | Appendix | Contents |
 |:--|:--|
-| A | Supplementary Methods S1–S7, equations (S1)–(S11): regression details, derivations, proofs |
+| A | Supplementary Methods S1–S7, equations (S1)–(S11a) with regression details, derivations and proofs |
 | B | Multi-ancestry derivations MA1–MA12 and the complete chromosome 22 grid (Tables B.1–B.7) |
-| C | Theory of the mixed-model-matched LD score (Sections C.1–C.15, equations M1–M22, D1–D3) |
+| C | Theory of the mixed-model-matched LD score (Sections C.1–C.15, equations M1–M22a, D1–D3) |
 | D | Experiment record: one paragraph per experiment (D.1–D.30) with its design, outcome and corrections |
 | E | Directions considered, their gates and their prior art |
 | F | The documents this report replaced, each linked in full at commit `90b9eed` |
@@ -62,8 +62,21 @@ To regenerate the chromosome summaries, first build the genome-wide scores as de
 [experiment index](../experiments/README.md), then run
 `python experiments/gbmi_asthma_casualty.py --shape-out report/asthma_score_shape.json`.
 Use `--score-dir` for a separate directory of source- and map-bound chromosome scores.
-For Figure 4, run `python experiments/q_heterogeneity_sim.py --out report/q_heterogeneity_simulation.json`
-and `python experiments/gbmi_asthma_heterogeneity.py --out report/asthma_heterogeneity.json`.
+
+Figure 4 uses the 23 November 2026 [drivers and results at c7383b0](https://github.com/bvilhjal/PLDSC/tree/c7383b05cd7f79cf7aa11f9e0a6765f5c06e77e4).
+The [reproduction record](reproduction.txt) gives the input and driver hashes.
+To repeat that analysis, use that revision with the original inputs and rebuilt scores.
+Keep new output separate from the archived summaries.
+
+```bash
+python experiments/q_heterogeneity_sim.py --out /tmp/q_simulation.json
+python experiments/gbmi_asthma_heterogeneity.py --score-dir "$SCORE_DIR" --out /tmp/q_asthma.json
+```
+
+Set `SCORE_DIR` to the directory of rebuilt genome-wide scores. The current
+drivers require both variance estimates to be positive and finite. The current
+simulation also reports missing tests, rejection among valid tests and
+rejections per replicate separately (Chapter 11).
 
 ## The talk
 

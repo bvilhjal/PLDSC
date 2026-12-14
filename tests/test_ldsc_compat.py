@@ -83,3 +83,15 @@ def test_rg_defaults_follow_ldsc_rg_and_refuse_two_step_with_fixed_intercept(ref
     with pytest.raises(ValueError, match="fixed cross-trait intercept"):
         ldsc_rg_compat(ref["z1"], ref["z2"], ref["ld"], ref["N1"], ref["N2"], twostep=30,
                        constrain_intercept=0.0, **kw)
+
+
+@pytest.mark.parametrize("one_block", [False, True])
+def test_compat_nearly_flat_full_fit_or_deletion_keeps_the_slope(one_block):
+    # The uncentered normal equations can lose the entire signal in float64.
+    ld = 100. * (1. + np.linspace(-1e-7, 1e-7, 400))
+    if one_block:
+        ld[:40] = 50.
+    for cutoff in (None, 30.):
+        fit = ldsc_h2_compat(1. + .1 * ld / 100., ld, 1e5, m_snps=1e7, n_blocks=10, twostep=cutoff)
+        np.testing.assert_allclose([fit.h2, fit.intercept, fit.h2_se, fit.intercept_se],
+                                   [.1, 1., 0., 0.], atol=2e-7, rtol=0)

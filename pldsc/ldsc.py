@@ -41,8 +41,9 @@ class LDSCResult:
 
 
 def _wls(x, y, w, constrain_intercept, min_norm=True):
-    """Return WLS slope/intercept; a singular subset gets the minimum-norm fit,
-    or NaNs with ``min_norm=False`` (LDpred3's and bipred's convention)."""
+    """Return WLS slope/intercept. A free intercept with no weighted variation in
+    ``x`` gives NaNs with ``min_norm=False`` (the univariate fit, LDpred3 and
+    bipred), else minimum-norm coefficients."""
     if constrain_intercept is None:
         # Shift before centering, using values nearest zero so a downweighted
         # outlier cannot erase small differences among the other rows.
@@ -101,13 +102,29 @@ def _jackknife_bounds(m, n_blocks, ld_block_ids=None):
     return starts.astype(np.int64), np.r_[starts[1:], m].astype(np.int64)
 
 
+def _varies(lo, hi, n):
+    """Whether a predictor spanning ``[lo, hi]`` on ``n`` rows varies by more than rounding."""
+    # Allow for rounding in the N, LD and M products even on very short subsets.
+    return hi - lo > np.finfo(np.float64).eps * np.maximum(n, 8) * np.maximum(np.abs(lo), np.abs(hi))
+
+
+def _identified_deletions(x, starts, stops):
+    """Check all free-intercept deletions in O(m + B) using block extrema."""
+    lo = np.minimum.reduceat(x, starts)
+    hi = np.maximum.reduceat(x, starts)
+    kept_lo = np.minimum(np.r_[np.inf, np.minimum.accumulate(lo)[:-1]],
+                         np.r_[np.minimum.accumulate(lo[::-1])[::-1][1:], np.inf])
+    kept_hi = np.maximum(np.r_[-np.inf, np.maximum.accumulate(hi)[:-1]],
+                         np.r_[np.maximum.accumulate(hi[::-1])[::-1][1:], -np.inf])
+    return _varies(kept_lo, kept_hi, x.size - (stops - starts))
+
+
 def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
-                    h2_out, int_out, singular, n_chunks):
+                    h2_out, int_out, n_chunks):
     """Every delete-a-block IRLS fit of :func:`ldsc_h2`, without masked copies.
 
     Free-intercept fits cache weights, then center in a second pass to avoid
-    cancellation. Fixed-intercept fits need only one pass. Exactly singular
-    subsets are flagged for the caller's minimum-norm route. Each chunk
+    cancellation. Fixed-intercept fits need only one pass. Each chunk
     reuses its own weights buffer across its deletions.
     """
     m = x.shape[0]
@@ -121,8 +138,6 @@ def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
         for b in range(first, last):
             lo = starts[b]
             hi = stops[b]
-            first_x = x[0 if lo > 0 else hi]
-            varies = False
             slope = 0.0
             intercept = 0.0
             for it in range(n_iter + 1):
@@ -152,15 +167,17 @@ def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
                             swxx += w * xi * xi
                             swxy += w * xi * (yi - c)
                         else:
-                            varies = varies or xi != first_x
                             sw += w
                             swx += w * (xi - x0)
                             swy += w * (yi - y0)
                             weights[i] = w
                 if constrained:
-                    slope = swxy / swxx
+                    slope = swxy / swxx if swxx > 0 else np.nan
                     intercept = c
                 else:
+                    if sw <= 0.0:
+                        slope = intercept = np.nan
+                        break
                     mx, my = swx / sw, swy / sw
                     for part in range(2):
                         a = 0 if part == 0 else hi
@@ -170,8 +187,8 @@ def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
                             wx = weights[i] * dx
                             swxx += wx * dx
                             swxy += wx * ((y[i] - y0) - my)
-                    if not varies or swxx == 0.0:
-                        singular[b] = True
+                    if swxx == 0.0:
+                        slope = intercept = np.nan
                         break
                     slope = swxy / swxx
                     intercept = y0 + my - slope * (x0 + mx)
@@ -277,11 +294,11 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
     (:func:`ldsc_chi2_keep`) is the caller's to apply.
 
     Free-intercept fits use weighted centering to avoid cancellation for
-    nearly constant predictors. A constant full-data predictor with at least
-    two rows is rejected. Single-row fits and constant-predictor jackknife
-    subsets use minimum-norm coefficients; these do not identify slope and
-    intercept separately. With fewer than two jackknife groups the slope SE
-    is unavailable. A constrained intercept has SE zero by definition.
+    nearly constant predictors. A free intercept requires resolvable
+    variation in ``x``. A singular full fit raises ValueError, including
+    for a single row. A singular deletion leaves the full fit intact with
+    NaN SEs. With fewer than two jackknife groups the slope SE is
+    unavailable. A constrained intercept has SE zero by definition.
     """
     ncores = _integer_at_least("ncores", ncores, 1)
     if ldsc_compat:
@@ -305,11 +322,8 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
              n_iter, ncores=1, ld_block_ids=None, strict=False):
     """The default estimator of :func:`ldsc_h2`, and LDpred3's ``ldsc_h2``.
 
-    ``strict=True`` keeps LDpred3's conventions: no warning when ``m_snps``
-    defaults to the row count, a free intercept needs two distinct predictor
-    values even on one row, and an unidentified fit (full data or a
-    jackknife deletion) gives NaN rather than minimum-norm coefficients, so
-    the SEs are NaN.
+    ``strict=True`` keeps LDpred3's convention of no warning when ``m_snps``
+    defaults to the row count.
     """
     # Validate before a malformed N or control can resemble a valid null fit.
     chisq = np.asarray(chisq, dtype=float)
@@ -341,7 +355,7 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
     M = float(m_snps if m_snps is not None else m)
 
     x = N * ell / M               # slope on x is h2 directly
-    if constrain_intercept is None and (strict or m >= 2) and np.ptp(x) == 0.0:
+    if constrain_intercept is None and not _varies(x.min(), x.max(), m):
         raise ValueError(
             "LD scores (times N) have no variation across variants, so the "
             "LDSC slope and intercept are not jointly identified; provide "
@@ -355,7 +369,7 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
         slope = intercept = 0.0
         for _ in range(n_iter + 1):
             w = _weights(pred, li)
-            slope, intercept = _wls(xi, yi, w, constrain_intercept, min_norm=not strict)
+            slope, intercept = _wls(xi, yi, w, constrain_intercept, min_norm=False)
             if not np.isfinite(slope):
                 break
             pred = np.maximum(intercept + slope * xi, 1.0)
@@ -367,32 +381,26 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
 
     starts, stops = _jackknife_bounds(m, n_blocks, ld_block_ids)
     nb = int(starts.size)
-    if nb < 2:
-        # One block has no delete-a-block uncertainty estimate.
+    if nb < 2 or (constrain_intercept is None and not _identified_deletions(x, starts, stops).all()):
+        # Every deletion must identify the slope for a jackknife SE.
         h2_se = float("nan")
         int_se = 0.0 if constrain_intercept is not None else float("nan")
     else:
         h2_jk = np.empty(nb)
         int_jk = np.empty(nb)
-        singular = np.zeros(nb, dtype=np.bool_)
         if HAVE_NUMBA:
             constrained = constrain_intercept is not None
             args = (x, chisq, ell_w, starts, stops, n_iter, constrained,
                     float(constrain_intercept) if constrained else 0.0,
-                    h2_jk, int_jk, singular)
+                    h2_jk, int_jk)
             with _pinned_threads(min(ncores, nb)) as n_threads:
                 kernel = _jackknife_fits_par if n_threads > 1 else _jackknife_fits_jit
                 kernel(*args, n_threads)
-            if strict:
-                # LDpred3 leaves an unidentified deletion without an estimate.
-                h2_jk[singular] = int_jk[singular] = np.nan
-                singular[:] = False
         else:
-            singular[:] = True
-        for b in np.flatnonzero(singular):
-            keep = np.ones(m, dtype=bool)
-            keep[starts[b]:stops[b]] = False
-            h2_jk[b], int_jk[b] = fit(keep)
+            for b in range(nb):
+                keep = np.ones(m, dtype=bool)
+                keep[starts[b]:stops[b]] = False
+                h2_jk[b], int_jk[b] = fit(keep)
         fac = (nb - 1) / nb
         h2_se = float(np.sqrt(fac * np.sum((h2_jk - h2_jk.mean()) ** 2)))
         int_se = (0.0 if constrain_intercept is not None

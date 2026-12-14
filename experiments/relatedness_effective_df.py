@@ -8,22 +8,20 @@ samples. This experiment tests the generalization
     Atilde = P_C A P_C,
 
 for two UNLINKED variants in a panel with relationship matrix `A`, and
-quantifies what using `nu - 1` instead costs a windowed LD score.
+quantifies what using `nu - 1` instead of `N_eff - 1` costs a windowed LD score.
 
 Design notes. Genotypes come from real Mendelian transmission (founder
 haplotypes, one transmitted per parent per SNP), not a Gaussian surrogate, so
 the relatedness is genuine and the discrete genotype distribution is correct.
 SNPs are independent by construction, so every pair is unlinked and the
 observed mean squared correlation IS the noise floor. The predicted value is
-computed by the shipped `pldsc.effective_pair_df`, so this validates the
-released code path rather than a reimplementation.
+computed from the shipped `pldsc.effective_pair_df` by adding one to recover
+the trace dimension and taking its reciprocal.
 
 Verdict (see report Appendix D): the tr-ratio prediction is accurate to
-<=1% across designs spanning a 4.7x inflation, while `nu - 1` is off by that
-same 4.7x. But the resulting LD-score bias is near-uniform across variants, so
-it lands on the LDSC intercept and not the slope -- which is why this is a
-correctness fix and not a heritability-estimation result. See report Appendix C
-Section 10.1.
+within 2% across designs spanning a 4.7x inflation in the observed floor.
+At fixed window size a common score offset shifts the intercept. Window
+size variation can also affect the slope. See report Appendix C.10.1.
 
 Run:  python experiments/relatedness_effective_df.py
 """
@@ -87,7 +85,7 @@ def main():
 
     print("Unlinked-pair noise floor E[r^2] (N = 400 throughout)")
     print(
-        f"{'design':>22} {'N_eff':>8} {'observed':>11} {'naive 1/(nu-1)':>15}"
+        f"{'design':>22} {'N_eff':>8} {'observed':>11} {'naive 1/nu':>15}"
         f" {'tr-ratio':>10} {'obs/naive':>10} {'obs/tr':>7}"
     )
     print("-" * 92)
@@ -96,9 +94,10 @@ def main():
     for label, n_fam, n_sibs in DESIGNS:
         n = n_fam * n_sibs
         A = additive_relationship(n_fam, n_sibs)
-        df = effective_pair_df(A)
-        predicted = 1.0 / df
-        naive = 1.0 / (n - 2)  # nu - 1, with nu = N - rank(intercept)
+        n_eff = effective_pair_df(A) + 1
+        predicted = 1.0 / n_eff
+        nu = n - 1  # residual dimension after projecting out the intercept
+        naive = 1.0 / nu
 
         floors = [
             observed_floor(sib_panel(rng, n_fam, n_sibs, N_SNPS))
@@ -107,23 +106,18 @@ def main():
         observed = float(np.mean(floors))
 
         print(
-            f"{label:>22} {df:>8.1f} {observed:>11.6f} {naive:>15.6f}"
+            f"{label:>22} {n_eff:>8.1f} {observed:>11.6f} {naive:>15.6f}"
             f" {predicted:>10.6f} {observed / naive:>10.2f}"
             f" {observed / predicted:>7.2f}"
         )
-        rows.append((label, predicted - naive))
+        rows.append((label, (nu * predicted - 1) / (nu - 1)))
 
     print()
-    print("Resulting bias in a windowed LD score, by variants per window S")
+    print("Predicted residual floor after naive correction, by variants per window S")
     print(f"{'design':>22} {'S=100':>10} {'S=500':>10} {'S=2000':>10}")
     print("-" * 56)
     for label, gap in rows:
-        print(f"{label:>22}" + "".join(f"{gap * S:>10.3f}" for S in (100, 500, 2000)))
-
-    print()
-    print("The bias is near-uniform across variants at fixed S, so it shifts the")
-    print("LDSC intercept rather than the slope; h^2 is protected but any")
-    print("intercept-based confounding readout on a related panel is not.")
+        print(f"{label:>22}" + "".join(f"{gap * (S - 1):>10.3f}" for S in (100, 500, 2000)))
 
 
 if __name__ == "__main__":

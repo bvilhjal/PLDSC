@@ -1,4 +1,5 @@
 include CHANGELOG.md CITATION.cff CONTRIBUTING.md
+include tests/data/ldsc_parity.npz
 recursive-include pldsc/data *.npz *.json
 recursive-include docs *.md
 recursive-include examples *.py *.md *.npz *.ipynb
