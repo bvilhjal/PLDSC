@@ -273,13 +273,13 @@ def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_bl
     as in ``ldsc --rg --two-step``. As in ldsc, a cutoff cannot be combined
     with a fixed cross-trait intercept.
     """
-    from .bivariate import LDSCRgResult
+    from .bivariate import LDSCRgResult, _as_sample_size
 
     z1, ell, wl = _check(z1, ld_scores, w_ld, "z1")
     z2 = np.asarray(z2, dtype=float)
     if z2.shape != z1.shape or not np.all(np.isfinite(z2)):
         raise ValueError("z2 must be finite with one value per row")
-    N1, N2 = _as_n_vector(n_eff1, z1.size), _as_n_vector(n_eff2, z1.size)
+    N1, N2 = _as_sample_size(n_eff1, "n_eff1", z1.size), _as_sample_size(n_eff2, "n_eff2", z1.size)
     if twostep is not None and constrain_intercept is not None:
         raise ValueError("twostep is not compatible with a fixed cross-trait intercept (as in ldsc)")
     M, nb, twostep, fixed = _options(m_snps, n_blocks, twostep, constrain_intercept, z1.size)

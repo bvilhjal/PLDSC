@@ -61,10 +61,11 @@ def _as_sample_size(value, name, m):
     rejects them at the boundary, so the strict pre-check stays here and the
     scalar-or-length-m mechanics are delegated to the seam.
     """
-    raw = np.asarray(value)
-    invalid = raw.dtype.kind in "bSU" or (raw.dtype.kind == "O" and
-        any(isinstance(x, (bool, np.bool_, str, bytes)) for x in raw.flat))
-    if invalid:
+    if isinstance(value, np.ndarray) and value.dtype.kind in "iuf":
+        return _as_n_vector(value, m)
+    # Inspect items before coercion: [True, 1e4] would otherwise become numeric.
+    raw = np.asarray(value, dtype=object)
+    if any(isinstance(x, (bool, np.bool_, str, bytes)) for x in raw.flat):
         raise ValueError(f"{name} must be a positive finite scalar or length-m vector")
     return _as_n_vector(value, m)
 

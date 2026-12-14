@@ -7,6 +7,14 @@ version 1.0.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-14
+
+### Fixed
+
+- `ldsc_rg` and `ldsc_rg_compat` reject a Boolean sample size inside a list
+  or tuple; `[True, 10000, ...]` was read as N = 1. Both now share one
+  check, and numeric arrays skip the item scan.
+
 ## [0.1.6] - 2026-12-14
 
 ### Fixed

@@ -241,6 +241,7 @@ def test_ld_block_ids_merge_whole_blocks_and_are_validated():
         assert starts[0] == 0 and stops[-1] == m
         np.testing.assert_array_equal(starts[1:], stops[:-1])
         assert set(starts.tolist()) <= edges          # no LD block is split
+    assert _jackknife_bounds(m, 300, ids)[0].size == 300
     # Without LD blocks the layout is np.array_split's.
     starts, stops = _jackknife_bounds(m, 200)
     splits = np.array_split(np.arange(m), 200)

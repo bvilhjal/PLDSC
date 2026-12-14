@@ -484,3 +484,33 @@ def test_effective_pair_df_needs_more_than_one_effective_dimension():
     u = np.array([1., -1., 0., 0.])
     v = np.array([0., 0., 1., -1.])
     assert effective_pair_df(np.outer(u, u) + 2 * np.outer(v, v)) == pytest.approx(.8)
+
+
+def test_bivariate_sample_size_rejects_booleans_before_coercion():
+    """A Boolean inside a list or tuple must not become N = 1 (family review 12-14, finding 3)."""
+    from pldsc.bivariate import _as_sample_size
+
+    m = 4
+    bad = {"mixed list": [True, 1e4, 1e4, 1e4], "mixed tuple": (1e4, False, 1e4, 1e4),
+           "numpy bool_ in list": [np.bool_(True), 1e4, 1e4, 1e4],
+           "bool array": np.ones(m, bool), "object array": np.array([True, 1e4, 1e4, 1e4], dtype=object),
+           "bool scalar": True, "string list": ["1e4"] * m}
+    for label, n in bad.items():
+        with pytest.raises(ValueError, match="n_eff1"):
+            _as_sample_size(n, "n_eff1", m)
+            pytest.fail(label)
+    np.testing.assert_array_equal(_as_sample_size([1, 2, 3, 4], "n_eff1", m), [1., 2., 3., 4.])
+    np.testing.assert_array_equal(_as_sample_size(np.array([1., 2., 3., 4.]), "n_eff1", m), [1., 2., 3., 4.])
+    np.testing.assert_array_equal(_as_sample_size(np.arange(1, 5, dtype=np.int32), "n_eff1", m), [1., 2., 3., 4.])
+    np.testing.assert_array_equal(_as_sample_size(5e3, "n_eff1", m), np.full(m, 5e3))
+    np.testing.assert_array_equal(_as_sample_size(np.int64(5000), "n_eff1", m), np.full(m, 5e3))
+
+
+def test_ldsc_rg_compat_rejects_a_boolean_sample_size():
+    from pldsc import ldsc_rg_compat
+
+    rng = np.random.default_rng(3)
+    m = 200
+    z1, z2, ell = rng.normal(size=m), rng.normal(size=m), rng.uniform(1, 5, m)
+    with pytest.raises(ValueError, match="n_eff1"):
+        ldsc_rg_compat(z1, z2, ell, [True] + [1e4] * (m - 1), [1e4] * m, m_snps=m, n_blocks=20)
