@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: bvilhjal/allelign
-          ref: 7410819dffc234dab1f3058eed1c7c5dbb7b770e
+          ref: b5dac574b282035d5f7ddc6a234ad5df1db243b8
           path: .ci/allelign
       - name: Install
         run: |
