@@ -10,6 +10,7 @@ from pldsc.genome import (
     hard_projection,
     interpolate_cm,
     pc_operator,
+    pc_whitener,
     read_plink_genetic_map,
     spectral_full_scores,
     standardize,
@@ -53,15 +54,16 @@ class SpectralFullScoreTests(unittest.TestCase):
         )
 
     def test_spectral_matches_brute_force_after_whitening(self):
-        # It must also hold for whitened columns (the operator-adjusted score),
-        # since that is how the structure share is computed genome-wide.
+        # D1 uses X.T @ P @ X. Normalising P @ X instead would square P,
+        # even though the spectral and brute sums on those columns agree.
         X = standardize(_toy_genotypes(seed=2, n=48, m=64))
         w, U = grm_eigh(X)
         P = pc_operator(w, U, 0.5)
-        Xn, _ = unit_columns(P @ X)
-        np.testing.assert_allclose(
-            spectral_full_scores(Xn), brute_full_scores(Xn), rtol=0, atol=1e-9
-        )
+        gram = X.T @ P @ X
+        q = np.diag(gram)
+        expected = (gram**2 / np.outer(q, q)).sum(axis=1)
+        Xn, _ = unit_columns(pc_whitener(w, U, 0.5) @ X)
+        np.testing.assert_allclose(spectral_full_scores(Xn), expected, rtol=0, atol=1e-9)
 
     def test_self_term_is_one_per_snp(self):
         # Each SNP's own r^2 = 1 contributes exactly 1; with independent columns
@@ -127,6 +129,12 @@ class OperatorTests(unittest.TestCase):
         expected = Vinv - np.outer(v1, v1) / v1.sum()
         np.testing.assert_allclose(P, expected, rtol=0, atol=1e-10)
 
+    def test_whitener_projects_the_whitened_intercept(self):
+        # A non-centred GRM distinguishes the GLS intercept from simple centring.
+        w, U = grm_eigh(_toy_genotypes(seed=13, n=20, m=32))
+        A = pc_whitener(w, U, 0.7)
+        np.testing.assert_allclose(A.T @ A, pc_operator(w, U, 0.7), rtol=0, atol=1e-12)
+
     def test_pc_operator_annihilates_the_intercept(self):
         X = standardize(_toy_genotypes(seed=10, n=36, m=48))
         w, U = grm_eigh(X)
@@ -147,6 +155,8 @@ class OperatorTests(unittest.TestCase):
         for bad in (0.0, 1.0, -0.1, 1.2):
             with self.assertRaises(ValueError):
                 pc_operator(w, U, bad)
+            with self.assertRaises(ValueError):
+                pc_whitener(w, U, bad)
 
 
 class StructureShareTests(unittest.TestCase):

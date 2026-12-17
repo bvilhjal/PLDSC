@@ -30,7 +30,7 @@ q_heterogeneity_sim.py.
 Inputs, filters, allele rules and effective N are those of
 gbmi_asthma_casualty.py. Run from the repository root after
 multiancestry_genome_kappa.py:
-  python experiments/gbmi_asthma_heterogeneity.py --out report/asthma_heterogeneity.json
+  python experiments/gbmi_asthma_heterogeneity.py --out /tmp/q_asthma.json
 
 Outcome (2026-11-20, 937,544 SNPs, 92 s; report Chapter 11).
   A. g is 0.1250 (SE 0.0106) from both strata. From Z and Q it is 0.0977

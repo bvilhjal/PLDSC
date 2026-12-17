@@ -2,7 +2,7 @@
 
 `chr22_ldscores.npz` (2.0 MB) is everything needed to reproduce the
 headline tables of [the report's Appendix B](../../report/pldsc-report.pdf)
-(Table 3, the κ grid; Table 4, the kill-rule cell; Table 5, the
+(Table B.3, the κ grid; Table B.4, the kill-rule cell; Table B.5, the
 identifiability correlations) **without any download**:
 
 ```bash
@@ -30,7 +30,8 @@ only**. This bundle is a derived, aggregate statistic (per-variant sums of
 LD correlations) computed from:
 
 - **1000 Genomes Project phase 3**, the 20130502 release
-  (`v5a` genotypes via the S3 mirror; `samples.panel` superpopulations).
+  (chr22 genotypes from the EBI `v5b` file, by its recorded SHA-256;
+  `samples.panel` superpopulations).
   1000G data are open with no data-use agreement; if you use or
   redistribute this bundle, please credit the consortium: *1000 Genomes
   Project Consortium, "A global reference for human genetic variation",

@@ -23,8 +23,13 @@ Float = NDArray[np.float64]
 
 
 def ndtri(p: Float) -> Float:
-    """Inverse standard-normal CDF (Acklam's rational approximation, ~1e-9)."""
+    """Inverse standard-normal CDF (Acklam's rational approximation, ~1e-9).
+
+    Endpoints 0 and 1 map to -inf and +inf; values outside [0, 1] are rejected.
+    """
     p = np.asarray(p, dtype=np.float64)
+    if not np.all(np.isfinite(p)) or np.any((p < 0.0) | (p > 1.0)):
+        raise ValueError("p must be finite and within [0, 1]")
     a = [-3.969683028665376e01, 2.209460984245205e02, -2.759285104469687e02,
          1.383577518672690e02, -3.066479806614716e01, 2.506628277459239e00]
     b = [-5.447609879822406e01, 1.615858368580409e02, -1.556989798598866e02,
@@ -35,8 +40,14 @@ def ndtri(p: Float) -> Float:
          3.754408661907416e00]
     plow, phigh = 0.02425, 1 - 0.02425
     x = np.empty_like(p)
-    lo, hi = p < plow, p > phigh
-    mid = ~(lo | hi)
+    zero, one = p == 0.0, p == 1.0
+    if zero.any():
+        x[zero] = -np.inf
+    if one.any():
+        x[one] = np.inf
+    lo = (p > 0.0) & (p < plow)
+    hi = (p < 1.0) & (p > phigh)
+    mid = ~(lo | hi | zero | one)
     if lo.any():
         q = np.sqrt(-2 * np.log(p[lo]))
         x[lo] = (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / \
@@ -45,10 +56,11 @@ def ndtri(p: Float) -> Float:
         q = np.sqrt(-2 * np.log(1 - p[hi]))
         x[hi] = -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / \
                 ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)
-    q = p[mid] - 0.5
-    r = q * q
-    x[mid] = (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / \
-             (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)
+    if mid.any():
+        q = p[mid] - 0.5
+        r = q * q
+        x[mid] = (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / \
+                 (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)
     return x
 
 

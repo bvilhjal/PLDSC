@@ -4,24 +4,18 @@ Follow-up to the chr22 pilot (`realdata_1000g_structure.py`), whose caveats this
 suite is designed to close. Three chromosomes (22, 21, 10), a caching parser
 (each VCF is parsed once into `.scratch_1000g/cache/`), and six benchmarks:
 
-  B1  DENSITY x PHYSICAL WINDOW (chr22) -- was the pilot's 19-62% windowed
-      structure share just thinning density? Fixed physical windows
-      (+-100/250/1000 kb) at dense (~6 kb) vs pilot-matched sparse (~13 kb)
-      spacing, EUR and FULL.
-  B2  LOCO vs IN-CHROMOSOME GRM (chr22 target) -- the pilot used an
-      in-chromosome GRM (no other chromosome existed). GRM from chr21+chr10
-      gives a proper LOCO operator and quantifies the bias.
-  B3  PC-PROJECTION vs P_c (FULL, chr22) -- how many hard-projected PCs
-      (cov-LDSC style, K = 2..50) remove the same structure share as the GLS
-      operator; plus the exact spectral capture (how much of the genome-wide
-      LD score lives in the top-k eigenvectors, via the report Appendix C.14
-      identity), i.e. how many PCs cov-LDSC needs on real data.
+  B1  DENSITY x PHYSICAL WINDOW (chr22) -- compare the dense and sparse sets.
+  B2  LOCO vs IN-CHROMOSOME GRM (chr22 target) -- compare the chr21+10
+      GRM to the chr22 GRM. All other benchmarks use the chr22 GRM.
+  B3  PC PROJECTION vs P_c (FULL, chr22) -- compare changes in mean score
+      with and without a physical window. Separately measure the concentration
+      of the squared HWE-scaled GRM spectrum.
   B4  METRIC SENSITIVITY (chr22) -- P_c at h2 in {0.1, 0.5, 0.9}; the pilot
       claimed insensitivity without checking.
   B5  MAF GRADIENT (chr22) -- per-SNP structure share in MAF bins
       [0.01-0.05, 0.05-0.2, 0.2-0.5], EUR and FULL.
-  B6  ANCESTRY GRADIENT (chr22) -- EUR -> admixed American (CLM/MXL/PUR) ->
-      AFR -> FULL at a matched SNP set: the survey's question 1 done properly.
+  B6  ANCESTRY GRADIENT (chr22) -- EUR, AMR (CLM/MXL/PUR), AFR and FULL,
+      each with an additional within-cohort MAF filter.
 
 Caveats carried from the pilot: phase-3 calls are essentially complete, so any
 non-0/1 genotype is treated as homozygous reference; SNP sets are thinned
@@ -34,11 +28,16 @@ from __future__ import annotations
 
 import gzip
 import os
+import sys
 import time
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from pldsc.genome import pc_whitener, unit_columns  # noqa: E402
+from pldsc.genome import pc_operator as pcov  # noqa: E402,F401 - precision for direct checks
+
 SCRATCH = os.path.join(HERE, "..", ".scratch_1000g")
 CACHE = os.path.join(SCRATCH, "cache")
 PANEL = os.path.join(SCRATCH, "samples.panel")
@@ -148,32 +147,18 @@ def eigh_grm(X):
     return np.linalg.eigh(K)
 
 
-def pcov(w, U, h2):
-    """P_c (intercept-only) from the GRM eigendecomposition; V = h2 K + (1-h2) I."""
-    d = 1.0 / (h2 * w + (1.0 - h2))
-    W1 = (U * d) @ (U.T @ np.ones(U.shape[0]))
-    W = (U * d) @ U.T
-    return W - np.outer(W1, W1) / W1.sum()
-
-
 def project(X, U, k):
     Uk = U[:, ::-1][:, :k]
     return X - Uk @ (Uk.T @ X)
 
 
 def ld_scores(X, pos, windows_kb=(), block=1000):
-    """Per-SNP sums of squared CORRELATIONS: genome-wide ('full') and windowed.
+    """Squared correlations on chr22, unrestricted ('full') and windowed.
 
-    Columns are normalized to unit norm first, so both ordinary standardized
-    genotypes and whitened/projected genotypes yield correlations (the
-    cov-LDSC convention), not covariances. Variants with numerically zero
-    residual variance are excluded (reported in the returned dict).
+    For D1, supply A @ X with A.T @ A = P_c. Normalize after transformation.
     """
-    N, M = X.shape
-    norms = np.linalg.norm(X, axis=0)
-    tol = np.finfo(np.float64).eps * max(X.shape) * max(norms.max(), 1.0)
-    dead = norms <= tol
-    Xn = X / np.where(dead, 1.0, norms)
+    M = X.shape[1]
+    Xn, dead = unit_columns(X)
     out = {"full": np.zeros(M), "n_excluded": int(dead.sum())}
     for w in windows_kb:
         out[w] = np.zeros(M)
@@ -199,7 +184,10 @@ def _cmask(Gc, min_maf=0.01):
 def pc_score(X, w, U, k=10):
     Uk = U[:, ::-1][:, :k]
     lam = w[::-1][:k]
-    c2 = ((X.T @ Uk) ** 2) / X.shape[0]
+    # HWE scaling need not give sample variance one. Normalize the small
+    # projection matrix instead of making another copy of the panel.
+    norm2 = np.einsum("ij,ij->j", X, X)
+    c2 = (X.T @ Uk) ** 2 / np.where(norm2 > 0, norm2, 1.0)[:, None]
     return (lam[None, :] / lam.sum() * c2).sum(1)
 
 
@@ -247,11 +235,10 @@ def bench_B1(G, pos, masks):
             Gc, pc = Gsub[:, cm], pos[idx][cm]
             X = std(Gc)
             w, U = eigh_grm(X)
-            P = pcov(w, U, 0.5)
             so = ld_scores(X, pc, WINDOWS_KB)
-            sw = ld_scores(P @ X, pc, WINDOWS_KB)
+            sw = ld_scores(pc_whitener(w, U, 0.5) @ X, pc, WINDOWS_KB)
             fo, fw, sfull, s250 = shares(so, sw, 250)
-            print(f"  {cname:6s} {dname:7s} {fo:9.2f} {fw:9.2f} {sfull:10.0f}% {s250:11.0f}%")
+            print(f"  {cname:6s} {dname:7s} {fo:9.2f} {fw:9.2f} {sfull:10.3f}% {s250:11.3f}%")
 
 
 def bench_B2(G, pos, masks, loco_grm):
@@ -266,45 +253,35 @@ def bench_B2(G, pos, masks, loco_grm):
         X = std(Gc)
         so = ld_scores(X, pc, (250,))
         for gname, (w, U) in (("in-chrom", eigh_grm(X)), ("LOCO", loco_grm[cname])):
-            P = pcov(w, U, 0.5)
-            sw = ld_scores(P @ X, pc, (250,))
+            sw = ld_scores(pc_whitener(w, U, 0.5) @ X, pc, (250,))
             fo, fw, sfull, s250 = shares(so, sw, 250)
-            print(f"  {cname:6s} {gname:12s} {fw:9.2f} {sfull:10.0f}% {s250:11.0f}%")
+            print(f"  {cname:6s} {gname:12s} {fw:9.2f} {sfull:10.3f}% {s250:11.3f}%")
 
 
 def bench_B3(G, pos, masks):
-    print("\n== B3  PC-PROJECTION vs P_c (FULL, chr22) ==")
+    print("\n== B3  PC PROJECTION vs P_c (FULL, chr22, same-chromosome GRM) ==")
     keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
     Gc, pc = G[masks["FULL"]][:, keep], pos[keep]
     X = std(Gc)
     w, U = eigh_grm(X)
     so = ld_scores(X, pc, (250,))
-    P = pcov(w, U, 0.5)
-    sw = ld_scores(P @ X, pc, (250,))
+    sw = ld_scores(pc_whitener(w, U, 0.5) @ X, pc, (250,))
     fo, fw = so["full"].mean(), sw["full"].mean()
     wo, ww = so[250].mean(), sw[250].mean()
-    # exact spectral capture of the genome-wide score by the top-k eigenvectors
-    c2all = ((X.T @ U) ** 2) / X.shape[0]       # (M, N)
-    per_pc = w[None, :] * c2all                  # lambda_p * sum_j corr^2
-    tot = per_pc.sum()
-    capture = np.cumsum(per_pc.sum(0)[::-1]) / tot   # top-k cumulative fraction
-    ks = (1, 2, 5, 10, 20, 50, 100)
-    print("  operator            full_mean  struct%full  struct%250kb  (vs P_c anchor)")
+    print("  Mean score change relative to P_c (h2=0.5)")
+    print("  operator            full_mean  full_change  250kb_change")
     for k in (2, 5, 10, 20, 50):
-        Xp = project(X, U, k)
-        sp = ld_scores(Xp, pc, (250,))
-        rem_full = (sp["full"].mean() - fw) / (fo - fw) * 100
-        rem_win = (sp[250].mean() - ww) / (wo - ww) * 100
-        print(f"  project top-{k:<3d} PCs {sp['full'].mean():9.2f} {rem_full:10.0f}%"
-              f" {rem_win:11.0f}%  structure REMAINING")
-    print(f"  P_c (GLS, h2=0.5)  {fw:9.2f}   anchor (0% remaining)")
-    cap = {k: float(capture[k - 1]) for k in ks}
-    k50 = next(k for k in ks if cap[k] >= 0.5)
-    k90 = next((k for k in ks if cap[k] >= 0.9), None)
-    print("  spectral capture of the genome-wide score (exact, report Appendix C.14):")
-    print("   " + "  ".join(f"top-{k}: {cap[k]*100:.0f}%" for k in ks))
-    print(f"   -> 50% of the genome-wide score lives in top-{k50}, "
-          f"90% in top-{k90} eigenvectors")
+        sp = ld_scores(project(X, U, k), pc, (250,))
+        full = (fo - sp["full"].mean()) / (fo - fw) * 100
+        win = (wo - sp[250].mean()) / (wo - ww) * 100
+        print(f"  project top-{k:<3d} PCs {sp['full'].mean():9.2f} {full:10.1f}% {win:11.1f}%")
+
+    # The squared Frobenius norm of the HWE GRM is sum(w**2). D2 instead
+    # uses the correlation GRM, and neither spectrum measures the D1 change.
+    capture = np.cumsum(w[::-1]**2)
+    capture /= capture[-1]
+    print("  Unrestricted chr22 HWE GRM, fraction of sum of squared eigenvalues")
+    print("   " + "  ".join(f"top-{k}: {capture[k-1]*100:.1f}%" for k in (1, 2, 5, 10, 20, 50, 100)))
 
 
 def bench_B4(G, pos, masks):
@@ -319,9 +296,9 @@ def bench_B4(G, pos, masks):
         so = ld_scores(X, pc, (250,))
         line = f"  {cname:6s}"
         for h2 in (0.1, 0.5, 0.9):
-            sw = ld_scores(pcov(w, U, h2) @ X, pc, (250,))
+            sw = ld_scores(pc_whitener(w, U, h2) @ X, pc, (250,))
             _, _, sfull, s250 = shares(so, sw, 250)
-            line += f"   h2={h2}: full {sfull:.0f}% / win {s250:.0f}%"
+            line += f"   h2={h2}: full {sfull:.1f}% / win {s250:.1f}%"
         print(line)
 
 
@@ -337,7 +314,7 @@ def bench_B5(G, pos, masks):
         X = std(Gk)
         w, U = eigh_grm(X)
         so = ld_scores(X, pos[keep], ())
-        sw = ld_scores(pcov(w, U, 0.5) @ X, pos[keep], ())
+        sw = ld_scores(pc_whitener(w, U, 0.5) @ X, pos[keep], ())
         share_j = (so["full"] - sw["full"]) / so["full"]
         line = f"  {cname:6s}"
         for lo, hi in bins:
@@ -347,7 +324,7 @@ def bench_B5(G, pos, masks):
 
 
 def bench_B6(G, pos, masks):
-    print("\n== B6  ANCESTRY GRADIENT at a matched SNP set (chr22, MAF>=0.05 FULL) ==")
+    print("\n== B6  ANCESTRY GRADIENT (chr22, MAF>=0.05 FULL, >=0.01 in cohort) ==")
     keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
     print(f"  {'cohort':6s} {'N':>5s} {'lambda1':>8s} {'struct%full':>11s} "
           f"{'struct%250kb':>12s} {'corr(struct,PC10)':>17s}")
@@ -358,17 +335,18 @@ def bench_B6(G, pos, masks):
         X = std(Gc)
         w, U = eigh_grm(X)
         so = ld_scores(X, pc, (250,))
-        sw = ld_scores(pcov(w, U, 0.5) @ X, pc, (250,))
+        sw = ld_scores(pc_whitener(w, U, 0.5) @ X, pc, (250,))
         _, _, sfull, s250 = shares(so, sw, 250)
         struct_j = so["full"] - sw["full"]
         c = np.corrcoef(struct_j, pc_score(X, w, U))[0, 1]
-        print(f"  {cname:6s} {X.shape[0]:5d} {w[-1]:8.1f} {sfull:10.0f}% "
-              f"{s250:11.0f}% {c:17.3f}")
+        print(f"  {cname:6s} {X.shape[0]:5d} {w[-1]:8.1f} {sfull:10.3f}% "
+              f"{s250:11.3f}% {c:17.5f}")
 
 
 def main():
     t0 = time.time()
-    print("1000G decomposition benchmarks (follow-up to the chr22 pilot)")
+    print("1000G chr22 decomposition (full = unrestricted within chr22)")
+    print("GRM from chr22 except B2 LOCO. D1 h2=0.5 except B4. Windows are +/- kb.")
     pop, superpop = load_panel()
     samples, G22, pos22 = load_chrom(22)
     assert np.all(np.diff(pos22) > 0)

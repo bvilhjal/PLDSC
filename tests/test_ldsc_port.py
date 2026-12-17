@@ -126,8 +126,29 @@ def test_provider_parity():
         _assert_results_close(ldsc_h2(z1*z1, ell, n1, **kwargs), l.ldsc_h2(z1*z1, ell, n1, **kwargs))
         ours = ldsc_rg(beta1, beta2, ell, n1, n2, **kwargs)
         _assert_results_close(ours, b.ldsc_rg(beta1, beta2, ell, n1, n2, **kwargs))
-        _assert_results_close(ours, ldsc_rg_z(z1, z2, ell, n1, n2, **kwargs))
-        _assert_results_close(ours, ldsc_rg_z(z1, z2, ell, n1, n2, ncores=2, **kwargs))
+
+
+def test_standardized_effects_match_signed_z():
+    ell, n1, n2, z1, z2 = _data()
+    beta1, beta2 = z1 / np.sqrt(n1 + z1*z1), z2 / np.sqrt(n2 + z2*z2)
+    for c in (None, 0.0):
+        kw = dict(m_snps=400, n_blocks=10, constrain_intercept=c)
+        fit = ldsc_rg(beta1, beta2, ell, n1, n2, **kw)
+        _assert_results_close(fit, ldsc_rg_z(z1, z2, ell, n1, n2, **kw))
+        _assert_results_close(fit, ldsc_rg_z(z1, z2, ell, n1, n2, ncores=2, **kw))
+
+
+def test_ldsc_chi2_keep():
+    n = np.array([10_000, 200_000, 800_000])
+    caps = np.array([80., 200., 800.])
+    for size, limit in zip(n, caps):
+        chi = [limit - 1, limit, np.nextafter(limit, np.inf), np.nan, np.inf, -np.inf]
+        keep, cap = pldsc.ldsc_chi2_keep(chi, size)
+        assert cap == limit
+        np.testing.assert_array_equal(keep, [True, True, False, False, False, False])
+    keep, cap = pldsc.ldsc_chi2_keep([100., 100., 700.], n)
+    np.testing.assert_array_equal(cap, caps)
+    np.testing.assert_array_equal(keep, [False, True, True])
 
 
 @pytest.mark.parametrize("intercept,expected", [
@@ -374,3 +395,75 @@ def test_rounding_in_per_snp_n_times_ld_does_not_identify_a_slope(compat):
     for func, args, attr in ((ldsc_h2, (z*z, ell, n), "h2_se"),
                              (ldsc_rg_z, (z, z, ell, n, n), "gcov_se")):
         assert np.isnan(getattr(func(*args, **kw), attr))
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_replicating_rows_preserves_ldsc_rank(compat):
+    # Both levels and the linear response are exact binary fractions.
+    n = 2**20
+    kw = dict(m_snps=n, n_blocks=4, ldsc_compat=compat)
+    for repeats in (8, 4096):
+        ell = np.tile([1., 1. + 2.**-40], repeats)
+        y = 1. + .25 * ell
+        assert ldsc_h2(y, ell, n, **kw).h2 == pytest.approx(.25)
+        z = np.sqrt(y)
+        slope = (z[1]**2 - z[0]**2) / (ell[1] - ell[0])
+        fit = ldsc_rg_z(z, z, ell, n, n, **kw)
+        np.testing.assert_allclose(fit.h2, [slope, slope], atol=1e-10)
+        # Only the first deletion has the narrow range.
+        ell[:len(ell)//4] = 1.25
+        assert ldsc_h2(1. + .25 * ell, ell, n, **kw).h2_se < 1e-10
+
+
+@pytest.mark.parametrize("gap", [.00022, .02, .1])
+def test_bivariate_two_levels_have_invariant_ratio(monkeypatch, gap):
+    from pldsc import bivariate
+
+    # Every deletion retains both levels. All positive weights fit the same line.
+    x = np.repeat([1., 1. + gap], 32768)
+    z = np.sqrt(1. + .02 * x)
+    args = (z, z, 100 * x, 1e5, 1e5)
+    fit = ldsc_rg_z(*args, m_snps=1e7, n_blocks=4)
+    monkeypatch.setattr(bivariate, "HAVE_NUMBA", False)
+    ref = ldsc_rg_z(*args, m_snps=1e7, n_blocks=4)
+    assert fit.rg_se < 1e-10
+    _assert_results_close(fit, ref)
+
+
+@pytest.mark.parametrize("singular", ["cross", "first", "second"])
+def test_bivariate_singular_deletion_keeps_independent_ses(singular):
+    x1 = np.tile([1., 2., 4., 8.], 10)
+    x2 = 8 / x1
+    x2[:8] *= 2  # Outside block one only the geometric mean is constant.
+    if singular == "first":
+        x1[8:] = 4.
+    if singular == "second":
+        x2[8:] = 4.
+    ell = np.full(40, 4.)
+    n1, n2 = 2500 * x1, 2500 * x2
+    z1 = np.sqrt(1. + .2 * x1 + np.linspace(.01, .08, 40))
+    z2 = np.sqrt(1. + .32 * x2 + np.linspace(.25, .05, 40))
+    kw = dict(m_snps=10000, ld_block_ids=np.repeat(np.arange(4), [8, 9, 10, 13]))
+    fit = ldsc_rg_z(z1, z2, ell, n1, n2, **kw)
+    expected = [ldsc_h2(z*z, ell, n, **kw).h2_se for z, n in ((z1, n1), (z2, n2))]
+    assert np.isfinite(expected).sum() == (2 if singular == "cross" else 1)
+    np.testing.assert_allclose(fit.h2_se, expected, atol=1e-12)
+    assert np.isnan([fit.gcov_se, fit.gcov_intercept_se, fit.rg_se]).all()
+
+
+@pytest.mark.parametrize("blocks", [1, 3])
+def test_fixed_cross_intercept_has_zero_se(blocks):
+    ell, n1, n2, z1, z2 = _data()
+    fit = ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=400, n_blocks=blocks, constrain_intercept=.1)
+    assert fit.gcov_intercept_se == 0.
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_univariate_rejects_mixed_boolean_sample_sizes(compat):
+    ell = np.arange(1., 5.)
+    kw = dict(m_snps=10000, n_blocks=2, ldsc_compat=compat)
+    for n in ([True, 1e4, 1e4, 1e4], (1e4, np.bool_(True), 1e4, 1e4),
+              np.array([1e4, 1e4, True, 1e4], dtype=object), [np.array(True), 1e4, 1e4, 1e4]):
+        with pytest.raises(ValueError, match="n_eff"):
+            ldsc_h2(1. + .2 * ell, ell, n, **kw)
+    assert ldsc_h2(1. + .2 * ell, ell, ["1e4"] * 4, **kw).h2 == pytest.approx(.2)

@@ -23,26 +23,31 @@ and its limitations. Run commands from the repository root with PLDSC installed.
   same data as the genome-wide analysis, chr22 by default.
 - [GBMI asthma](gbmi_asthma_casualty.py): requires six GBMI summary-statistics
   files and the genome-wide score cache. The script records their sources,
-  checksums and analysis rules. With `--shape-out report/asthma_score_shape.json`
+  checksums and analysis rules. With `--shape-out /tmp/asthma_score_shape.json`
   it also compares models on held-out chromosomes with all correlations fixed at 0.8.
 - [Power to distinguish the two scores](score_shape_sim.py) uses independent
   Gaussian LD blocks, independent reference samples and known null and matched
-  GWAS means. Run `python experiments/score_shape_sim.py --out report/score_shape_simulation.json`.
+  GWAS means. Run `python experiments/score_shape_sim.py --out /tmp/score_shape_simulation.json`.
   Report Chapter 10 gives coverage, power and design implications.
 - [Reference-score noise](reference_score_noise.py): a known-truth simulation
   illustrating the limitations of panel plug-in slope comparisons.
 - [Cochran's Q as a second summary](q_heterogeneity_sim.py): a known-truth
-  simulation on 1000 Genomes block LD, with three rules stated in the driver.
+  simulation on 1000 Genomes block LD, with four rules stated in the driver
+  (three before the full run, a fourth before the unequal-intercept arm).
   It asks whether a pooled statistic with its Q recovers cross-ancestry
   covariance, and whether within-ancestry Q corrects a cross-ancestry
   correlation for differences between cohorts. Requires the bigsnpr genotype
-  files. Run `python experiments/q_heterogeneity_sim.py --out report/q_heterogeneity_simulation.json`
-  (about 15 minutes); `--quick` uses chr22.
+  files. Run `python experiments/q_heterogeneity_sim.py --out /tmp/q_simulation.json`
+  (about an hour); `--quick` uses chr22.
 - [Asthma heterogeneity](gbmi_asthma_heterogeneity.py): the same two
   questions on the GBMI EUR and EAS releases. Exploratory; requires SciPy,
   the two GBMI files and the genome-wide score cache. Run
-  `python experiments/gbmi_asthma_heterogeneity.py --out report/asthma_heterogeneity.json`.
+  `python experiments/gbmi_asthma_heterogeneity.py --out /tmp/q_asthma.json`.
   Report Chapter 11 gives both sets of results.
+
+Write reruns to new paths: the JSON files under `report/` are the archived
+inputs of Figures 2–4 and Chapters 10–11, so keep new output separate from
+them (see [report/README.md](../report/README.md)).
 
 For the chromosome 22 genotype-based analysis, fetch the sources using
 `python scripts/fetch_1000g.py --maps 22 --chrom 22 --panel --build-cache 22`.

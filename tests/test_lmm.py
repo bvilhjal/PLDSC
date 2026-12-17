@@ -1,4 +1,5 @@
 import unittest
+from itertools import product
 
 import numpy as np
 
@@ -155,6 +156,94 @@ class MomentTests(unittest.TestCase):
         full = ld_scores(self.P, self.X)
         win = ld_scores(self.P, self.X, window_mask=mask.astype(float))
         self.assertTrue(np.all(win <= full + 1e-12))
+
+
+class UnequalInformationTests(unittest.TestCase):
+    """Regression tests for review findings P12 and T4."""
+
+    def test_residual_precision_is_invariant_to_covariate_units(self):
+        n = 8
+        u = np.arange(n) - (n - 1) / 2.0
+        u /= np.linalg.norm(u)
+        v = np.tile([1.0, -1.0], n // 2)
+        v -= u * (v @ u)
+        v /= np.linalg.norm(v)
+        X = (np.sqrt(n / 2.0) * (u + v))[:, None]
+        C = np.column_stack((np.ones(n), u))
+        rng = np.random.default_rng(19)
+        B = rng.standard_normal((n, 4))
+        V = 0.4 * (B @ B.T / 4.0) + 0.6 * np.eye(n)
+        for covariance in (np.eye(n), V):
+            reference = residual_precision(covariance, C)
+            scaled = residual_precision(covariance, C * np.array([1.0, 1e-8]))
+            np.testing.assert_allclose(scaled, reference, rtol=0, atol=1e-10)
+            self.assertLess(np.linalg.norm(scaled @ u), 1e-9)
+            if covariance is np.eye(n):
+                projector = np.eye(n) - C @ np.linalg.pinv(C)
+                expected_q = (X.T @ projector @ X).item()
+            else:
+                expected_q = (X.T @ reference @ X).item()
+            np.testing.assert_allclose((X.T @ scaled @ X).item(), expected_q,
+                                       rtol=0, atol=1e-10)
+
+    def test_fully_explained_variants_are_masked_not_normalized(self):
+        x = np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0])
+        x -= x.mean()
+        C = np.column_stack((np.ones(len(x)), x))
+        V = np.eye(len(x))
+        P = residual_precision(V, C)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            moment = oracle_moment(P, x[:, None], 0.1, V_true=V)[0]
+            score = ld_scores(P, x[:, None])[0]
+            inflation = null_inflation(P, x[:, None], V)[0]
+        self.assertTrue(np.isnan(moment))
+        self.assertTrue(np.isnan(score))
+        self.assertTrue(np.isnan(inflation))
+        rng = np.random.default_rng(23)
+        y = rng.standard_normal((len(x), 1))
+        y -= y.mean(axis=0)
+        self.assertTrue(np.isfinite(oracle_moment(P, y, 0.1, V_true=V)[0]))
+
+    def test_ldscores_weights_variants_by_causal_information(self):
+        rng = np.random.default_rng(29)
+        n = 9
+        B = rng.standard_normal((n, 4))
+        V = 0.4 * (B @ B.T / 4.0) + 0.6 * np.eye(n)
+        C = np.column_stack((np.ones(n), rng.standard_normal(n)))
+        X = rng.standard_normal((n, 4)) * np.array([0.2, 1.0, 3.0, 8.0])
+        P = residual_precision(V, C)
+        A = X.T @ P @ X
+        q = np.diag(A)
+        self.assertGreater(q.max() / q.min(), 10.0)
+        correlations = A / np.sqrt(np.outer(q, q))
+        expected = (correlations ** 2) @ q
+        obtained = ld_scores(P, X)
+        np.testing.assert_allclose(obtained, expected, rtol=0, atol=1e-12)
+        direct = np.array([np.sum((xj @ P @ X) ** 2) / (xj @ P @ xj)
+                           for xj in X.T])
+        np.testing.assert_allclose(obtained, direct, rtol=0, atol=1e-12)
+
+    def test_oracle_moment_with_unequal_q_matches_enumeration(self):
+        rng = np.random.default_rng(31)
+        n = 6
+        X = rng.standard_normal((n, 3)) * np.array([0.3, 1.0, 3.0])
+        X -= X.mean(axis=0)
+        B = rng.standard_normal((n, 4))
+        V = 0.3 * np.eye(n) + B @ B.T / 4.0
+        C = np.column_stack((np.ones(n), np.arange(n, dtype=float)))
+        P = residual_precision(V, C)
+        q = np.diag(X.T @ P @ X)
+        self.assertGreater(q.max() / q.min(), 2.0)
+        tau2 = 0.04
+        tau = np.sqrt(tau2)
+        signs = np.array(list(product([-1.0, 1.0], repeat=n + X.shape[1]))).T
+        Y = (X @ (tau * signs[:X.shape[1]])
+             + np.linalg.cholesky(V) @ signs[X.shape[1]:]
+             + C @ np.ones((C.shape[1], 1)))
+        expected = ((X.T @ P @ Y) ** 2 / q[:, None]).mean(axis=1)
+        np.testing.assert_allclose(oracle_moment(P, X, tau2), expected,
+                                   rtol=0, atol=1e-10)
+
 
 
 if __name__ == "__main__":

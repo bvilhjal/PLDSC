@@ -50,6 +50,10 @@ def _read_options(columns, n_eff):
     return options
 
 
+COLUMN_HELP = ("map an allelign field to a file column, FIELD=COLUMN (repeatable; unmapped fields "
+               "are auto-detected); FIELD is one of " + ", ".join(COLUMN_ALIASES))
+
+
 ANCESTRY_CAVEAT = (
     "Match the LD scores to the study design. For a GWAS combining ancestries, a single-population "
     "reference such as hm3-eur can change the scale of h2 and genetic covariance. The slope depends on "
@@ -77,12 +81,12 @@ def _parser():
                            epilog=ANCESTRY_CAVEAT)
         if analysis == "h2":
             p.add_argument("--sumstats", required=True, help="GWAS file (allelign formats or ldsc munge_sumstats SNP/A1/A2/N/Z), optionally gzip compressed")
-            p.add_argument("--column", action="append", type=_column, default=[], metavar="FIELD=COLUMN")
+            p.add_argument("--column", action="append", type=_column, default=[], metavar="FIELD=COLUMN", help=COLUMN_HELP)
             p.add_argument("--n-eff", type=float, help="constant effective N; overrides all file rows")
         else:
             for i in (1, 2):
                 p.add_argument(f"--sumstats{i}", required=True, help=f"GWAS file for trait {i}")
-                p.add_argument(f"--column{i}", action="append", type=_column, default=[], metavar="FIELD=COLUMN")
+                p.add_argument(f"--column{i}", action="append", type=_column, default=[], metavar="FIELD=COLUMN", help=COLUMN_HELP)
                 p.add_argument(f"--n-eff{i}", type=float, help=f"constant effective N for trait {i}")
         p.add_argument("--reference", help="sorted .bim or .pvar variant table")
         p.add_argument("--ld-scores", help=".npy vector in reference row order")
@@ -95,7 +99,8 @@ def _parser():
         p.add_argument("--n-blocks", type=int, help=f"jackknife blocks (default: {blocks}; 200 with --ldsc-compat)")
         p.add_argument("--ncores", type=int, default=1,
                        help="threads for the Numba jackknife (default 1; --ldsc-compat is serial)")
-        p.add_argument("--n-iter", type=int, default=2, help="weight updates (default: 2)")
+        p.add_argument("--n-iter", type=int, default=2,
+                       help="weight updates (default: 2; fixed at 2 with --ldsc-compat)")
         p.add_argument("--constrain-intercept", type=float, help="fixed intercept (cross-trait for rg)")
         p.add_argument("--min-n-ratio", type=float, default=0.7, help="minimum N relative to median (default: 0.7)")
         p.add_argument("--min-maf", type=float, default=0.01, help="minimum available MAF (default: 0.01)")
@@ -158,7 +163,9 @@ def _prepare_scores(args):
             try:
                 id_col, chr_col, pos_col, score_col = [names.index(name.lstrip("#").upper()) for name in wanted]
             except ValueError:
-                raise ValueError(f"{path}: score file must have the requested ID, chromosome, position and score columns") from None
+                raise ValueError(f"{path}: score file must have the requested ID, chromosome, position and "
+                                 f"score columns ({', '.join(wanted)}); name other columns with --id-column, "
+                                 "--chrom-column, --pos-column and --score-column") from None
             for line_no, line in enumerate(stream, 2):
                 fields = line.split()
                 if not fields:
@@ -368,9 +375,7 @@ def _run(args):
 
 def _ld_reference(args):
     reference = load_ld_reference(args.name)
-    record = {key: value for key, value in reference.provenance.items()
-              if key != "dropped_nonpositive_score_ids"}
-    return {"available": available_ld_references(), "reference": record,
+    return {"available": available_ld_references(), "reference": reference.provenance,
             "long_range_ld": reference.long_range_ld}
 
 

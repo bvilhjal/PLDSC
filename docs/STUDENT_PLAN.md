@@ -53,8 +53,9 @@ the same way.
 ## If you want a side question, the best-scoped unclaimed ones
 
 - **The local-adaptation power question at real M.**
-  `local_adaptation_channel.py` came back MARGINAL by its own pre-stated
-  rule (power 0.38 at N = 600, κ = 1); whether it has power at M ~ 10⁶
+  `local_adaptation_channel.py` fails its pre-stated power rule: single-phenotype
+  power is 0.077 for a moderate gradient at N = 600, κ = 1, and 0.199 at the
+  strongest setting; whether it has power at M ~ 10⁶
   "is untested, and is the open question". Compute-bound, no new theory.
 - **The per-PC inflation spectrum on real sumstats.**
   `detect_pc_inflation.py` works but was graded "largely Bhatia +

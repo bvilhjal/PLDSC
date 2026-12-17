@@ -95,3 +95,47 @@ def test_compat_nearly_flat_full_fit_or_deletion_keeps_the_slope(one_block):
         fit = ldsc_h2_compat(1. + .1 * ld / 100., ld, 1e5, m_snps=1e7, n_blocks=10, twostep=cutoff)
         np.testing.assert_allclose([fit.h2, fit.intercept, fit.h2_se, fit.intercept_se],
                                    [.1, 1., 0., 0.], atol=2e-7, rtol=0)
+
+
+def test_constant_marginal_does_not_identify_rg():
+    ell = np.arange(1., 1001.)
+    z = np.ones_like(ell)
+    fit = ldsc_rg_compat(z, z, ell, 1e5, 1e5, m_snps=1e6, n_blocks=4)
+    assert fit.h2 == (0., 0.)
+    assert np.isnan(fit.rg) and np.isnan(fit.rg_se)
+    # A small but nonzero slope is not a constant response.
+    z = np.sqrt(1. + 1e-14 * ell)
+    fit = ldsc_rg_compat(z, z, ell, 1e5, 1e5, m_snps=1e6, n_blocks=4)
+    assert min(fit.h2) > 0 and np.isfinite(fit.rg_se)
+
+
+def test_constant_retained_marginal_invalidates_rg_se():
+    ell = np.tile([1., 2.], 6)
+    z1 = np.ones_like(ell)
+    z1[1:4:2] = 1.25  # Dropping the first block leaves chi-square exactly one.
+    z2 = np.sqrt(1. + .2 * ell)
+    fit = ldsc_rg_compat(z1, z2, ell, 1e5, 1e5, m_snps=1e5, n_blocks=3)
+    assert np.isfinite(fit.rg) and np.isnan(fit.rg_se)
+    # The marginal delete slopes are 0, 9/32, 9/32.
+    assert fit.h2_se[0] == pytest.approx(3/16)
+
+
+def test_constant_cross_response_respects_two_step_rows():
+    ell = np.arange(1., 13.)
+    z1 = np.tile([8., .5, 1., 2.], 3)
+    # The cross response is constant, but only nine rows enter step one.
+    kw = dict(m_snps=1e5, twostep=30)
+    fit = ldsc_rg_compat(z1, 1/z1, ell, 1e5, 1e5, n_blocks=5, **kw)
+    assert (fit.gcov, fit.gcov_intercept, fit.gcov_se) == (0., 1., 0.)
+    with pytest.raises(ValueError, match="More blocks"):
+        ldsc_rg_compat(z1, 1/z1, ell, 1e5, 1e5, n_blocks=10, **kw)
+
+
+def test_zero_trait_with_fixed_zero_cross_intercept():
+    ell = np.arange(1., 13.)
+    z = np.zeros_like(ell)
+    with np.errstate(all="raise"):
+        fit = ldsc_rg_compat(z, np.sqrt(1. + .2 * ell), ell, 1e5, 1e5,
+                             m_snps=1e5, n_blocks=3, constrain_intercept=0.)
+    assert fit.h2[0] == fit.gcov == fit.gcov_se == 0.
+    assert np.isnan(fit.rg) and np.isnan(fit.rg_se)

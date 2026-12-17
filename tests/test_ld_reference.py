@@ -112,8 +112,8 @@ def test_cli_ld_reference_describes_the_bundle():
     assert out["long_range_ld"]["n_dropped"] > 0
 
 
-@pytest.fixture
-def bundled_gwas(tmp_path):
+@pytest.fixture(scope="module")
+def bundled_gwas(tmp_path_factory):
     reference = load_ld_reference("hm3-eur")
     rng = np.random.default_rng(417)
     variants_all = reference.variants
@@ -131,17 +131,29 @@ def bundled_gwas(tmp_path):
         variants.id[keep], variants.chrom[keep], variants.pos[keep],
         variants.a1[keep], variants.a2[keep], z * 0.01, np.full(keep.size, 0.01),
         np.full(keep.size, 50_000.0), reference.maf[keep], np.ones(keep.size))
+    tmp_path = tmp_path_factory.mktemp("bundled_gwas")
     path = tmp_path / "trait.tsv.gz"
     allelign.write_sumstats(path, ss)
     return reference, path
 
 
-def test_cli_ld_reference_fit_matches_python(bundled_gwas):
+@pytest.fixture(scope="module")
+def bundled_h2_result(bundled_gwas):
     reference, path = bundled_gwas
     run = _command("h2", "--sumstats", path, "--ld-reference", "hm3-eur",
                    "--n-blocks", "8", "--no-chi2-cap", "--allow-low-coverage")
     assert run.returncode == 0, run.stderr
-    out = json.loads(run.stdout)
+    return reference, path, json.loads(run.stdout)
+
+
+def test_bundled_fixtures_are_shared_at_module_scope():
+    fixtures = globals()
+    assert fixtures["bundled_gwas"]._fixture_function_marker.scope == "module"
+    assert fixtures["bundled_h2_result"]._fixture_function_marker.scope == "module"
+
+
+def test_cli_ld_reference_fit_matches_python(bundled_h2_result):
+    reference, path, out = bundled_h2_result
     expected = ldsc_h2_sumstats(path, reference.variants, reference.scores,
                                 m_snps=reference.m_snps, n_blocks=8, chi2_cap=False)
     assert out["estimate"]["h2"] == pytest.approx(expected.estimate.h2)
@@ -161,13 +173,13 @@ def test_cli_ld_reference_conflicts_with_explicit_inputs(bundled_gwas, tmp_path)
     assert run.returncode == 2 and "unknown LD reference" in run.stderr
 
 
-def test_cli_m_snps_overrides_the_bundled_count(bundled_gwas):
-    reference, path = bundled_gwas
-    runs = [_command("h2", "--sumstats", path, "--ld-reference", "hm3-eur",
-                     "--n-blocks", "8", "--no-chi2-cap", "--allow-low-coverage", *extra)
-            for extra in ((), ("--m-snps", reference.m_snps_5_50))]
-    assert all(run.returncode == 0 for run in runs), [run.stderr for run in runs]
-    bundled, common = (json.loads(run.stdout) for run in runs)
+def test_cli_m_snps_overrides_the_bundled_count(bundled_h2_result):
+    reference, path, bundled = bundled_h2_result
+    run = _command("h2", "--sumstats", path, "--ld-reference", "hm3-eur",
+                   "--n-blocks", "8", "--no-chi2-cap", "--allow-low-coverage",
+                   "--m-snps", reference.m_snps_5_50)
+    assert run.returncode == 0, run.stderr
+    common = json.loads(run.stdout)
     assert bundled["inputs"]["ld_reference"]["m_snps"] == "bundled"
     assert common["inputs"]["ld_reference"]["m_snps"] == "--m-snps"
     assert common["options"]["m_snps"] == reference.m_snps_5_50

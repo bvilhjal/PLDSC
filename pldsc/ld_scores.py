@@ -20,6 +20,81 @@ def _int8_sumsq(a, out):
         out[i] = total
 
 
+@_jit
+def _int8_valid_tiled(a):
+    n = a.shape[0]
+    b = 64
+    for i0 in range(0, n, b):
+        i1 = min(i0 + b, n)
+        m1 = i1 - i0
+        for j0 in range(i0, n, b):
+            j1 = min(j0 + b, n)
+            m2 = j1 - j0
+            for r in range(m1):
+                for c in range(m2):
+                    x = a[i0 + r, j0 + c]
+                    if x < -127 or x != a[j0 + c, i0 + r]:
+                        return False
+    return True
+
+
+@_jit
+def _float_valid_tiled(a):
+    n = a.shape[0]
+    b = 64
+    lim = 1.0 + 2e-5
+    atol = 2e-5
+    for i0 in range(0, n, b):
+        i1 = min(i0 + b, n)
+        m1 = i1 - i0
+        for j0 in range(i0, n, b):
+            j1 = min(j0 + b, n)
+            m2 = j1 - j0
+            for r in range(m1):
+                for c in range(m2):
+                    x = a[i0 + r, j0 + c]
+                    y = a[j0 + c, i0 + r]
+                    if not (-lim <= x <= lim) or not (-lim <= y <= lim):
+                        return False
+                    if abs(x - y) > atol + atol * min(abs(x), abs(y)):
+                        return False
+    return True
+
+
+def _int8_valid_numpy(a):
+    k = a.shape[0]
+    row_count = max(1, min(512, (8 << 20) // (8 * k)))
+    for start in range(0, k, row_count):
+        rows = a[start:start + row_count]
+        transpose = a[:, start:start + row_count].T
+        if rows.min() < -_Q8 or not np.array_equal(rows, transpose):
+            return False
+    return True
+
+
+def _float_valid_numpy(a):
+    k = a.shape[0]
+    row_count = max(1, min(512, (8 << 20) // (8 * k)))
+    for start in range(0, k, row_count):
+        rows = a[start:start + row_count]
+        transpose = a[:, start:start + row_count].T
+        if not (np.all(np.isfinite(rows))
+                and np.max(np.abs(rows.astype(float))) <= 1.0 + 2e-5
+                and np.allclose(rows, transpose, atol=2e-5, rtol=2e-5)):
+            return False
+    return True
+
+
+def _dense_block_valid(a):
+    if a.dtype == np.int8:
+        if HAVE_NUMBA and a.flags.c_contiguous:
+            return bool(_int8_valid_tiled(a))
+        return _int8_valid_numpy(a)
+    if a.dtype in (np.float32, np.float64) and HAVE_NUMBA and a.flags.c_contiguous:
+        return bool(_float_valid_tiled(a))
+    return _float_valid_numpy(a)
+
+
 def _row_sumsq(a):
     a = np.asarray(a)
     if HAVE_NUMBA and a.dtype == np.int8 and a.flags.c_contiguous:
@@ -100,7 +175,8 @@ def _lowrank_ld_scores(R):
 def ld_scores(blocks, *, n_ref=None):
     """LD scores from a dense LD matrix or indexed, disjoint LD blocks.
 
-    Blocks are ``(matrix_or_LowRankLD, indices)`` pairs covering 0..M-1.
+    Blocks are ``(matrix_or_LowRankLD, indices)`` pairs covering 0..M-1;
+    a bare dense matrix may be passed instead of a one-block list.
     Dense int8 blocks represent correlations scaled by 127; floating matrices
     contain correlations directly. A LowRankLD or LDpred3 LowRankLD factor is
     contracted without forming its dense matrix. Scores omit between-block LD.
@@ -157,19 +233,8 @@ def ld_scores(blocks, *, n_ref=None):
                 raise ValueError("dense LD block must be a square float or int8 matrix")
             quantized = arr.dtype == np.int8
             scale = 1.0 / _Q8 if quantized else 1.0
-            row_count = max(1, min(512, (8 << 20) // (8 * k)))
-            for start in range(0, k, row_count):
-                rows = arr[start:start + row_count]
-                transpose = arr[:, start:start + row_count].T
-                if quantized:
-                    # The encoded range is [-127, 127], and the symmetry
-                    # tolerance is smaller than one quantization step.
-                    valid = rows.min() >= -_Q8 and np.array_equal(rows, transpose)
-                else:
-                    valid = (np.all(np.isfinite(rows)) and np.max(np.abs(rows.astype(float))) <= 1.0 + 2e-5
-                             and np.allclose(rows, transpose, atol=2e-5, rtol=2e-5))
-                if not valid:
-                    raise ValueError("dense LD block must be finite, symmetric and bounded")
+            if not _dense_block_valid(arr):
+                raise ValueError("dense LD block must be finite, symmetric and bounded")
             if not np.allclose(np.diag(arr) * scale, 1.0, atol=2e-5, rtol=2e-5):
                 raise ValueError("dense LD block must have unit diagonal")
             score = _row_sumsq(arr) * scale**2

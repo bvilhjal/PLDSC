@@ -1,10 +1,12 @@
 """The GBMI asthma casualty: rho from the ancestry metas, then h2 on two scores (STRATEGY step 3)
 
 GBMI estimated SNP-heritability from its all-biobank meta-analyses with LDSC
-and UK Biobank (European) LD scores. Asthma: h2_SNP = 0.085 on the liability
-scale, with population prevalence set to the pooled sample prevalence
-(Tsuo et al. 2022, doi 10.1016/j.xgen.2022.100212, citing the GBMI flagship
-paper's Table S9, doi 10.1016/j.xgen.2022.100192). This script compares
+and UK Biobank (European) LD scores. Asthma: h2_SNP = 0.0867 on the liability
+scale, on 153,763 cases and 1,647,022 controls (Zhou et al. 2022, Table S9,
+doi 10.1016/j.xgen.2022.100192). The 0.085 quoted by Tsuo et al. 2022
+(doi 10.1016/j.xgen.2022.100212, reference 56) is the SBayesS estimate of
+Wang et al. (doi 10.1016/j.xgen.2022.100241). The population prevalence is the
+pooled sample prevalence, 0.0854. This script compares
 heritability estimates using EUR and meta LD scores on the real asthma meta.
 It estimates rho from GBMI's single-ancestry
 metas, as STRATEGY step 3 asks, instead of bracketing it.
@@ -70,7 +72,7 @@ Pre-stated rules:
 Everything else is descriptive: per-stratum h2, the full rho matrix, the
 rho brackets, the ALL-file coverage check (strata N summed over the ALL N),
 the N_j = sum-of-strata row, and the liability-scale comparison with GBMI's
-0.085. That comparison cannot be exact. GBMI's LD scores were UKB-based and
+0.0867. That comparison cannot be exact. GBMI's LD scores were UKB-based and
 denser, and its N convention is not stated.
 
 Run:  python -I experiments/gbmi_asthma_casualty.py
@@ -95,7 +97,7 @@ regression SNPs. Strata N sum to the ALL N (median ratio 1.011).
 Post hoc (Table C4): the composition-weighted mean of the per-stratum h2,
 each on its own ancestry's score, is 0.154 (SE 0.012). That matches h2_meta
 (0.156) and is 14% above GBMI's method on the same scores (0.133). GBMI's
-0.085 is not comparable to 0.133: the LD scores differ (UKB, denser) and
+0.0867 is not comparable to 0.133: the LD scores differ (UKB, denser) and
 GBMI's N convention is unstated. These results do not establish calibration
 of either score against the true heritability.
 """
@@ -137,7 +139,7 @@ SHA256 = {                          # the 2026-10-08 download, recorded before t
 ANC = GK.ANCESTRIES                 # EUR AFR EAS SAS AMR (score-cache order)
 E = 0
 N_CASES, N_TOTAL = 153_763, 153_763 + 1_647_022
-H2_GBMI = 0.085
+H2_GBMI = 0.0867
 Z_MIN = 4.0
 RHO_BRACKET = (0.6, 0.8, 1.0)
 N_BLOCKS = 200

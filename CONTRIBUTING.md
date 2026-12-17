@@ -14,8 +14,9 @@ first. Add the `plot` extra when working on plots.
 
 ## Checks
 
-CI tests Python 3.11, 3.13 and 3.14, with an explicitly pinned allelign
-revision. Run its lint and test checks from the repository root:
+CI tests Python 3.10 (one of its two legs on NumPy 1.x), 3.11, 3.13 and 3.14,
+with an explicitly pinned allelign revision. Run its lint and test checks from
+the repository root:
 
 ```bash
 ruff check .
@@ -46,7 +47,8 @@ Genomes phase-3 sources used in the recorded results:
 python scripts/fetch_1000g.py --maps 22 --chrom 22 --panel --build-cache 22
 ```
 
-The script uses the S3 `v5a` mirror and checks the recorded SHA-256 digests;
+The script verifies the S3 `v5a` files by MD5 and the EBI `v5b` fallback by size
+(and SHA-256 for chr22, whose recorded results came from the `v5b` file);
 other experiments may require additional data. Record the source, inputs,
 configuration, seed and outcome for new experiments, including failed
 pre-stated gates. Preserve results and distinguish observed performance from

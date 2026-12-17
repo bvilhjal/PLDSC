@@ -6,13 +6,13 @@ the SAME top structure axis u_1, and regress z_j^2 on
 
     [ 1 ,  corr(x_j,u_1)^2 ,  corr(x_j,u_1)^2 * ell_j^local ] .
 
-The DIRECTIONAL genetic model and the ENVIRONMENTAL model are ALIASED: both are
-rank-1 along u_1, so z_j^2 is pure corr(x_j,u_1)^2 with NO local-LD interaction --
-structure-only second moments cannot tell them apart (the identifiability limit).
-The HETEROSCEDASTIC genetic model rides on local LD, so it leaves a nonzero
-corr^2 x ell^local interaction that the environmental shift lacks -- i.e. that
-part of genuine ancestry-aligned heritability IS identifiable, via the local
-channel. This is the scope boundary of the limit.
+A shift along a PC can have either genetic or environmental origin. Simulate
+the genetic shift by projecting the PC onto the target genotypes. With
+sample-RMS scaling and matched amplitude, the two shifts give proportional
+target scores before rescaling and identical signal after it. Compare an
+alternative with loading-dependent effect variance. Here the interaction t
+describes the mean response over draws. See local_adaptation_channel.py for
+single-phenotype rejection rates.
 
 Run:  python experiments/identifiability_aliasing.py
 """
@@ -25,7 +25,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pldsc.simulate import simulate_admixture, standardize  # noqa: E402
+from pldsc.simulate import simulate_admixture  # noqa: E402
 
 SEED = 20260718
 
@@ -45,10 +45,7 @@ def zscores(X, Y):
 
 
 def fit3(c2, Llocal_c, z2):
-    """Regress z2 on [1, corr^2, corr^2 * (ell^local - mean)]; the CENTERED local
-    factor makes the interaction regressor ~orthogonal to corr^2 (removes the
-    spurious collinearity-driven interaction). Return b[corr^2], b[interaction],
-    and t for the interaction."""
+    """Fit the squared loading and its interaction with centred local LD."""
     inter = c2 * Llocal_c
     A = np.column_stack([np.ones_like(c2), c2, inter])
     coef, *_ = np.linalg.lstsq(A, z2, rcond=None)
@@ -67,9 +64,9 @@ def main():
     keep = G.var(0) > 0
     G, chrom = G[:, keep], chrom[keep]
     N = G.shape[0]
-    Xall = standardize(G)
+    Xall = (G - G.mean(0)) / G.std(0)
     tgt = chrom == 0
-    Xc = standardize(G[:, tgt])
+    Xc = Xall[:, tgt]
     Mc = Xc.shape[1]
 
     # top structure axis from the full GRM
@@ -80,7 +77,7 @@ def main():
     c2 = c1 ** 2
     Llocal = windowed_ldscore(Xc)
 
-    Llocal_c = Llocal - Llocal.mean()          # centered local factor (orthogonalize)
+    Llocal_c = Llocal - Llocal.mean()
     reps = 8000
 
     def run_model(direction=None, het_w=None, target_chi2=2.5):
@@ -94,7 +91,7 @@ def main():
             Gsig = Xc @ Bh
             Gsig = Gsig / Gsig.std(0, keepdims=True)          # unit-var per rep
         else:
-            Gsig = (direction / direction.std())[:, None] * np.ones((1, reps))
+            Gsig = (direction / direction.std())[:, None]
         # calibrate amplitude a so mean_j E[z_j^2] ~= target_chi2
         Ei = rloc.standard_normal((N, reps))
         # find a by matching: z = a*Xc^T Gsig_dir + noise; grid is overkill, solve
@@ -119,26 +116,14 @@ def main():
 
     print("Structure-aliasing illustration (report Appendix C.14), amplitude-matched")
     print(f"seed={SEED} bitgen=PCG64  N={N} target SNPs={Mc} lambda1={w[-1]:.1f}")
-    print("interaction regressor uses CENTERED ell^local (orthogonalized vs corr^2)\n")
+    print("Sample-RMS genotypes, centred local LD, mean response over 8000 draws\n")
     print(f"  {'model':34s} {'meanChi2':>8s} {'b[corr^2]':>10s} {'t[corr^2 x local]':>18s}")
     print(f"  {'(A) environmental axis shift':34s} {mA:8.2f} {bA:10.2f} {tA:18.2f}")
     print(f"  {'(B) directional genetic (rank-1)':34s} {mB:8.2f} {bB:10.2f} {tB:18.2f}")
     print(f"  {'(C) heteroscedastic-along-axis':34s} {mC:8.2f} {bC:10.2f} {tC:18.2f}")
     print()
-    print("Reading (amplitude-matched, so numbers are comparable):")
-    print("- (A) env and (B) directional genetic are IDENTICAL to 2 dp -- exact")
-    print("  aliasing. (B) is a genuine GENETIC effect (SNP effects producing a")
-    print("  phenotype along the ancestry axis), yet it and an environmental axis")
-    print("  shift produce the same structure-only statistics: no moment separates")
-    print("  them. This is the identifiability limit. (Their shared nonzero local")
-    print("  interaction is a finite-sample orthogonalization residual, IDENTICAL in")
-    print("  both, so it is not a distinguishing feature.)")
-    print("- (C) heteroscedastic-along-axis genetic signal loads LESS on pure corr^2")
-    print("  and leaves a LARGER corr^2 x ell^local interaction -- it rides on local")
-    print("  LD, so that part IS identifiable via the local channel.")
-    print("Scope of the limit: the rank-1 directional component is aliased (every")
-    print("structure-only correction co-attenuates it); the LD-borne heteroscedastic")
-    print("component is not. Matches report Appendix C.14.")
+    print("ENV and DIR share the same target projection after amplitude matching.")
+    print("The interaction t describes the mean response on this panel.")
 
 
 if __name__ == "__main__":

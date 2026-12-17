@@ -290,6 +290,9 @@ Verdicts
      liability scale (K = 0.0854): h2_EUR 0.133, h2_meta 0.156; GBMI reported 0.085
   bracket 0.9013468239356262: C1 practice note (|diff| = 1.8 SE); C2 observed ratio 0.861 vs kappa 0.858 -> consistent
      liability scale (K = 0.0854): h2_EUR 0.133, h2_meta 0.154; GBMI reported 0.085
+  [2026-12-17 note: GBMI's LDSC liability estimate for asthma is 0.0867 (Zhou et al. 2022, Table S9,
+   doi 10.1016/j.xgen.2022.100192); the 0.085 quoted by Tsuo et al. is the SBayesS estimate of
+   Wang et al. (doi 10.1016/j.xgen.2022.100241). K = 0.0854 is the pooled sample case fraction.]
 total 133s
 
 Effect-model sensitivity on chromosome 22

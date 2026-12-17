@@ -3,6 +3,8 @@
 import allelign
 import pytest
 
+from pldsc.sumstats import read_ldsc_munged
+
 from pldsc.sumstats import _read
 
 
@@ -66,3 +68,79 @@ def test_munged_reader_requires_match_keys_and_a_clear_effective_size(tmp_path):
     ss = _read(path, {"n_eff": "NEFF"})
     assert ss.n_eff.tolist() == [2000] and ss.pos.tolist() == [120]
     assert ss.parse_log["n_eff_source"] == "column:neff"
+
+
+def _empty_fit_inputs(tmp_path, m=40):
+    """A reference of m variants and LD scores for it."""
+    import numpy as np
+    ids = [f"rs{i}" for i in range(m)]
+    pos = [1_000_000 + 1000 * i for i in range(m)]
+    bim = tmp_path / "reference.bim"
+    bim.write_text("".join(f"1\t{ids[i]}\t0\t{pos[i]}\tA\tC\n" for i in range(m)))
+    return bim, np.linspace(1.0, 4.0, m), ids, pos
+
+
+def _gwas(path, ids, pos, *, shift=0, se=0.01, beta=0.05):
+    """A GWAS file; omit SE to have QC remove every row."""
+    columns = {"SNP": ids, "CHR": ["1"] * len(ids), "POS": [p + shift for p in pos],
+               "A1": ["A"] * len(ids), "A2": ["C"] * len(ids), "BETA": [beta] * len(ids),
+               "N": [20000] * len(ids)}
+    if se is not None:
+        columns["SE"] = [se] * len(ids)
+    path.write_text("\t".join(columns) + "\n" + "".join(
+        "\t".join(str(columns[key][i]) for key in columns) + "\n" for i in range(len(ids))))
+    return path
+
+
+def test_empty_fit_reports_the_qc_counts_and_the_coverage_reason(tmp_path):
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    shifted = _gwas(tmp_path / "shifted.tsv", ids, pos, shift=1)
+    good = _gwas(tmp_path / "good.tsv", ids, pos)
+    with pytest.raises(ValueError, match="build_mismatch") as caught:
+        ldsc_h2_sumstats(shifted, bim, ell, m_snps=len(ids), n_blocks=8)
+    assert "no variant survived QC and alignment" in str(caught.value)
+    assert "alignment matched 0 of 40 offered rows" in str(caught.value)
+    assert "vs reference" in str(caught.value)          # an example unmatched row
+    with pytest.raises(ValueError, match="shifted.tsv.*build_mismatch"):
+        ldsc_rg_sumstats(good, shifted, bim, ell, m_snps=len(ids), n_blocks=8)
+    no_se = _gwas(tmp_path / "no_se.tsv", ids, pos, se=None)
+    with pytest.raises(ValueError, match="nonfinite=40") as caught:
+        ldsc_h2_sumstats(no_se, bim, ell, m_snps=len(ids), n_blocks=8)
+    assert "40 rows read, 0 kept by QC" in str(caught.value)
+    with pytest.raises(ValueError, match="no_se.tsv.*nonfinite=40"):
+        ldsc_rg_sumstats(good, no_se, bim, ell, m_snps=len(ids), n_blocks=8)
+
+
+def test_empty_fit_separates_the_chi_square_cap_from_qc_and_alignment(tmp_path):
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    loud = _gwas(tmp_path / "loud.tsv", ids, pos, beta=0.5, se=0.005)   # z = 100, over the cap
+    with pytest.raises(ValueError, match="chi-square cap removed all 40 aligned variants") as caught:
+        ldsc_h2_sumstats(loud, bim, ell, m_snps=len(ids), n_blocks=8)
+    assert "chi2_cap=False" in str(caught.value)
+    with pytest.raises(ValueError, match="both traits.*chi-square cap removed all 40"):
+        ldsc_rg_sumstats(loud, loud, bim, ell, m_snps=len(ids), n_blocks=8)
+    fit = ldsc_h2_sumstats(loud, bim, ell, m_snps=len(ids), n_blocks=8, chi2_cap=False)
+    assert len(fit.reference_index) == 40 and fit.n_chi2_dropped == 0
+
+
+def test_ordinary_reader_refuses_several_effective_n_columns(tmp_path):
+    path = tmp_path / "two_sizes.tsv"
+    path.write_text("SNP A1 A2 BETA SE N NEFF all_inv_var_meta_effective\n"
+                    "rs1 A C 0.2 0.1 4000 2000 500\n")
+    with pytest.raises(ValueError, match=r"multiple effective N columns \(NEFF, all_inv_var_meta_effective\)"):
+        _read(path, None)
+    assert _read(path, {"n_eff": "NEFF"}).n_eff.tolist() == [2000.0]
+    assert _read(path, {"n_eff": 4000.0}).n_eff.tolist() == [4000.0]
+    munged = tmp_path / "two_sizes_z.tsv"
+    munged.write_text("SNP A1 A2 N NEFF all_inv_var_meta_effective Z\n"
+                      "rs1 A C 4000 2000 500 2.0\n")
+    with pytest.raises(ValueError, match="multiple effective N columns"):
+        read_ldsc_munged(munged)
+    assert _read(path, {"n_eff": 4000.0}).n_eff.tolist() == [4000.0]
+    # The HGI conversion still applies when its column is the only effective size.
+    only = tmp_path / "hgi.tsv"
+    only.write_text("SNP A1 A2 BETA SE N all_inv_var_meta_effective\n"
+                    "rs1 A C 0.2 0.1 4000 500\n")
+    assert _read(only, None).n_eff.tolist() == [2000.0]

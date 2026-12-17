@@ -4,7 +4,7 @@ This appendix records the directions considered, what decided each and the prior
 
 \section{E.1 Why the estimator line was archived}\label{e-estimator-line}
 
-PLDSC's first line (\(P_c\), the mixed-model-matched LD score, the within-family angle, a theory note) sought a better estimator of \(h^2\) under structure. That framing has a computed ceiling: the structure share of the windowed LD score is about 0\% in single-ancestry and 17--29\% in multi-ancestry panels, and where it is large the top two to ten eigenvectors carry 92--95\% of what \(P_c\) removes (Section D.15, B3). The kill-tests of Sections D.5, D.10 and D.12 met the same ceiling (Chapter 7). The constructions were graded partial or occupied (Section E.4); the measurements were not refuted. The review of 25 July 2026 therefore asked what the field computes wrongly, and by how much; Chapters 2--6 ask it of the LD reference.
+We asked whether matching the LD score to the mixed model improves estimation of \(h^2\) under structure. In the simulation of Section D.5, scores within \(\pm2\) cM adjusted for two LOCO PCs recovered the baseline slope at \(F_{ST}=0.15\). The real-panel comparison in Section D.15 (B3) measures a different quantity. With the chromosome 22 GRM in the full panel, projecting two PCs reproduced 93.0\% of the reduction in mean score under \(P_c\) over all chromosome 22 pairs, but only 43.8\% within \(\pm250\) kb. These comparisons alone cannot establish how the fitted slopes change. Chapters 2--6 examine the choice of LD reference.
 
 \section{E.2 Four directions and their gates}\label{e-four-directions}
 
@@ -16,7 +16,7 @@ Direction & Outcome \\
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-D1. (a) Whether stratification leaks into the S-LDSC enrichment \(\tau_C\) of ancestry-correlated annotations, and (b) whether adding the raw loading fixes it & Survives, narrowed: the largest baseline-LD v2.2 correlation with PC loadings was 0.12 (LLD\_AFR, predicted allele age); mainstream annotations reached at most 0.055 (Section D.21). Test (b) was not run at scale. \\
+D1. (a) Whether stratification leaks into the S-LDSC enrichment \(\tau_C\) of ancestry-correlated annotations, and (b) whether adding the raw loading fixes it & Survives, narrowed: with squared PC correlations, only background selection (0.281) and MAF-adjusted LLD\_AFR (0.104) of 96 baseline-LD v2.2 annotations exceeded 0.10; predicted allele age reached 0.066 (Section D.21). Test (b) was not run at scale. \\
 D2. Can LD-panel relatedness shift the intercept? & The 14 December 2026 rerun gave PC-adjusted dimension ratios of 0.80 (EUR), 0.86 (AFR), 0.88 (AMR) and 0.55 (full). On chr22 the absolute intercept shift was 0.005--0.007 at an imposed slope of 0.05 and 0.033--0.044 at 0.3 (Sections D.19--D.20). We retained the intercept caveat. \\
 D3. Auditing EUR-panel LD scores on multi-ancestry data & Became Chapters 2--6. \\
 D4. The minimal anchor identifying mate choice or nurture (Appendix C.15) & Not pursued: high prior-art risk (Border 2022, Kong 2018, Young 2018, DONUTS, DGREML). \\
@@ -35,12 +35,12 @@ Nuisance & Magnitude & Moment & Remedy \\
 \bottomrule\noalign{}
 \endlastfoot
 Panel relatedness & Up to 18.9 LD-score units at 2,000 SNPs (16-sibling design) & Intercept & Unrelated panels, or denominator \(N_{\rm eff}-1\) (Appendix C.10.1) \\
-Population structure & \(O(1)\) in \(N\), but about 0\% (EUR) to 29\% (multi-ancestry) of the windowed score at \(\pm1\) cM & Slope & Cov-LDSC; a handful of PCs \\
+Population structure & Rotating LOCO, \(\pm1\) cM, chromosomes 10, 21 and 22. Share of mean score \(-0.1\)\% in EUR and 31.1\% in the full panel & Slope & Check PC adjustment in the study design (Section D.5) \\
 \end{longtable}
 
-The windowed share depends on window width and unit: 29.3\% at \(\pm1\) cM (Chapter 8) and 17\% at \(\pm250\) kb (Sections D.15, D.17).
+For the full panel, the LOCO arm of B2 used chromosomes 21 and 10 to build the GRM and gave a 19.5\% share on chromosome 22 within \(\pm250\) kb. The rotating analysis in Table E.2 also changed the target set and thinned the GRM variants further (Section D.17). We cannot attribute the difference to window width alone.
 
-The survey scoped four questions (how much of real LD and of real GWAS inflation is structure, and whether correcting it changes a published conclusion) and ran only the first (Sections D.14--D.15, D.17; engine \texttt{pldsc/genome.py}, Appendix C.14, Eq.~D2). Every real-data run uses LOCO, since an in-chromosome GRM also removes genuine local LD (Chapter 8).
+The survey measured changes in LD scores. It did not estimate how much GWAS inflation they explain or whether they change a published conclusion. The pilot (Section D.14) and B1, B3--B6 (Section D.15) used the target chromosome for the GRM. B2 compared this choice with LOCO. Only B2's LOCO arm and the rotating analysis excluded the target chromosome from the GRM.
 
 \section{E.4 Prior art for the estimator line}\label{e-prior-art}
 
@@ -57,7 +57,7 @@ Claim & Verdict & Closest prior art \\
 Spectral LD-score identity as an organizing device (Appendix C.14) & Partial & \href{https://doi.org/10.1101/211821}{de Vlaming et al. 2017} (GRM-PC view); \href{https://doi.org/10.1016/j.ajhg.2022.03.013}{LDER} (spectral LDSC) \\
 Cov-LDSC, WhiLD, the PC score and \(P_c\) as one ladder & Partial; premise falsified & \href{https://doi.org/10.1038/hdy.2011.73}{Mangin et al. 2012} (already GLS-whitened); \href{https://doi.org/10.1214/17-AOAS1052}{MQS} (unified estimators) \\
 LD corrections co-attenuate real ancestry-aligned \(h^2\) & Occupied & \href{https://doi.org/10.1093/genetics/iyaf100}{Huang et al. 2025} (cov-LDSC, GREML, HE); \href{https://doi.org/10.1073/pnas.2525790123}{Sotoudeh et al. 2026} (first moment) \\
-\(P_c\) whitener matched to a LOCO-LMM score & Partial & Not in print, but Mangin 2012 pre-empts the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} generic GLS-LDSC \\
+LD in the \(P_c\) metric of a LOCO mixed model & Partial & Not in print, but Mangin 2012 pre-empts the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} generic GLS-LDSC \\
 \end{longtable}
 
-The thin results are Mangin's GLS operator carried to LD scores with a LOCO-LMM-matched covariance, which collapses to about cov-LDSC in the windowed regime, and the exact single-regressor aliasing identity for the marginal second moment, whose corollary is Huang 2025's. The sweep also credited \href{https://doi.org/10.1038/s41437-017-0023-4}{Mathew et al.\ 2018} and Ma and Dicker 2019; \href{https://doi.org/10.1093/genetics/iyaf009}{Bercovich et al.\ 2025} did not change the verdict. Multi-ancestry prior art is in Section B.8.
+We applied Mangin's GLS operator to LD scores with a LOCO covariance. In the \(\pm2\) cM simulation of Section D.5, the matched score and two-PC adjustment gave similar slope ratios at \(F_{ST}=0.15\). The single-regressor aliasing identity for the marginal second moment has Huang 2025's result as a corollary. The sweep also credited \href{https://doi.org/10.1038/s41437-017-0023-4}{Mathew et al.\ 2018} and Ma and Dicker 2019; \href{https://doi.org/10.1093/genetics/iyaf009}{Bercovich et al.\ 2025} did not change the verdict. Multi-ancestry prior art is in Section B.8.

@@ -1,0 +1,150 @@
+"""Numerical and input boundaries shared by the windowed LD scores."""
+
+import numpy as np
+import pytest
+
+from pldsc import (cross_ancestry_ld_scores, local_ld_scores, meta_ld_scores,
+                   meta_weights, pooled_ld_scores, residualize_genotypes,
+                   single_reference_bias)
+from pldsc.multiancestry import _unit_columns
+
+
+@pytest.mark.parametrize("both", [False, True])
+def test_near_fixed_dosage_matches_ivw_in_both_codings(both):
+    n = 500
+    groups = np.repeat([0, 1], n)
+    G = np.full((2 * n, 1), 2, dtype=np.float32)
+    G[0] = np.nextafter(np.float32(2), np.float32(0))
+    if both:
+        G[n] = G[0]
+    for X in (G, 2 - G):
+        s = cross_ancestry_ld_scores([X[:n], X[n:]], [0], finite_sample_correction=False)
+        omega, nj = meta_weights([n, n], s.available, variances=s.variances, scheme="ivw")
+        expected = nj * meta_ld_scores(s, omega) / len(X)
+        np.testing.assert_allclose(expected, 1 if both else .5, rtol=1e-12)
+        for C in (groups, 10000 + groups, 1e-17 * groups, np.column_stack((groups, 1 - groups))):
+            got = pooled_ld_scores(X, groups, [0], covariates=C)
+            np.testing.assert_allclose(got, expected, rtol=1e-12)
+
+
+def test_group_span_with_extra_covariate_and_partial_adjustment():
+    g = np.repeat([0, 1], 10)
+    x = np.arange(len(g)) % 5
+    # Neither covariate alone is a group indicator. Their difference is.
+    C = np.column_stack((x, x + g))
+    G = np.full((len(g), 1), 2.)
+    G[0] -= 1e-7
+    a = pooled_ld_scores(G, g, [0], covariates=C)
+    b = pooled_ld_scores(2 - G, g, [0], covariates=C)
+    np.testing.assert_allclose(a, b, rtol=1e-12)
+
+    # With partial adjustment MA11 still uses the raw causal dosage.
+    X = (x + g).astype(float)[:, None]
+    t = residualize_genotypes(X, x).ravel()
+    t /= np.linalg.norm(t)
+    raw = X[:, 0] / X[:10, 0].std()
+    expected = (t @ raw) ** 2 / len(g)
+    np.testing.assert_allclose(pooled_ld_scores(X, g, [0], covariates=x), expected)
+
+
+@pytest.mark.parametrize("method", ["local", "cross", "pooled", "residualize"])
+def test_masked_calls_are_rejected_before_conversion(method):
+    X = np.ma.array(np.arange(12).reshape(6, 2) % 3, mask=False)
+    score = {"local": lambda: local_ld_scores(X, [0, 1]),
+             "cross": lambda: cross_ancestry_ld_scores([X], [0, 1]),
+             "pooled": lambda: pooled_ld_scores(X, [0] * 6, [0, 1]),
+             "residualize": lambda: residualize_genotypes(X)}[method]
+    score()  # An inactive mask is complete data.
+    X.mask[0, 0] = True
+    with pytest.raises(ValueError, match="masked"):
+        score()
+
+
+@pytest.mark.parametrize("groups", [[0, 0, np.nan, 1, 1, 1], [0, 0, None, 1, 1, 1],
+                                    ["A", "A", np.nan, "B", "B", "B"],
+                                    ["A", "A", "", "B", "B", "B"],
+                                    np.ma.array([0, 0, 0, 1, 1, 1], mask=[0, 0, 1, 0, 0, 0])])
+def test_groups_must_partition_the_sample(groups):
+    with pytest.raises(ValueError, match="groups"):
+        pooled_ld_scores(np.arange(6)[:, None], groups, [0])
+
+
+def test_group_factors_follow_sorted_labels():
+    X = np.random.default_rng(42).normal(size=(30, 5))
+    g = np.arange(len(X)) % 3
+    rho = np.array([[1., .1, .2], [.1, 1., .4], [.2, .4, 1.]])
+    eta = np.array([1., .7, .3])
+    names = np.array(["EUR", "AFR", "EAS"])
+    order = names.argsort()
+    expected = pooled_ld_scores(X, g, np.arange(5), rho=rho, h2_ratio=eta)
+    got = pooled_ld_scores(X, names[g], np.arange(5), rho=rho[np.ix_(order, order)],
+                           h2_ratio=eta[order])
+    np.testing.assert_allclose(got, expected, rtol=1e-13)
+
+
+def test_unreported_sites_cannot_identify_a_slope():
+    _, n = meta_weights([100], [[True, True, False]])
+    for ref in ([1, 2, 0], [1, 1, 0]):
+        with pytest.raises(ValueError, match="sample_sizes"):
+            single_reference_bias([4, 5, 0], ref, sample_sizes=n)
+    fit = single_reference_bias([4, 5, 0], [1, 2, 0], sample_sizes=n, weights=n > 0)
+    assert fit.kappa == pytest.approx(1)
+    with pytest.raises(ValueError, match="no weighted variance"):
+        single_reference_bias([4, 5, 0], [1, 1, 0], sample_sizes=n, weights=n > 0)
+
+
+def test_ivw_needs_information_only_at_reported_sites():
+    with pytest.raises(ValueError, match="information"):
+        meta_weights([40, 20], [[True], [False]], variances=[[0], [1]], scheme="ivw")
+    omega, n = meta_weights([40, 20], [[False], [False]], variances=[[0], [0]], scheme="ivw")
+    np.testing.assert_array_equal(n, [0])
+    np.testing.assert_array_equal(omega, 0)
+
+
+@pytest.mark.parametrize("window", [0., 1.])
+def test_window_uses_inclusive_pair_distance_in_both_directions(window):
+    pos = np.array([.1, .1, 1.1, np.nextafter(1.1, np.inf)])
+    X = np.tile(np.arange(9)[:, None] % 3, (1, len(pos)))
+    expected = (np.abs(pos[:, None] - pos) <= window).sum(axis=1)
+    np.testing.assert_allclose(local_ld_scores(X, pos, window_cm=window), expected)
+    idx = np.array([0, 2, 3])
+    cross = cross_ancestry_ld_scores([X], pos, regression=idx, window_cm=window)
+    pooled = pooled_ld_scores(X, np.zeros(len(X)), pos, regression=idx, window_cm=window)
+    np.testing.assert_allclose(cross.scores[0, 0], expected[idx])
+    np.testing.assert_allclose(pooled, expected[idx])
+
+
+def test_descending_unsigned_regression_is_rejected():
+    X = np.arange(12).reshape(6, 2)
+    idx = np.array([1, 0], dtype=np.uint32)
+    with pytest.raises(ValueError, match="strictly increasing"):
+        cross_ancestry_ld_scores([X], [0, 1], regression=idx)
+    with pytest.raises(ValueError, match="strictly increasing"):
+        pooled_ld_scores(X, np.zeros(6), [0, 1], regression=idx)
+
+
+def test_normalization_reuses_only_private_residuals():
+    X = np.random.default_rng(42).normal(size=(30, 5))
+    X[:, 1] = 2.
+    X.flags.writeable = False
+    resid = residualize_genotypes(X)
+    idx = np.array([0, 1, 3])
+    expected = (resid[:, idx] ** 2).sum(axis=0) / len(X)
+    expected[1] = 0.
+    unit, _ = _unit_columns(resid, X)
+    assert np.shares_memory(unit, resid)
+    np.testing.assert_array_equal(unit[:, 1], 0.)
+    s = cross_ancestry_ld_scores([X], np.arange(5), regression=idx)
+    np.testing.assert_array_equal(s.variances[0], expected)
+    pooled_ld_scores(X, np.arange(len(X)) % 2, np.arange(5))
+
+
+def test_pooled_tiles_match_one_tile():
+    rng = np.random.default_rng(0)
+    X = rng.integers(0, 3, size=(40, 20))
+    pos = np.cumsum(rng.uniform(.05, .5, X.shape[1]))
+    groups = np.repeat([0, 1], 20)
+    idx = np.arange(1, 19, 2)
+    expected = pooled_ld_scores(X, groups, pos, window_cm=.25, regression=idx)
+    got = pooled_ld_scores(X, groups, pos, window_cm=.25, regression=idx, block_size=2)
+    np.testing.assert_allclose(got, expected, rtol=1e-13, atol=1e-13)

@@ -2,9 +2,10 @@
 """Fetch the 1000 Genomes phase-3 data the real-data experiments need.
 
 A fresh clone of this repository is 100% data-free: `.scratch_1000g/` is
-gitignored and no downloader used to exist, so the three data-carrying
+gitignored and no downloader used to exist, so the four data-carrying
 experiments (`multiancestry_1000g_meta.py`, `realdata_genome_loco.py`,
-`realdata_1000g_benchmarks.py`) all died instantly on missing files. This
+`realdata_1000g_benchmarks.py`, `realdata_1000g_structure.py`) all died
+instantly on missing files. This
 script is the documented path back (see experiments/README.md and
 report Appendix B).
 
@@ -14,13 +15,17 @@ What it fetches, and from where:
                mirror is primary because the EBI FTP was unreachable from
                the 2026-09-25 environment. THE TWO MIRRORS SERVE DIFFERENT
                RELEASES OF THE SAME CALLSET: S3 has the original `v5a`
-               files, EBI has `v5b` (a later re-release). Every recorded
-               result in this repo was computed from the S3 `v5a` bytes, so
-               v5a is the default and its sha256 is verified; the EBI `v5b`
-               fallback is accepted with a printed warning that numbers may
-               differ in the last digits. Both are written to the expected
-               local name `ALL.chrN.vcf.gz` (the docstring recipe in
+               files, EBI has `v5b` (a later re-release). v5a is the default
+               and every autosome is verified against VCF_A_MD5; the EBI
+               `v5b` fallback is checked against the recorded EBI byte size,
+               and against VCF_B_SHA256 where one exists, and accepted with
+               a printed warning that numbers may differ in the last digits.
+               Both are written to the expected local name
+               `ALL.chrN.vcf.gz` (the docstring recipe in
                multiancestry_1000g_meta.py used a manual symlink for this).
+               The local copies that produced the recorded results are gone;
+               the chr22 one was the EBI `v5b` file, hashed into
+               VCF_B_SHA256.
   panel        integrated_call_samples_v3.20130502.ALL.panel -> samples.panel.
   maps         the SHAPEIT4 GRCh37 genetic map tarball (odelaneau/shapeit4),
                extracted per chromosome to `chrN.b37.gmap.gz` (the format
@@ -43,9 +48,9 @@ What it fetches, and from where:
                experiments/realdata_1000g_benchmarks.py (pure Python; budget
                minutes per chromosome).
 
-Checksums below are sha256 recorded from the local copies that produced the
-results in report Appendix B and the 2026-08-11 gate runs; files that
-match are skipped, so the script is resumable.
+Every download is checked against a recorded digest or byte size, and a
+fetch without one is an error. Files that match are skipped, so the script
+is resumable.
 
 Usage:
   python scripts/fetch_1000g.py --maps 22 --chrom 22 --panel
@@ -79,28 +84,81 @@ BASELINELD = ("https://alkesgroup.broadinstitute.org/LDSCORE/"
 BASELINELD_OLD = ("https://data.broadinstitute.org/alkesgroup/LDSCORE/"
                   "baselineLD_v2.2.tgz")
 
-# sha256 of the copies that produced the recorded results (v5a mirror).
+# sha256 of the copies that produced the recorded results.
 CHECKSUMS = {
-    "ALL.chr10.vcf.gz": "98ac7174805ad0f7e07a632a673ad9e6b902a330ab3f17bdffe9ecd4e47408e1",
-    "ALL.chr21.vcf.gz": "1942e0709625d77928b191e5a1bfbf523aad2fee1764994a599ae4623305cace",
-    "ALL.chr22.vcf.gz": "a90c16c4ff2b3196476d506ae13cb3047fae8670163c7c932c4b0239aef3daf5",
     "samples.panel": "b4023dc6ee2d62ee89c8d4d347db4d348e65518d66d346574cdae7a4bbd76858",
     "baselineLD_v2.2.tgz": "f7f4596eedf7e7598dc153203abbbb59539e664d0ae5caa1c195bc3a6031cac4",
     "genetic_maps.b37.tar.gz": "25a5eab7b4a9b47203cd2889fc77b7941242bdbae934aa7a7f3e1ad3184346e0",
 }
 
+# Phase-3 VCFs. The release publishes no checksum file, so the v5a md5 values
+# are the Zenodo mirror manifest (record 3359882), whose sizes equal the S3
+# objects for all 22 autosomes; chr21 and chr22 were downloaded from S3 on
+# 2026-12-17 and matched both the manifest md5 and the sha256 below. The EBI
+# v5b re-release has no published digest: VCF_B_SIZE holds the byte sizes its
+# server reports and only chr22 was hashed. The recorded chr21 and chr10
+# copies are gone and their sha256 values are not those of the S3 v5a objects
+# (chr21 checked on 2026-12-17, chr10 not checked), so they are not used here.
+VCF_A_MD5 = {
+    1: "609b38c12de89175b3d85c1588e4905c",
+    2: "774370621affaf125e6994089f975ed7",
+    3: "189c5954194dffb8c596928505fdde80",
+    4: "811b8984ac57263509fd8a1038b757da",
+    5: "b8264a389a775ed0719ad5febaa84426",
+    6: "9be06b094cc80281c9aec651d657abb9",
+    7: "c9c134cb8f212a55426a522afccf8ec7",
+    8: "1e70c4c26b7e58713ce040908457f2fc",
+    9: "f05ff2cfd56820bb9be0059b4563cde1",
+    10: "02989c18b5b0cec2bb04c63e544bc1b5",
+    11: "485a2030161438bd0e8d8bd4a5f90052",
+    12: "151bb5d5717c2939c6be7e8d4338f760",
+    13: "0eece6b326742ba21e34086683ba9119",
+    14: "c05112d23b4d96ac3a6496ddd40d10d6",
+    15: "f086da52a7debafa8f0ab8e66c245814",
+    16: "d31c6ef7d2db68f36ed78e8c81f0dc64",
+    17: "c2501a3d1b2b00128fc4199b129d8d69",
+    18: "2105db9cb91205c6a41df9e799238e49",
+    19: "ee2fbab428b8a2ef7c11fcb2e7ce5d28",
+    20: "249325e845faf8e0f35410e439ad61a2",
+    21: "0fd8e99bf33a978dc51921d378fafcde",
+    22: "ad7d6e0c05edafd7faed7601f7f3eaba",
+}
+VCF_A_SHA256 = {
+    21: "086fc3a2e13cdf256f217509477669f7ec1f609c21cdb6f58c17588bf99acc39",
+    22: "5d52145d6e3be132dc19ff525af2ae2e792511e60c49c148cb8eee669f114c2c",
+}
+VCF_B_SIZE = {
+    1: 1165011543, 2: 1255861869, 3: 1058895733, 4: 1071020149, 5: 946995712,
+    6: 959144250, 7: 870098463, 8: 824304010, 9: 644258549, 10: 741683063,
+    11: 734583405, 12: 710187972, 13: 533918831, 14: 485261255, 15: 438397058,
+    16: 473472094, 17: 415901551, 18: 418186091, 19: 344793450, 20: 327135853,
+    21: 209774472, 22: 205612353,
+}
+VCF_B_SHA256 = {
+    22: "a90c16c4ff2b3196476d506ae13cb3047fae8670163c7c932c4b0239aef3daf5",
+}
 
-def sha256(path):
-    h = hashlib.sha256()
+
+def digest(path, kind):
+    """Hex digest of path under `kind`, or its size in bytes for kind="size"."""
+    if kind == "size":
+        return str(os.path.getsize(path))
+    h = hashlib.new(kind)
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
 
 
-def fetch(url, dest, expect_sha=None, label=""):
-    """Stream url to dest (resumable at file granularity, not byte ranges)."""
-    if os.path.exists(dest) and (expect_sha is None or sha256(dest) == expect_sha):
+def fetch(url, dest, expect, label=""):
+    """Stream url to dest (resumable at file granularity, not byte ranges).
+
+    `expect` lists recorded (kind, value) pairs, e.g. [("md5", "...")]; every
+    one must match, and a fetch without any is an error.
+    """
+    if not expect:
+        raise ValueError(f"no recorded checksum for {os.path.basename(dest)}")
+    if os.path.exists(dest) and all(digest(dest, k) == v for k, v in expect):
         print(f"  [ok] {os.path.basename(dest)} already present")
         return dest
     os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -112,11 +170,11 @@ def fetch(url, dest, expect_sha=None, label=""):
             if not chunk:
                 break
             out.write(chunk)
-    if expect_sha is not None:
-        got = sha256(tmp)
-        if got != expect_sha:
+    for kind, value in expect:
+        got = digest(tmp, kind)
+        if got != value:
             os.remove(tmp)
-            raise SystemExit(f"checksum mismatch for {dest}: {got} != {expect_sha}")
+            raise SystemExit(f"{kind} mismatch for {dest}: {got} != {value}")
     os.replace(tmp, dest)
     print(f"  [done] {dest} ({os.path.getsize(dest) / 1e6:.0f} MB)")
     return dest
@@ -125,28 +183,33 @@ def fetch(url, dest, expect_sha=None, label=""):
 def fetch_vcf(chrom):
     """One autosome's phase-3 VCF, S3 v5a primary, EBI v5b fallback."""
     dest = os.path.join(SCRATCH, f"ALL.chr{chrom}.vcf.gz")
+    v5a = [("md5", VCF_A_MD5[chrom])]
+    if chrom in VCF_A_SHA256:
+        v5a.append(("sha256", VCF_A_SHA256[chrom]))
     try:
-        fetch(f"{S3}/{VCF_A.format(c=chrom)}", dest,
-              expect_sha=CHECKSUMS.get(f"ALL.chr{chrom}.vcf.gz"),
+        fetch(f"{S3}/{VCF_A.format(c=chrom)}", dest, v5a,
               label=f"chr{chrom} v5a (S3)")
         return
     except Exception as e:                      # noqa: BLE001 - fall through
         print(f"  [warn] S3 v5a failed ({e}); trying the EBI v5b fallback")
-    fetch(f"{EBI}/{VCF_B.format(c=chrom)}", dest, label=f"chr{chrom} v5b (EBI)")
-    print(f"  [warn] chr{chrom} is the v5b re-release; recorded numbers used "
-          "v5a -- expect agreement only to the last digits")
+    v5b = [("size", VCF_B_SIZE[chrom])]
+    if chrom in VCF_B_SHA256:
+        v5b.append(("sha256", VCF_B_SHA256[chrom]))
+    fetch(f"{EBI}/{VCF_B.format(c=chrom)}", dest, v5b, label=f"chr{chrom} v5b (EBI)")
+    print(f"  [warn] chr{chrom} is the v5b re-release, not the v5a default -- "
+          "expect agreement only to the last digits")
 
 
 def fetch_panel():
     fetch(f"{S3}/integrated_call_samples_v3.20130502.ALL.panel",
           os.path.join(SCRATCH, "samples.panel"),
-          expect_sha=CHECKSUMS["samples.panel"], label="samples.panel")
+          expect=[("sha256", CHECKSUMS["samples.panel"])], label="samples.panel")
 
 
 def fetch_maps(chroms):
     """SHAPEIT4 gmap files, plus plink-format maps derived from them."""
     tar_path = fetch(SHAPEIT4_MAPS, os.path.join(MAPS, "genetic_maps.b37.tar.gz"),
-                     expect_sha=CHECKSUMS["genetic_maps.b37.tar.gz"],
+                     expect=[("sha256", CHECKSUMS["genetic_maps.b37.tar.gz"])],
                      label="SHAPEIT4 b37 maps")
     os.makedirs(MAPS, exist_ok=True)
     with tarfile.open(tar_path) as tf:
@@ -175,11 +238,13 @@ def fetch_maps(chroms):
 def fetch_baselineld():
     try:
         fetch(BASELINELD, os.path.join(SCRATCH, "baselineLD_v2.2.tgz"),
-              expect_sha=CHECKSUMS["baselineLD_v2.2.tgz"], label="baselineLD v2.2")
+              expect=[("sha256", CHECKSUMS["baselineLD_v2.2.tgz"])],
+              label="baselineLD v2.2")
     except Exception as e:                      # noqa: BLE001 - fall through
         print(f"  [warn] alkesgroup host failed ({e}); trying the old data. host")
         fetch(BASELINELD_OLD, os.path.join(SCRATCH, "baselineLD_v2.2.tgz"),
-              expect_sha=CHECKSUMS["baselineLD_v2.2.tgz"], label="baselineLD v2.2")
+              expect=[("sha256", CHECKSUMS["baselineLD_v2.2.tgz"])],
+              label="baselineLD v2.2")
 
 
 def build_cache(chroms):

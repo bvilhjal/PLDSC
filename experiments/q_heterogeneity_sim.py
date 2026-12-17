@@ -46,13 +46,15 @@ come from about 250 people, so the mismatch variance is roughly four times
 that of a 500-person panel against a large GWAS.
 
 Run from the repository root:
-  python experiments/q_heterogeneity_sim.py --out report/q_heterogeneity_simulation.json
+  python experiments/q_heterogeneity_sim.py --out /tmp/q_simulation.json
   python experiments/q_heterogeneity_sim.py --quick        # chr22, 10 replicates
 
 Outcome (2026-11-20; 234,000 SNPs in 936 blocks, total N 46,475, about 15
 minutes; report Chapter 11). The rules were in this docstring
 before the full run but were not committed separately first.
-  R1 PASS. The Z+Q mean of g is within 2% of truth in all ten cells.
+  R1 PASS. The Z+Q mean of g is within 2% of truth (largest deviation
+     1.7%) in the eleven cells with exact scores, standardized effects
+     and equal stratum intercepts.
   R2 PASS. At rho = 1 the test rejects in 4.5% (85% EUR) and 4.0% (50%);
      the SE ratio is 0.96 and 1.01.
   R3 PASS. Corrected medians are within 0.042 of truth and naive medians

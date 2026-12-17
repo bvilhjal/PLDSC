@@ -32,8 +32,8 @@ def residual_precision(V: Float, C: Float) -> Float:
         ``(N, N)`` symmetric positive-definite null covariance.
     C
         ``(N, K)`` fixed-effect design; include the intercept column. A 1-D
-        array is treated as a single column. Rank-deficient ``C`` is handled by
-        the pseudoinverse.
+        array is treated as a single column. Rank deficiency is determined
+        from the whitened, column-equilibrated design.
 
     Returns
     -------
@@ -45,9 +45,23 @@ def residual_precision(V: Float, C: Float) -> Float:
     C = np.asarray(C, dtype=np.float64)
     if C.ndim == 1:
         C = C[:, None]
-    W = np.linalg.inv(V)
-    WC = W @ C
-    P = W - WC @ np.linalg.pinv(C.T @ WC) @ WC.T
+    L = np.linalg.cholesky(V)
+    B = np.linalg.solve(L, C)
+    norms = np.linalg.norm(B, axis=0)
+    positive = norms > 0.0
+    rank = 0
+    U = np.empty((V.shape[0], 0))
+    if np.any(positive):
+        Bs = B[:, positive] / norms[positive]
+        candidates, singular, _ = np.linalg.svd(Bs, full_matrices=False)
+        tol = max(Bs.shape) * np.finfo(np.float64).eps * singular[0]
+        rank = int(np.count_nonzero(singular > tol))
+        U = candidates[:, :rank]
+    Linv = np.linalg.solve(L, np.eye(V.shape[0]))
+    P = Linv.T @ Linv
+    if rank:
+        Q = Linv.T @ U
+        P = P - Q @ Q.T
     return 0.5 * (P + P.T)  # symmetrize against round-off
 
 
@@ -56,6 +70,21 @@ def score_pieces(P: Float, X: Float) -> tuple[Float, Float]:
     PX = P @ X
     q = np.einsum("ij,ij->j", X, PX)
     return PX, q
+
+
+_Q_ROUNDOFF = 128.0 * np.finfo(np.float64).eps
+
+
+def _valid_q(P: Float, X: Float, q: Float) -> NDArray[np.bool_]:
+    """Mark tests whose ``q_j`` is not round-off in the input quadratic norm."""
+    scale = np.einsum("ij,ij->j", X, X)
+    return q > _Q_ROUNDOFF * max(P.shape[0], 1) * np.linalg.norm(P) * scale
+
+
+def _divide(numerator: Float, q: Float, valid: NDArray[np.bool_]) -> Float:
+    out = np.full(q.shape, np.nan, dtype=np.float64)
+    np.divide(numerator, q, out=out, where=valid)
+    return out
 
 
 def ld_scores(
@@ -78,7 +107,7 @@ def ld_scores(
     A2 = A * A
     if window_mask is not None:
         A2 = A2 * window_mask
-    return A2.sum(axis=1) / q
+    return _divide(A2.sum(axis=1), q, _valid_q(P, X, q))
 
 
 def null_inflation(
@@ -98,7 +127,8 @@ def null_inflation(
     """
     if PX is None or q is None:
         PX, q = score_pieces(P, X)
-    return np.einsum("ij,ij->j", PX, V_true @ PX) / q
+    numerator = np.einsum("ij,ij->j", PX, V_true @ PX)
+    return _divide(numerator, q, _valid_q(P, X, q))
 
 
 def oracle_moment(

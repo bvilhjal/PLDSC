@@ -16,7 +16,7 @@ With a free intercept the predictor must vary on the fitted rows, including afte
 
 \section{S2. Deriving the meta-analysis score}\label{s2-deriving-the-meta-analysis-score}
 
-For each causal variant \(k\), assume \(\operatorname{Cov}(\beta_{ak},\beta_{bk})=\rho_{ab}h_ah_b/M\), with \(h_a=\sqrt{h_a^2}\), and no covariance between effects at different variants. Independent strata have independent unit-variance sampling noise. Expanding the marginal association as a sum of tagged effects gives Equation (S2):
+For each variant \(k\) in a common set of \(M\) causal variants segregating in all strata, assume \(\operatorname{Cov}(\beta_{ak},\beta_{bk})=\rho_{ab}h_ah_b/M\), with \(h_a=\sqrt{h_a^2}\), and no covariance between effects at different variants. Independent strata have independent unit-variance sampling noise. Expanding the marginal association as a sum of tagged effects gives Equation (S2):
 
 \[
 \ell_j^{ab}=\sum_k r^a_{jk}r^b_{jk},\qquad
@@ -49,7 +49,7 @@ L_j^{\rm IVW}
 \end{aligned}\tag{S4}
 \]
 
-The last inequalities are further applications of Cauchy--Schwarz with \(\sum_af_a=1\). They bound a score at a SNP, whereas a slope depends on covariance across SNPs. With exact group centering, the same genotypes and uncorrected LD, the IVW and pooled scores agree after scaling by their respective sample sizes (\hyperref[b5-pooled-analysis]{MA10--MA12, Section B.5}).
+The last inequalities are further applications of Cauchy--Schwarz with \(\sum_af_a=1\). They bound a score at a SNP, whereas a slope depends on covariance across SNPs. With exact group centering, the same genotypes and windows, and uncorrected LD, the IVW and pooled scores agree after scaling by their respective sample sizes (\hyperref[b5-pooled-analysis]{MA10--MA12, Section B.5}).
 
 \section{S3. Projection and predictive information}\label{s3-projection-and-predictive-information}
 
@@ -121,24 +121,27 @@ It is tempting to say that a release of \(Z\), \(Q\) and the weights loses only 
 
 How much the misspecification matters depends on the LD and the weights. In the chr22 example of Chapter 11 (asthma IVW weights, stratum intercepts 1.076 and 0.983), the one-constant fit to the exact moments returns intercepts 1.060 and 0.997 and biases \(g\) by \(-9.4\%\), while the three-intercept fit is exact. The simulation arm with unequal intercepts gave \(-5.5\%\) and \(-0.2\%\) (Chapter 11).
 
-\textbf{Proposition 3 (identification and efficiency).} Assume constant weights at a SNP and moments near the null, so that \(Z\) and \(D\) are approximately independent with unit variance and \(\operatorname{Var}(Z^2)=\operatorname{Var}(D^2)=2\), \(\operatorname{Var}(ZD)=1\), all three uncorrelated.
-(a) If \(h_E^2\) and \(h_F^2\) are known, the information on \(g\) from \((Z^2,Q)\) at a SNP is \((1-k^2)\,x_\times^2\), against \(x_\times^2\) from the strata; the missing \(k^2x_\times^2\) is the information in \(ZD\).
+\textbf{Proposition 3 (identification and efficiency).} For the information calculation in (a), take one SNP with fixed weights and known intercepts. Evaluate the moment variances at the Gaussian null \(A=B=1,\ C=0\). Then \(Z,D\) are independent standard normals, so \(Z^2,Q,ZD\) are uncorrelated with variances \(2,2,1\).
+(a) If \(h_E^2\) and \(h_F^2\) are known, the means of \((Z^2,Q)\) carry information \((1-k^2)\,x_\times^2\) about \(g\). The discarded \(ZD\) contributes the remaining \(k^2x_\times^2\).
 (b) At balanced weights (\(k=0\)), \(Z^2-Q=2z_Ez_F\) exactly, so the contrast is the strata's cross-product statistic and the covariance regression is the same.
-(c) If \(k\neq0\) is constant and the three scores are proportional (\(x_F=\beta x_E\), \(x_\times=\gamma x_E\)), \(g\) is not identified from \(E[Z^2]\) and \(E[Q]\), while the strata identify it from \(E[z_Ez_F]\).
+(c) Suppose both heritabilities are unknown, \(k\ne0\) is constant and the three predictors are proportional (\(x_F=\beta x_E\), \(x_\times=\gamma x_E\), with \(\beta>0\) and \(x_\times\) varying). The two released means cannot identify \(g\), whereas \(E[z_Ez_F]\) can.
 
 \emph{Proof.} (a) The derivatives of \((E[Z^2],E[Q],E[ZD])\) in \(g\) are \((2c_Ec_F,-2c_Ec_F,-k)\,x_\times\) by Equation (S9). With the stated covariance, the generalized-least-squares information from the first two is \((4c_E^2c_F^2+4c_E^2c_F^2)x_\times^2/2=(1-k^2)x_\times^2\) and from \(ZD\) it is \(k^2x_\times^2\). Their sum, \(x_\times^2\), is the information from \(z_Ez_F\), whose derivative is \(x_\times\) and whose variance is 1, as it must be by Proposition 1. (b) \(Z^2-D^2=k(z_E^2-z_F^2)+4c_Ec_Fz_Ez_F\), and \(k=0\) gives \(c_E=c_F=1/\sqrt2\). (c) With unit intercepts, \(E[Z^2]+E[Q]-2=x_E(h_E^2+\beta h_F^2)\) and \(E[Z^2]-E[Q]=x_E\left[k(h_E^2-\beta h_F^2)+4c_Ec_F\gamma g\right]\). Two functions of \(x_E\) times constants determine only two linear combinations of \((h_E^2,h_F^2,g)\); for \(k\neq0\), changing \(g\) by \(\delta\) and \((h_E^2,\beta h_F^2)\) by \(\mp2c_Ec_F\gamma\delta/k\) leaves both unchanged. The strata regress \(z_Ez_F\) on \(x_\times=\gamma x_E\) and identify \(g\). \(\square\)
 
-So the contrast identifies \(g\) without relying on differences among the three scores only at balanced weights. Away from balance \(g\) is identified only through those differences (and, under IVW, through the variation of \(c_E\) across SNPs, which Proposition 2 shows must not be confused with intercept differences). Part (a) bounds the loss from below: at a weight share of 0.85, \(k=0.7\) and the SD of \(\hat g\) is at least \(1/\sqrt{1-0.49}=1.40\) times that from the strata. The simulated ratio in Table 8, 1.7, includes the further loss from estimating \(h_E^2\) and \(h_F^2\) from nearly proportional scores. \emph{Conjecture:} the excess over the bound grows as the scores become more collinear, roughly in proportion to \(k^2/(1-r^2)\) with \(r\) the correlation between \(c_E^2x_E-c_F^2x_F\) and \(x_\times\); we have not derived it.
+Thus with unknown heritabilities and unequal weights we rely on differences among scores or variation in IVW shares (Proposition 2).
 
+For independent SNPs with constant weights the information in (a) adds. At \(c_E^2=0.85\), \(k=0.7\), giving a near-null SD ratio of \(1/\sqrt{1-0.49}\simeq1.40\) relative to the strata. To see why LD matters, take independent strata with sampling correlations \(r^E,r^F\). At the joint Gaussian null, \(\operatorname{Cov}(Z_j,D_l)=c_Ec_F(r^E_{jl}-r^F_{jl})\). The covariance of \(Z_j^2\) and \(Q_l\) is twice the square of this quantity. The factor 1.40 serves only as a benchmark for Table 8, where LD differs, IVW shares vary and we estimate both heritabilities.
+
+\Needspace{7\baselineskip}
 With sample-size weights and unit intercepts, the second line of Equation (S9) is
 \[
-E[Q]\simeq 1+\frac{\tilde N}{M}\left(h_E^2\ell^{EE}+h_F^2\ell^{FF}-2g\ell^{EF}\right). \tag{S10}
+E[Q]\simeq 1+\frac{\tilde N}{M}\left(h_E^2\ell^{EE}+h_F^2\ell^{FF}-2g\ell^{EF}\right), \tag{S10}
 \]
-where \(\tilde N=N_EN_F/(N_E+N_F)\). With identical effects in both groups the bracket is \(h^2\sum_k(r^E_{jk}-r^F_{jk})^2\). Different LD alone therefore gives \(E[Q]>1\).
+where \(\tilde N=N_EN_F/(N_E+N_F)\). With identical effects in both groups the bracket is \(h^2\sum_k(r^E_{jk}-r^F_{jk})^2\). Different tagging at \(j\) can therefore raise \(E[Q]\) above one.
 
 \section{S7. Within-ancestry heterogeneity}\label{s7-within-ancestry-heterogeneity}
 
-Within ancestry \(a\), index the \(K\) datasets contributing at a SNP by \(i\). Let \(f_i\) be their effective-size fractions, \(h_a^2\) their common heritability and \(\tau_a\) their pairwise genetic covariance. Assume unit intercepts, independent sampling errors and common LD. For \(Z_a=\sum_i c_i z_i\), with \(\sum_i c_i^2=1\), the genetic part of \(E[z_i z_j]\) is \(x_a\sqrt{f_i f_j}\) times \(h_a^2\) for \(i=j\) or \(\tau_a\) otherwise. With \(c_i=\sqrt{f_i}\), the coefficient of \(x_a\) in \(E[Z_a^2]\) is
+Within ancestry \(a\), index the \(K\) datasets contributing at a SNP by \(i\). Let \(f_i\) be their effective-size fractions, \(h_a^2\) their common heritability and \(\tau_a\) their pairwise genetic covariance. Conditional on the weights and sizes, assume the effect and noise model of Equation (S2) with common LD, unit intercepts and independent sampling errors across datasets. For \(Z_a=\sum_i c_i z_i\), with \(\sum_i c_i^2=1\), the genetic part of \(E[z_i z_j]\) is \(x_a\sqrt{f_i f_j}\) times \(h_a^2\) for \(i=j\) or \(\tau_a\) otherwise. With \(c_i=\sqrt{f_i}\), the coefficient of \(x_a\) in \(E[Z_a^2]\) is
 
 \[
 H_a=\sum_i f_i^2h_a^2+\sum_{i\ne j}f_i f_j\tau_a
@@ -153,6 +156,8 @@ H_{Z,a}=\tau_a\left(\sum_i c_i\sqrt{f_i}\right)^2
 H_{Q,a}=h_a^2-H_{Z,a}. \tag{S11a}
 \]
 
-Equation (10) follows for sample-size weights. If effects are identical, \(H_{Q,a}=h_a^2[1-(\sum_i c_i\sqrt{f_i})^2]\) can still be positive. With two equally large datasets and squared weights \(p,1-p\), fitting Equation (10) gives an apparent shared fraction \(2\sqrt{p(1-p)}\), since \(S_a=1/2\).
+Equation (10) follows for sample-size weights. If effects are identical, \(H_{Q,a}=h_a^2[1-(\sum_i c_i\sqrt{f_i})^2]\) can still be positive. With two equally large datasets and squared weights \(p,1-p\), fitting Equation (10) gives an apparent pairwise correlation \(2\sqrt{p(1-p)}\), since \(S_a=1/2\).
 
-Under exchangeable dataset-specific effects, the within-ancestry shared component has variance \(\tau_a\) and the dataset-specific component has variance \(h_a^2-\tau_a\). Thus \(g/\sqrt{\tau_E\tau_F}\) targets correlation between the shared components if cross-ancestry covariance comes from those components. The ordinary denominator \(\sqrt{H_EH_F}\) also includes dataset-specific variance left in each meta-analysis. A systematic difference shared by every dataset of one ancestry remains in the shared component and is not removed by this normalization. Table 9 reports both precision loss and inflated rejection rates in some cells; the decomposition alone does not establish calibrated inference.
+For \(K>1\), exchangeability permits \(-h_a^2/(K-1)\leq\tau_a\leq h_a^2\). The covariance matrix has eigenvalues \(h_a^2+(K-1)\tau_a\) and \(h_a^2-\tau_a\). Equations (S11) and (S11a) therefore describe pairwise covariance even when it is negative.
+
+Suppose each dataset has a shared genetic component plus a deviation. If the deviations are mutually uncorrelated across all datasets and uncorrelated with both shared components, the shared variance is \(\tau_a\), so \(0\leq\tau_a\leq h_a^2\). All cross-ancestry covariance \(g\) then comes from the shared components. For \(\tau_E,\tau_F>0\), their correlation is \(g/\sqrt{\tau_E\tau_F}\). If deviations within ancestry have pairwise covariance \(\delta_a\), the same \(\tau_a\) can instead arise from shared variance \(\tau_a-\delta_a\). Thus the normalized covariance alone cannot identify the shared-effect correlation. Table 9 shows that even under the shared-effect model some tests reject too often.

@@ -90,6 +90,13 @@ class LdScoreRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive"):
             ld_score_regression(y, x, weights=w)
 
+    def test_nonfinite_weighted_variance_raises(self):
+        x = np.arange(8.)
+        with np.errstate(over="ignore", invalid="ignore"):
+            for scale, response in [(1e155, x), (1e-150, x * 1e160)]:
+                with self.assertRaisesRegex(ValueError, "singular|finite"):
+                    ld_score_regression(response, x * scale)
+
     def test_degenerate_ldscore_raises_valueerror_not_linalgerror(self):
         y = np.arange(40.0)
         with self.assertRaisesRegex(ValueError, "singular"):

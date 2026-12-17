@@ -78,6 +78,15 @@ def _balanced_n(ss, *, from_file):
     return ss
 
 
+def _check_effective_n(path, header, options):
+    """Refuse a header offering several effective-N columns unless one is selected."""
+    if options.get("n_eff") is not None or options.keys() & {"n_cases", "n_controls"}:
+        return
+    sizes = [h for h in header if h.strip().lower() in _EFFECTIVE_N_COLUMNS]
+    if len(sizes) > 1:
+        raise ValueError(f"{path}: multiple effective N columns ({', '.join(sizes)}), select one with n_eff")
+
+
 def read_ldsc_munged(path, *, n_eff=None, **columns):
     """Read a z-score file, such as ldsc ``munge_sumstats.py`` output (``SNP A1 A2 N Z``).
 
@@ -97,10 +106,7 @@ def read_ldsc_munged(path, *, n_eff=None, **columns):
         raise ValueError(f"{path}: no Z column ({', '.join(_Z_COLUMNS)})")
     if len(z) > 1:
         raise ValueError(f"{path}: multiple Z columns ({', '.join(z)})")
-    if n_eff is None and not columns.keys() & {"n_cases", "n_controls"}:
-        sizes = [h for h in header if h.strip().lower() in _EFFECTIVE_N_COLUMNS]
-        if len(sizes) > 1:
-            raise ValueError(f"{path}: multiple effective N columns ({', '.join(sizes)}), select one with n_eff")
+    _check_effective_n(path, header, {**columns, "n_eff": n_eff})
     with warnings.catch_warnings():
         # allelign's odds-ratio heuristic reads the beta column, here a z score.
         warnings.filterwarnings("ignore", "BETA values are almost all positive", RuntimeWarning)
@@ -127,6 +133,12 @@ def read_ldsc_munged(path, *, n_eff=None, **columns):
 
 def _read(path, read_options):
     options = dict(read_options or {})
+    try:
+        header, _ = allelign.detect_columns(path)
+    except (OSError, ValueError):
+        header = None          # allelign reports its own error when it reads the file
+    if header is not None:
+        _check_effective_n(path, header, options)
     try:
         ss = allelign.read_sumstats(path, **options)
     except ValueError as exc:
@@ -162,6 +174,40 @@ def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
     return h, qc
 
 
+def _label(data, name):
+    """Name the input in an error: its path when it is a file."""
+    return str(data) if isinstance(data, (str, PathLike)) else name
+
+
+def _coverage_note(qc):
+    """The reference-coverage diagnosis as a clause: its reason and example rows."""
+    coverage = qc.get("reference_coverage") or {}
+    reason = coverage.get("reason")
+    if not reason:
+        return ""
+    examples = coverage.get("examples") or []
+    return f"reference coverage: {reason}" + (f" ({'; '.join(examples[:3])})" if examples else "")
+
+
+def _no_rows(label, qc):
+    """Why QC and alignment left no regression row, with the counts that show it."""
+    dropped = ", ".join(f"{key[len('n_drop_'):]}={value}" for key, value in qc.items()
+                        if key.startswith("n_drop_") and value)
+    text = (f"{label}: no variant survived QC and alignment ({qc.get('n_input', 0):,} rows read, "
+            f"{qc.get('n_kept', 0):,} kept by QC" + (f", dropped by {dropped}" if dropped else "") + ")")
+    coverage = qc.get("reference_coverage") or {}
+    if "n_sumstats_offered" in coverage:
+        text += (f"; alignment matched {coverage.get('n_matched', 0):,} of "
+                 f"{coverage['n_sumstats_offered']:,} offered rows")
+    note = _coverage_note(qc)
+    return text + (f"; {note}" if note else "")
+
+
+def _cap_removed_all(label, n_aligned):
+    return (f"{label}: the chi-square cap removed all {n_aligned:,} aligned variants; "
+            "pass chi2_cap=False to keep them")
+
+
 def _w_ld(w_ld, scores):
     if w_ld is None:
         return None
@@ -186,6 +232,9 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     See :func:`allelign.qc_sumstats` for ``qc_options`` and the returned logs.
     Reference and GWAS coordinates must use the same genome build. See
     ``docs/LDSC.md`` for inputs, examples, and interpretation.
+    ``drop_ambiguous=False`` keeps palindromic A/T and C/G rows, ``n_blocks``
+    and ``n_iter`` (default 2) set the jackknife blocks and weight updates, and
+    ``constrain_intercept`` fixes the intercept, as in :func:`ldsc_h2`.
     ``ncores`` controls the Numba jackknife as in :func:`ldsc_h2`.
 
     ``ldsc_compat=True`` uses the reference ldsc estimator (see
@@ -203,6 +252,9 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     z = h.beta / h.se
     keep = ldsc_chi2_keep(z * z, h.n_eff)[0] if chi2_cap else np.ones(len(h), bool)
     idx = h.var_index[keep]
+    if not idx.size:
+        label = _label(sumstats, "sumstats")
+        raise ValueError(_cap_removed_all(label, len(h)) if len(h) else _no_rows(label, qc))
     estimate = ldsc_h2(z[keep] ** 2, scores[idx], h.n_eff[keep], m_snps=m_snps,
                        n_blocks=n_blocks, n_iter=n_iter,
                        constrain_intercept=constrain_intercept, ldsc_compat=ldsc_compat,
@@ -218,8 +270,13 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
     """QC and harmonize two GWAS files to a reference, then estimate genetic correlation.
 
     ``m_snps`` counts the variants summed in the LD scores, not the common
-    regression rows. Sign flips are performed by allelign. Both traits must
-    pass the default LDSC chi-square cap. ``ncores`` accelerates independent
+    regression rows. Sign flips are performed by allelign. By default both
+    traits must pass the default LDSC chi-square cap; with ``ldsc_compat=True``
+    (or ``chi2_cap=False``) no cap is applied, as in :func:`ldsc_h2_sumstats`.
+    ``read_options1``/``read_options2`` and ``qc_options1``/``qc_options2`` are
+    the per-trait readers and QC settings of :func:`ldsc_h2_sumstats`, and
+    ``drop_ambiguous``, ``n_blocks``, ``n_iter`` and ``constrain_intercept``
+    behave as there. ``ncores`` accelerates independent
     jackknife fits when Numba is available. ``constrain_intercept`` fixes the
     cross-trait intercept; the marginal intercepts remain free. Reference and
     GWAS coordinates must use the same genome build. See ``docs/LDSC.md``
@@ -233,11 +290,23 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
         chi2_cap = not ldsc_compat
     h1, q1 = _prepare(sumstats1, variants, read_options1, qc_options1, drop_ambiguous)
     h2, q2 = _prepare(sumstats2, variants, read_options2, qc_options2, drop_ambiguous)
+    label1, label2 = _label(sumstats1, "trait 1"), _label(sumstats2, "trait 2")
+    if not len(h1):
+        raise ValueError(_no_rows(label1, q1))
+    if not len(h2):
+        raise ValueError(_no_rows(label2, q2))
     idx, i, j = np.intersect1d(h1.var_index, h2.var_index, assume_unique=True, return_indices=True)
+    if not idx.size:
+        notes = [note for note in (_coverage_note(q1), _coverage_note(q2)) if note]
+        raise ValueError(f"no variant is shared by {label1} and {label2} after alignment "
+                         f"({len(h1):,} and {len(h2):,} aligned rows"
+                         + (f"; {'; '.join(notes)}" if notes else "") + ")")
     z1, z2 = h1.beta[i] / h1.se[i], h2.beta[j] / h2.se[j]
     n1, n2 = h1.n_eff[i], h2.n_eff[j]
     keep = (ldsc_chi2_keep(z1 * z1, n1)[0] & ldsc_chi2_keep(z2 * z2, n2)[0]
             if chi2_cap else np.ones(idx.size, bool))
+    if not keep.any():
+        raise ValueError(_cap_removed_all("both traits", int(idx.size)))
     estimate = ldsc_rg_z(z1[keep], z2[keep], scores[idx[keep]], n1[keep], n2[keep],
                          m_snps=m_snps, n_blocks=n_blocks, n_iter=n_iter,
                          constrain_intercept=constrain_intercept, ncores=ncores,

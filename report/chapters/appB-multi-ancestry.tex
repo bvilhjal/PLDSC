@@ -1,14 +1,14 @@
 \chapter{Multi-ancestry derivations and the chromosome 22 grid}\label{app:multi-ancestry}
 
-This appendix holds the derivations behind \texttt{pldsc/multiancestry.py} (labels MA1--MA12 and A1--A3, which the code cites; \texttt{tests/test\_multiancestry.py} checks the derivations as exact in-sample identities), the complete chromosome 22 grid (Tables B.1--B.7), its corrections and the panel provenance.
+We derive the scores used by \texttt{pldsc/multiancestry.py} and give the chromosome 22 grid (Tables B.1--B.7). The in-sample checks in \texttt{tests/test\_multiancestry.py} use the working moment model below.
 
 \section{B.1 Setting}\label{b1-setting}
 
-In ancestry \(a=1,\dots,A\), variant \(j\) has genotype variance \(\sigma_{aj}^2\) and population LD correlations \(r^a_{jk}\), with the same allele counted in every panel. We assume:
+In ancestry \(a=1,\dots,A\), variant \(j\) has genotype variance \(\sigma_{aj}^2\) and population LD correlations \(r^a_{jk}\). Every panel counts the same allele.
 
 \begin{itemize}
 \tightlist
-\item (A1) Infinitesimal effects, standardized within each ancestry: \(\beta^a_k=\sigma_{ak}b^a_k\) (\(b^a_k\) per allele) have mean 0 and \(\operatorname{Cov}(\beta^a_k,\beta^b_l)=\delta_{kl}\tau_{ab}\), \(\tau_{aa}=h_a^2/M\), \(\tau_{ab}=\rho_{ab}h_ah_b/M\). \(\rho_{ab}\) is \href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Popcorn}'s standardized-scale genetic-impact correlation; under \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{S-LDXR}'s per-allele model, \(\tau_{ab,j}\) moves inside the sums (Section B.7).
+\item (A1) The same \(M\) causal variants segregate in every ancestry. The standardized effects \(\beta^a_k=\sigma_{ak}b^a_k\) (\(b^a_k\) per allele) have mean zero and \(\operatorname{Cov}(\beta^a_k,\beta^b_l)=\delta_{kl}\tau_{ab}\), \(\tau_{aa}=h_a^2/M\), \(\tau_{ab}=\rho_{ab}h_ah_b/M\). \(\rho_{ab}\) is \href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Popcorn}'s standardized-scale genetic-impact correlation. Under \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{S-LDXR}'s per-allele model, \(\tau_{ab,k}\) moves inside the sums (Section B.7).
 \item (A2) Each ancestry has its own GWAS on \(N_a\) unrelated individuals, with no sample overlap between ancestries.
 \item (A3) Structure is controlled within each GWAS, and phenotypes have unit variance in each ancestry.
 \end{itemize}
@@ -17,19 +17,21 @@ The cross-ancestry LD score is
 \[
 \ell^{ab}_j=\sum_k r^a_{jk}r^b_{jk}, \tag{MA1}
 \]
-so \(\ell^{aa}_j\) is the ordinary LD score, and the self term contributes 1 to every \(\ell^{ab}_j\).
+so \(\ell^{aa}_j\) is the ordinary LD score. The self term is one when \(j\) belongs to the causal set and segregates in both groups.
 
-\textbf{Lemma 1} (Bulik-Sullivan 2015 on the diagonal, Popcorn and S-LDXR off it). With \(z_{aj}=\sqrt{N_a}\,\hat r_a(g_j,y)\), \(E[z_{aj}z_{bj}]=\delta_{ab}+\sqrt{N_aN_b}\,\tau_{ab}\,\ell^{ab}_j\).
+If only \(M_a\) causal variants segregate in \(a\), assigning each variance \(h_a^2/M\) gives total variance \(h_a^2 M_a/M\). To retain \(h_a^2\), scale effects by \(v_{ak}\) with \(\sum_k v_{ak}^2=M\). For uniform variance take \(v_{ak}=\sqrt{M/M_a}\) on segregating sites and zero elsewhere. Multiply each term in MA1 by \(v_{ak}v_{bk}\), skipping zero products. A variant absent from a finite panel may still segregate in the population.
 
-\emph{Proof.} \(z_{aj}=\sqrt{N_a}(\sum_k r^a_{jk}\beta^a_k+\varepsilon_{aj})\), with sampling errors of variance \(1/N_a\), independent across ancestries by A2. Take the product and use A1. \(\square\)
+\textbf{Lemma 1} (Bulik-Sullivan 2015 on the diagonal, Popcorn and S-LDXR off it). With \(z_{aj}=\sqrt{N_a}\,\hat r_a(g_j,y)\), \(E[z_{aj}z_{bj}]\simeq\delta_{ab}+\sqrt{N_aN_b}\,\tau_{ab}\,\ell^{ab}_j\).
+
+\emph{Derivation.} Approximate \(z_{aj}\) by \(\sqrt{N_a}\sum_k r^a_{jk}\beta^a_k+\varepsilon_{aj}\), with mean-zero, unit-variance errors uncorrelated with the effects and independent across ancestries. Taking products and applying A1 gives the stated moment. For independent Gaussian traits and genotypes, even the null gives \(E[z_{aj}^2]=N_a/(N_a-1)\) for this sample correlation. \(\square\)
 
 \section{B.2 Fixed-effect meta-analysis}\label{b2-fixed-effect-meta-analysis}
 
 A meta-analysis forms \(z_j=\sum_a c_{aj}z_{aj}\) with \(\sum_a c_{aj}^2=1\): \(c_{aj}^2=N_a/N_j\) for sample-size weights (Stouffer; METAL \texttt{SAMPLESIZE}), with \(N_j\) summed over the ancestries reporting \(j\), and \(c_{aj}^2\propto N_a\sigma_{aj}^2\) for per-allele inverse-variance weights.
 
-\textbf{Theorem 1} (the meta-analysis LD score). Under A1--A3, with \(\eta_a=h_a^2/h^2\) for a reference heritability \(h^2\),
+\textbf{Theorem 1} (the meta-analysis LD score). Set \(\eta_a=h_a^2/h^2\) for reference heritability \(h^2\). With weights and sample sizes fixed, A1--A3 and Lemma 1's approximation give
 \[
-E[\chi^2_j]=1+\frac{N_jh^2}{M}L_j,\qquad
+E[\chi^2_j]\simeq1+\frac{N_jh^2}{M}L_j,\qquad
 L_j=\sum_a\sum_b\omega_{ab,j}\,\rho_{ab}\sqrt{\eta_a\eta_b}\,\ell^{ab}_j, \tag{MA2}
 \]
 \[
@@ -56,26 +58,28 @@ The estimators are
 \]
 with \(\nu_a=n_a-2\) for unrelated panels with an intercept only. For related panels \texttt{effective\_pair\_df} returns the projected trace dimension minus one (Appendix C.10.1).
 
-(MA8) The noise floor is asymmetric (Chapter 3): MA7 removes the within-term null floor, \(E[\hat r^2]=1/(n-1)\) at zero population correlation, and cross terms have none, since \(E[\hat r^a\hat r^b]=E[\hat r^a]E[\hat r^b]\) for independent panels. Misplacing it misstates \(L\) by about \(\omega|W|/n\), roughly 2 LD-score units per term for about 1,000 window SNPs and \(n\approx500\).
+(MA8) For two distinct variants in an intercept-only panel of \(n\) independent, identically distributed individuals, assume independent columns and condition on both being polymorphic. Permuting one column gives \(E[\hat r]=0\) and \(E[\hat r^2]=1/(n-1)\). MA7 removes this within-panel noise floor. For independent panels the signed cross product already has mean zero under this null. Zero population correlation alone need not give these moments.
 
-(MA9) For a common \(\rho\), MA2 splits as \(L=D+\rho X\), where \(D\) uses \(\rho=I\). Regressing the meta \(\chi^2\) on \((D,X)\) identifies \(h^2\) and \(h^2\rho\) at full rank, but \(D\) and \(X\) are highly correlated (Table B.5).
+(MA9) With known \(\eta_a\) and a common off-diagonal correlation \(\rho\), write \(L_j=D_j+\rho X_j\), where \(D_j\) is the diagonal sum in MA2 and \(X_j\) the off-diagonal sum at \(\rho=1\). Regress \(\chi_j^2\) on an intercept, \(N_jD_j/M\) and \(N_jX_j/M\). At full rank the slopes identify \(h^2\) and \(h^2\rho\). Dividing the second by the first gives \(\rho\) for \(h^2>0\). Nearly proportional columns make the estimate imprecise (Table B.5).
 
 \section{B.5 Pooled (mega-) analysis}\label{b5-pooled-analysis}
 
-A pooled analysis regresses on all \(N=\sum_aN_a\) individuals with covariates \(C\). Here \(f_a=N_a/N\) and \(s_{ak}\) is the genotype SD in group \(a\). Let \(\tilde x_j\) be \(g_j\) residualized on \(C\) and scaled to unit mean square over the pooled sample. We set \(m^a_{jk}=0\) if \(s_{ak}=0\). Otherwise,
+A pooled analysis uses all \(N=\sum_aN_a\) individuals. Let \(f_a=N_a/N\) and let \(s_{ak}\) denote the genotype SD in group \(a\). Residualize \(g_j\) on covariates \(C\) and scale the residual \(\tilde x_j\) to unit mean square over the pooled sample. Set \(m^a_{jk}=0\) for \(s_{ak}=0\). Otherwise,
 \[
-m^a_{jk}=\frac{1}{N_a s_{ak}}\sum_{i\in a}\tilde x_{ij}g_{ik}, \tag{MA10}
+m^a_{jk}=\frac{1}{N_a s_{ak}}\sum_{i\in a}\tilde x_{ij}g_{ik}. \tag{MA10}
 \]
+For \(i\) in group \(a\), take \(y_i=C_i\alpha+\sum_{k:s_{ak}>0}g_{ik}\beta^a_k/s_{ak}+\varepsilon_i\), with A1 effects conditional on \(G\) and independent mean-zero noise. The model uses raw dosages with no group intercept beyond \(C_i\alpha\). Let \(y^{(j)}\) restrict the sum to the window \(W_j\) and write \(u_j=E[(\tilde x_j^\top\varepsilon)^2\mid G]/N\). Then
 \[
-E[\chi^2_j\mid G]=(\text{noise})+N\frac{h^2}{M}L^{\rm pool}_j,\qquad
-L^{\rm pool}_j=\sum_{ab}f_af_b\rho_{ab}\sqrt{\eta_a\eta_b}\sum_k m^a_{jk}m^b_{jk}. \tag{MA11}
+E\left[\frac{(\tilde x_j^\top y^{(j)})^2}{N}\,\middle|\,G\right]=u_j+N\frac{h^2}{M}L^{\rm pool}_j,\qquad
+L^{\rm pool}_j=\sum_{ab}f_af_b\rho_{ab}\sqrt{\eta_a\eta_b}\sum_{k\in W_j} m^a_{jk}m^b_{jk}. \tag{MA11}
 \]
+MA11 gives the full signal if the window includes every causal variant or omitted terms contribute zero. With partial group adjustment, changing the counted allele and reversing its effect shifts the group baseline. The shift can change the score if \(\sum_{i\in a}\tilde x_{ij}\ne0\). Group indicators absorb it.
 
-\textbf{Proposition B.1} (MA12). With the same genotypes, uncorrected LD and \(C\) spanning exactly the group indicators, the pooled and IVW predictors agree on the regression scale, \(N L^{\rm pool}_j=N_j L_j\). Here the meta-analysis counts the groups in which \(j\) is polymorphic. When all groups contribute, the scores themselves agree.
+\textbf{Proposition B.1} (MA12). With the same genotypes and windows, uncorrected LD and \(C\) spanning exactly the group indicators, the pooled and IVW predictors agree on the regression scale, \(N L^{\rm pool}_j=N_j L_j\). Here the meta-analysis counts the groups in which \(j\) is polymorphic. When all groups contribute, the scores themselves agree.
 
 \emph{Proof.} Write \(V_j=\sum_a N_a s_{aj}^2>0\). Group centering gives \(\tilde x_{ij}=(g_{ij}-\bar g_{aj})/\sqrt{V_j/N}\), so \(m^a_{jk}=s_{aj}\hat r^a_{jk}/\sqrt{V_j/N}\) with zero terms for monomorphic variants. In \(N L^{\rm pool}_j\), the pair weight is therefore \(N_aN_b s_{aj}s_{bj}/V_j\), exactly \(N_j\omega_{ab,j}\) in MA3. \(\square\)
 
-Partial adjustment, which leaves \(\sum_{i\in a}\tilde x_{ij}\neq0\) (the structure channel of Chapter 8), and admixture break the equivalence; \texttt{pooled\_ld\_scores} then evaluates MA11 on a composition-matched pooled panel, without a finite-sample correction.
+With partial adjustment or admixture the equivalence need not hold. The function \texttt{pooled\_ld\_scores} evaluates MA11 without a finite-sample correction.
 
 \section{B.6 Results}\label{b6-results}
 
@@ -133,18 +137,18 @@ Corrected, OLS/LDSC-style & 0.750/0.750 & 0.841/0.845 & 0.868/0.870 & 0.907/0.89
 \end{longtable}
 
 \begin{longtable}[]{@{}lrrrr@{}}
-\caption{\textbf{Table B.5. \(\rho\) is barely identifiable from the meta-analysis alone.} Correlation across SNPs of the \(N_j\)-scaled within part \(D\) and cross part \(X\) (MA9), at EUR 0.75. The design with an intercept keeps rank three on the 1-in-10 bundle, but the unweighted variance-inflation factors are about 25 (SAS) and 44 (AMR), against 3--4 for AFR and EAS.}\tabularnewline
+\caption{\textbf{Table B.5. Collinearity limits the precision of \(\hat\rho\).} Correlation across SNPs of the two scaled predictors in MA9, at EUR 0.75. The design with an intercept keeps rank three on the 1-in-10 bundle, but the unweighted variance-inflation factors are about 25 (SAS) and 44 (AMR), against 3--4 for AFR and EAS.}\tabularnewline
 \toprule\noalign{}
 X & AFR & EAS & SAS & AMR \\
 \midrule\noalign{}
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-corr\((D,X)\), 1-in-10 & 0.847 & 0.813 & 0.980 & 0.988 \\
-corr\((D,X)\), 1-in-3 & 0.871 & 0.798 & 0.983 & 0.988 \\
+corr\((N_jD_j,N_jX_j)\), 1-in-10 & 0.847 & 0.813 & 0.980 & 0.988 \\
+corr\((N_jD_j,N_jX_j)\), 1-in-3 & 0.871 & 0.798 & 0.983 & 0.988 \\
 \end{longtable}
 
-Ancestry-specific statistics, valid \(\rho\) brackets or Cochran's \(Q\) (Chapter 11) must supply the missing information instead.
+Ancestry-specific statistics, bounds on \(\rho\) or Cochran's \(Q\) (Chapter 11) can help separate the two contributions.
 
 \begin{longtable}[]{@{}lrrr@{}}
 \caption{\textbf{Table B.6. Genome-wide \(\kappa\) at the rule cell: checks not in Table 3} (EUR 0.75 + X, \(\rho=0.8\); \href{../experiments/multiancestry_genome_kappa.py}{\texttt{multiancestry\_genome\_kappa.py}}, 2026-10-08). Table 3 gives the genome-wide values (AFR 0.737/0.726) and their SEs. Cells are OLS/LDSC-style unless marked.}\tabularnewline
@@ -160,7 +164,7 @@ SAS & 0.839--0.938 & 0.848/0.865 & 0.876/0.866 \\
 AMR & 0.849--0.939 & 0.875/0.890 & 0.893/0.890 \\
 \end{longtable}
 
-Gate G1 (Section D.25) passed, but the thinned-VCF bridge missed its tolerance (Chapter 5, Section D.25), so the headline stays chr22's; genome-wide \(\kappa\) is within 0.025 of chr22 in every cell. Genome-wide corr\((D,X)\) (0.87, 0.85, 0.98, 0.98) keeps Table B.5's conclusion. Per-chromosome outliers (chr12 EAS 0.75, chr14 0.82--0.94) come from a few extreme-LD regions that dominate OLS; on chr14, 0.1\% of SNPs carry 10\% of the EUR-score variance.
+Gate G1 passed, but the thinned-VCF comparison missed its tolerance (Chapter 5, Section D.25). We therefore retain chr22 as the primary result. Genome-wide \(\kappa\) was within 0.025 of chr22 in all eight fits at the rule cell (75\% EUR, \(\rho=0.8\), Table 3). Across all 72 fits the largest absolute difference was 0.056 (equal EUR and AFR shares, \(\rho=1\), weighted fit, 0.644 versus 0.588). Genome-wide correlations of the MA9 predictors (0.87, 0.85, 0.98, 0.98) support Table B.5's conclusion. A few regions with extreme LD dominate some chromosome estimates. On chr14, 0.1\% of SNPs carry 10\% of the EUR-score variance.
 
 \textbf{Table B.7. The GBMI asthma analysis} (\href{../experiments/gbmi_asthma_casualty.py}{\texttt{gbmi\_asthma\_casualty.py}}, 2026-10-08; rules stated before the files were read) is Table 5 of Chapter 6, with the 1.9 SE gate result (Section D.27). The AFR, SAS and AMR strata are too small to estimate \(\rho\) (\(h^2\) \(z\) = 2.1, 3.4 and 0.4), so their pairs are bracketed; their point estimates (EUR--AFR 0.73, EUR--SAS 0.83) lie inside the bracket. The paired SE refits \(\rho\) on each genomic deletion (a fixed-\(\rho\) SE was 0.0021) and conditions on the LD panels and the pair-selection rule. Table 5 uses rebuilt scores on the six checksum-matched GBMI files and an upper bracket of 0.901, the largest value valid for the full and delete-block fits; the first run used score caches whose keys omitted maps and scoring source, and a bracket of 1.0 that is indefinite with the EUR--EAS \(\hat\rho\).
 
@@ -168,8 +172,8 @@ Gate G1 (Section D.25) passed, but the thinned-VCF bridge missed its tolerance (
 
 \begin{itemize}
 \tightlist
-\item Panels (Section D.24). Tables B.2--B.5 keep every tenth biallelic chr22 SNP, not HapMap3; 1-in-3 moves \(\kappa\) by at most 0.015. Table B.6 uses bigsnpr's set. Superpopulations (\(n=347\)--661) stand in for ancestries: AMR is admixed, SAS heterogeneous, and one population-averaged map serves all.
-\item Effect model. Shared per-allele effects with variance \(\propto[\bar p(1-\bar p)]^\alpha\) (Table 4) lower the penalty \(\pi=\kappa_{\rm meta}/\kappa_{\rm EUR}\) in every ancestry, so A1 is conservative. Genome-wide, \(\pi\) at \(\alpha=-0.38\) is within 0.03 of A1 (rule R2, stated after the chr22 miss and before the genome-wide run); chr22 alone missed by 0.009 (rule R1; Section D.26). There \(\rho\) is per-allele, and a standardized-scale LDSC \(\rho\) must not be plugged in.
+\item Panels (Section D.24). Tables B.2--B.5 use every tenth biallelic chr22 SNP. Keeping every third SNP changes \(\kappa\) by at most 0.015 at the rule cell. Table B.6 uses bigsnpr's set. Superpopulations (\(n=347\)--661) stand in for ancestries: AMR is admixed, SAS heterogeneous, and one population-averaged map serves all.
+\item Effect model. The two per-allele variance models \(\propto[\bar p(1-\bar p)]^\alpha\) lowered \(\pi=\kappa_{\rm meta}/\kappa_{\rm EUR}\) relative to A1 in all 48 autosomal comparisons and 45 of 48 on chr22. At 75\% EUR, 25\% AFR and \(\rho=0.8\), the autosomal result for \(\alpha=-0.38\) met the 0.03 tolerance (rule R2, specified after the chr22 run). The chr22 rule covering both exponents missed by 0.009 (Table 4, Section D.26). These models require a per-allele \(\rho\).
 \item Weights. Our LDSC-style weights (overcounting times heteroscedasticity at mean \(\chi^2\) 1.5) simplify ldsc's two-step fit.
 \item Panel plug-in \(\kappa\). Every \(\kappa\) in Section B.6 uses finite-panel scores, whose correlated errors can mask attenuation, so we read the tables as sensitivities of the slope to the reference, not as calibrated absolute bias.
 \end{itemize}

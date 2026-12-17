@@ -42,7 +42,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._common import _as_n_vector, _finite_control, _integer_at_least
-from .ldsc import LDSCResult, _identified_deletions, _varies, _wls
+from .ldsc import LDSCResult, _deletion_extrema, _identified_deletions, _varies, _wls
 
 TWOSTEP_CUTOFF = 30.0
 _UNIDENTIFIED = ("N * ell does not vary across the regression rows{}, so a free intercept "
@@ -59,9 +59,9 @@ def _free_fit_rows(x, sep, where=""):
     if x.size < sep.size - 1:
         raise ValueError(f"More blocks than data points: {sep.size - 1} jackknife blocks "
                          f"for {x.size} rows{where}")
-    if not _varies(x.min(), x.max(), x.size):
+    if not _varies(x.min(), x.max()):
         raise ValueError(_UNIDENTIFIED.format(where))
-    return _identified_deletions(x, sep[:-1], sep[1:])
+    return _identified_deletions(x, sep[:-1])
 
 
 def _jackknife(x, y, w, sep, ok):
@@ -108,6 +108,13 @@ def _jackknife(x, y, w, sep, ok):
         keep = np.ones(y.size, dtype=bool)
         keep[sep[b]:sep[b + 1]] = False
         dele[b] = _wls(x[keep, 0], y[keep], w[keep]**2, None if p == 2 else 0., min_norm=False)[:p]
+    if p == 2:
+        # Subtracting block sums can give a constant response a tiny positive
+        # slope, enough to turn an undefined genetic correlation into a number.
+        lo, hi = _deletion_extrema(y, sep[:-1])
+        flat = ok & (lo == hi)
+        dele[flat, 0] = 0.
+        dele[flat, 1] = lo[flat]
     return est, dele
 
 
@@ -146,7 +153,7 @@ def _gencov_weights(ld, w_ld, N1, N2, M, h1, h2, rho_g, int_gc, int1, int2):
     return 1.0 / (a * b + c * c) / np.fmax(w_ld, 1.0)
 
 
-def _regression(y, ld, w_ld, N, M, n_blocks, intercept, step1, null_intercept, weights):
+def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights):
     """ldsc's LD_Score_Regression for one annotation.
 
     ``weights(ld_used, rows, coef_slope_scaled, intercept)`` returns
@@ -156,11 +163,22 @@ def _regression(y, ld, w_ld, N, M, n_blocks, intercept, step1, null_intercept, w
     the slope already converted to h2 or gcov units.
     """
     n = y.size
-    agg = M * (np.mean(y) - (null_intercept if intercept is None else intercept)) / np.mean(ld * N)
-    w0 = weights(ld, None, agg, intercept if intercept is not None else None)
     Nbar = float(np.mean(N))
     xs = N * ld / Nbar
     sep = _separators(n, n_blocks)
+    if y[0] == y[-1] and y.min() == y.max():
+        # The exact line needs no weights (which can be infinite at y = 0).
+        if intercept == y[0]:
+            return 0., float(intercept), np.zeros(n_blocks), None, 0., 0., 0
+        if intercept is None:
+            # The free intercept must still be identified on its own rows.
+            rows = xs if step1 is None else xs[step1]
+            ok = _free_fit_rows(rows, _separators(rows.size, n_blocks))
+            slopes = np.where(ok, 0., np.nan)
+            se = 0. if ok.all() else float("nan")
+            return 0., float(y[0]), slopes, slopes + y[0], se, se, n - rows.size
+    agg = M * (np.mean(y) - (null_intercept if intercept is None else intercept)) / np.mean(ld * N)
+    w0 = weights(ld, None, agg, intercept)
     if intercept is not None:
         yp = y - intercept
         X = xs[:, None]
@@ -241,13 +259,7 @@ def ldsc_h2_compat(chisq, ld_scores, n_eff, *, m_snps, w_ld=None, n_blocks=200,
         raise ValueError("chisq must be non-negative")
     N = _as_n_vector(n_eff, y.size)
     M, nb, twostep, fixed = _options(m_snps, n_blocks, twostep, constrain_intercept, y.size)
-
-    def weights(ld, rows, hsq, intercept):
-        Nr, wr = (N, wl) if rows is None else (N[rows], wl[rows])
-        return _hsq_weights(ld, wr, Nr, M, hsq, 1.0 if intercept is None else intercept)
-
-    step1 = None if twostep is None else y < twostep
-    h2, intercept, _, _, h2_se, int_se, _ = _regression(y, ell, wl, N, M, nb, fixed, step1, 1.0, weights)
+    h2, intercept, _, _, h2_se, int_se, _ = _h2_parts(y, ell, wl, N, M, nb, fixed, twostep)
     mean_chisq = float(y.mean())
     ratio = (intercept - 1.0) / (mean_chisq - 1.0) if mean_chisq > 1.0 else float("nan")
     return LDSCResult(h2=float(h2), h2_se=h2_se, intercept=intercept, intercept_se=int_se,
@@ -259,7 +271,7 @@ def _h2_parts(y, ell, wl, N, M, nb, fixed, twostep):
         Nr, wr = (N, wl) if rows is None else (N[rows], wl[rows])
         return _hsq_weights(ld, wr, Nr, M, hsq, 1.0 if intercept is None else intercept)
     step1 = None if twostep is None else y < twostep
-    return _regression(y, ell, wl, N, M, nb, fixed, step1, 1.0, weights)
+    return _regression(y, ell, N, M, nb, fixed, step1, 1.0, weights)
 
 
 def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_blocks=200,
@@ -292,7 +304,7 @@ def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_bl
                                0.0 if intercept is None else intercept, i1, i2)
 
     step1 = None if twostep is None else (z1 * z1 < twostep) & (z2 * z2 < twostep)
-    gc, ic, dg, di, gc_se, ic_se, _ = _regression(z1 * z2, ell, wl, np.sqrt(N1 * N2), M, nb, fixed,
+    gc, ic, dg, di, gc_se, ic_se, _ = _regression(z1 * z2, ell, np.sqrt(N1 * N2), M, nb, fixed,
                                               step1, 0.0, weights)
     if h1 > 0.0 and h2 > 0.0:
         rg = gc / np.sqrt(h1 * h2)

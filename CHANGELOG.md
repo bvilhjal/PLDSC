@@ -7,6 +7,54 @@ version 1.0.
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-17
+
+### Changed
+
+- The ordinary sumstats reader refuses a file with more than one
+  effective-N column unless `n_eff` selects one, as the z-score reader
+  already did.
+- Dense-block validation in `ld_scores` runs as one tiled Numba check
+  (about 8x faster on float64 blocks, same decisions); multi-ancestry
+  scoring normalizes private arrays in place (about 30% lower peak memory,
+  identical scores).
+- `--column`, `--n-iter` and the sumstats, `RegressionResult` and `ldsc_rg`
+  docstrings name every option they take.
+
+### Fixed
+
+- LDSC: a constant response has slope zero; the compiled cross-trait
+  jackknife stays accurate under cancellation; a singular deletion keeps the
+  SE of each identifiable heritability; a fixed cross intercept has zero SE;
+  the free-intercept range check no longer depends on row replication.
+  Boolean sample sizes are rejected in mixed sequences and object arrays.
+  The 113 upstream-parity fits are unchanged.
+- Multi-ancestry LD scores centre dosages within groups under full group
+  adjustment, reject masked calls, missing group labels and decreasing
+  unsigned indices, and count window pairs at the limit in both directions.
+  IVW meta-analysis and `single_reference_bias` reject positive weights
+  without information or sample size. Table B.3 is unchanged.
+- A fit left with no rows after QC and alignment reports the drop counts and
+  the reference-coverage reason. `pldsc ld-reference` prints the dropped
+  SNP ids; the `prepare-scores` column error names the override flags.
+- `kappa_profile`, `forest_plot`, `simulate.ndtri` (exact at 0 and 1) and the
+  mixed-model oracle's rank check handle their edge cases.
+- `scripts/fetch_1000g.py` verifies every VCF it fetches. The recorded chr22
+  digest is the EBI `v5b` file, so the documented chr22 fetch used to abort.
+- Report: the multi-ancestry slopes carry the sample-size scaling and their
+  assumptions; Cochran's Q yields a pairwise genetic correlation (EUR 0.91),
+  and the both-sides asthma value is a normalized covariance; the 0.025 and
+  2% accuracy claims name the cells they cover; GBMI's LDSC asthma estimate
+  is 0.0867. 1000 Genomes LD scores use the residual-precision metric (LOCO
+  mean score down 31.1% within 1 cM); the 37% spectral-capture claim is
+  withdrawn.
+- Experiments: the within-family, REML, aliasing, annotation-screen and
+  local-adaptation drivers use the variance, scaling and power definitions
+  the report states. The annotation screen finds background selection
+  (0.281) and MAF-adjusted LLD_AFR (0.104) above 0.10; local-adaptation
+  power is 0.077 at the moderate setting. Reruns write outside `report/`.
+- Talk: the same corrections, the mini-fixture label and no placeholders.
+
 ## [0.1.7] - 2026-12-14
 
 ### Fixed

@@ -44,8 +44,8 @@ def kappa_heatmap(
 ):
     """Heatmap of panel plug-in slope ratios (the chromosome 22 grid).
 
-    ``kappa`` is ``(R, C)``; rows are drawn bottom-up so the first row
-    label appears at the bottom. Cells are annotated at three decimals.
+    ``kappa`` is ``(R, C)``; the first row is drawn at the top, as in
+    ``imshow``'s default. Cells are annotated at three decimals.
     A ratio of one denotes equal slopes in the panel projection.
     """
     K = np.asarray(kappa, dtype=np.float64)
@@ -86,6 +86,8 @@ def kappa_profile(
     K = np.asarray(per_chromosome, dtype=np.float64)
     if K.ndim != 2 or K.shape[0] != len(chromosomes):
         raise ValueError("per_chromosome must have one row per chromosome")
+    if not len(chromosomes):
+        raise ValueError("per_chromosome must have at least one chromosome row")
     if ancestries is None:
         ancestries = [f"X{i + 1}" for i in range(K.shape[1])]
     if K.shape[1] != len(ancestries):
@@ -125,9 +127,12 @@ def forest_plot(
     """
     pub = np.asarray(published, dtype=np.float64)
     cor = np.asarray(corrected, dtype=np.float64)
-    if pub.shape != cor.shape or pub.shape != (len(labels),):
-        raise ValueError("published, corrected and labels must match in length")
-    order = np.argsort(pub / cor)              # biggest relative loss first
+    whiskers = None if se is None else np.asarray(se, dtype=np.float64)
+    if (pub.shape != cor.shape or pub.shape != (len(labels),)
+            or (whiskers is not None and whiskers.shape != pub.shape)):
+        raise ValueError("published, corrected, labels and se must match in length")
+    # biggest relative loss first; a zero recomputed estimate has no ratio and sorts last
+    order = np.argsort(np.divide(pub, cor, out=np.full(pub.shape, np.inf), where=cor != 0))
     labels = [labels[i] for i in order]
     pub, cor = pub[order], cor[order]
     ax = _ax(ax)
@@ -138,8 +143,8 @@ def forest_plot(
                zorder=2, label="published (EUR score)")
     ax.scatter(cor, y, marker="o", color="crimson", zorder=3,
                label="recomputed (meta score)")
-    if se is not None:
-        s = np.asarray(se, dtype=np.float64)[order]
+    if whiskers is not None:
+        s = whiskers[order]
         ax.hlines(y, cor - 1.96 * s, cor + 1.96 * s, color="crimson", lw=1)
     ax.set_yticks(y, labels)
     ax.set_xlabel(r"$h^2$")

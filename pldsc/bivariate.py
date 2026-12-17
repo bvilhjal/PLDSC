@@ -20,7 +20,7 @@ def _require_slope_information(x, constrain):
     if x.size == 0:
         raise np.linalg.LinAlgError("LDSC regression has no observations")
     if constrain is None:
-        if not _varies(x.min(), x.max(), x.size):
+        if not _varies(x.min(), x.max()):
             raise np.linalg.LinAlgError(
                 "LDSC slope and intercept require variation in LD score times N")
     elif not np.any(x != 0.0):
@@ -55,19 +55,8 @@ def _as_finite_vector(value, name):
 
 
 def _as_sample_size(value, name, m):
-    """Strict ``n_eff``: reject strings/booleans outright, then the seam's check.
-
-    ldpred3's ``_as_n_vector`` coerces numeric strings and booleans; bipred
-    rejects them at the boundary, so the strict pre-check stays here and the
-    scalar-or-length-m mechanics are delegated to the seam.
-    """
-    if isinstance(value, np.ndarray) and value.dtype.kind in "iuf":
-        return _as_n_vector(value, m)
-    # Inspect items before coercion: [True, 1e4] would otherwise become numeric.
-    raw = np.asarray(value, dtype=object)
-    if any(isinstance(x, (bool, np.bool_, str, bytes)) for x in raw.flat):
-        raise ValueError(f"{name} must be a positive finite scalar or length-m vector")
-    return _as_n_vector(value, m)
+    """Bivariate LDSC follows bipred in also rejecting numeric strings."""
+    return _as_n_vector(value, m, name=name, allow_strings=False)
 
 
 def _z_from_standardized(beta_std, n_eff, name):
@@ -147,23 +136,24 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     The fit regresses z1*z2 on sqrt(N1*N2)*ell/M and fits both marginal
     heritabilities on the common rows. The slope is genetic covariance and
     rg = gcov/sqrt(h2_1*h2_2). The cross intercept is free unless fixed by
-    ``constrain_intercept``. Each of ``n_blocks`` deletions refits both
-    marginals and cross-trait weights. With Numba, ``ncores`` parallelizes
-    independent deletions; the reference NumPy path remains available.
+    ``constrain_intercept``. Each regression updates its weights ``n_iter``
+    times (default 2). Each of ``n_blocks`` deletions refits both marginals
+    and cross-trait weights. With Numba, ``ncores`` parallelizes
+    independent deletions. The reference NumPy path remains available.
 
     This one-step fit does not filter rows. Apply an appropriate long-range LD
     exclusion and the high-chi-square cap before fitting where warranted.
     The rg or its SE is NaN if the relevant marginal heritabilities are
-    non-positive, or a required delete-block fit is invalid. The cross
-    intercept SE is reported separately and is zero for a valid fixed
-    intercept. Neither the intercept nor the fit alone identifies the cause of
-    confounding, overlap, or LD/reference mismatch.
+    non-positive, or a required delete-block fit is invalid. Each marginal SE
+    depends only on that trait's fits. A fixed cross intercept has zero SE.
+    Neither the intercept nor the fit alone identifies the cause of confounding,
+    overlap, or LD/reference mismatch.
 
     ``ldsc_compat=True`` uses the estimator of the reference ``ldsc``
     software instead (:func:`pldsc.ldsc_compat.ldsc_rg_compat`): one-step
     fits as in ``ldsc --rg``, separate ``w_ld`` scores (default
     ``ld_scores``), fixed-weight jackknife and ldsc's ratio jackknife for rg.
-    It requires ``m_snps``, ignores ``ncores`` and does not take
+    It requires ``m_snps`` and ``n_iter=2``, ignores ``ncores`` and does not take
     ``ld_block_ids``.
     """
     b1 = _as_finite_vector(beta_hat1, "beta_hat1")
@@ -275,7 +265,7 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
     intercept_jk = []
     h1_jk, h2_jk, gcov_jk = [], [], []
     free = (x1, x2, xc) if constrain_intercept is None else (x1, x2)
-    jackknife_valid = nb >= 2 and all(_identified_deletions(x, starts, stops).all() for x in free)
+    jackknife_valid = nb >= 2 and all(_identified_deletions(x, starts).all() for x in free)
     if jackknife_valid:
         full = np.arange(m)
         # Keep the full-data point estimate on the reference route. Only the
@@ -307,9 +297,26 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
             value = gb / np.sqrt(hb1 * hb2) if hb1 > 0.0 and hb2 > 0.0 else float("nan")
             rg_jk.append(value)
 
+    if nb >= 2 and not jackknife_valid:
+        # Cross weights need both marginals. Each marginal needs only its own
+        # predictor, so a failed joint deletion need not cost both slope SEs.
+        def marginal_deletes(y, x):
+            if not _identified_deletions(x, starts).all():
+                return []
+            slopes = np.empty(nb)
+            keep = np.ones(m, dtype=bool)
+            for b, (start, stop) in enumerate(zip(starts, stops)):
+                keep[start:stop] = False
+                slopes[b], _ = _fit_slope(y[keep], x[keep], ell_w[keep], n_iter, None, min_norm)
+                keep[start:stop] = True
+            return slopes
+
+        h1_jk = marginal_deletes(chi1, x1)
+        h2_jk = marginal_deletes(chi2, x2)
+
     def jackknife_se(values):
         # Never condition an SE on the subset of deletions that happened to fit.
-        if not jackknife_valid or len(values) != nb or not np.all(np.isfinite(values)):
+        if nb < 2 or len(values) != nb or not np.all(np.isfinite(values)):
             return float("nan")
         values = np.asarray(values)
         return float(np.sqrt((nb - 1) / nb * np.sum((values - values.mean()) ** 2)))
@@ -317,7 +324,8 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
     return dict(rg=float(rg), gcov=float(gcov), intercept=float(ic),
                 h2=(float(h1), float(h2)), n_blocks=nb,
                 rg_se=jackknife_se(rg_jk) if np.isfinite(rg) else float("nan"),
-                intercept_se=jackknife_se(intercept_jk), gcov_se=jackknife_se(gcov_jk),
+                intercept_se=0.0 if constrain_intercept is not None else jackknife_se(intercept_jk),
+                gcov_se=jackknife_se(gcov_jk),
                 h2_se=(jackknife_se(h1_jk), jackknife_se(h2_jk)))
 
 

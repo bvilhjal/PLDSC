@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+import warnings
 
 import numpy as np
 
@@ -31,6 +32,8 @@ class PlottingSmokeTests(unittest.TestCase):
                            ["rho=1", "rho=0.8", "rho=0.6"], path=self.png)
         self.assertEqual(len(ax.texts), 9)
         self.assertGreater(os.path.getsize(self.png), 0)
+        # imshow draws row 0 at the top, as the docstring states.
+        self.assertGreater(ax.get_ylim()[0], ax.get_ylim()[1])
 
     def test_kappa_profile_draws_gate_lines(self):
         K = np.full((5, 2), 0.75)
@@ -45,6 +48,20 @@ class PlottingSmokeTests(unittest.TestCase):
                          [0.1, 0.15, 0.19], [0.01, 0.01, 0.01], path=self.png)
         labels = [t.get_text() for t in ax.get_yticklabels()]
         self.assertEqual(labels, ["t3", "t2", "t1"])   # bottom-up; t1 on top
+
+    def test_kappa_profile_rejects_an_empty_chromosome_list(self):
+        with self.assertRaises(ValueError):
+            kappa_profile(np.zeros((0, 1)), [])
+
+    def test_forest_plot_checks_se_and_orders_a_zero_estimate_last(self):
+        with self.assertRaises(ValueError):
+            forest_plot(["t1", "t2"], [0.3, 0.2], [0.25, 0.18], [0.02])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ax = forest_plot(["t1", "t2"], [0.3, 0.2], [0.0, 0.18], [0.02, 0.02],
+                             path=self.png)
+        self.assertEqual([str(w.message) for w in caught if "divide by zero" in str(w.message)], [])
+        self.assertEqual([t.get_text() for t in ax.get_yticklabels()], ["t2", "t1"])
 
     def test_shape_mismatches_raise(self):
         with self.assertRaises(ValueError):

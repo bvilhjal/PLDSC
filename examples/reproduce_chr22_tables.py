@@ -2,7 +2,7 @@
 """Reproduce the PLDSC headline tables from the committed LD-score bundle.
 
 No download, no genotypes, no genetic map: everything report Appendix B
-Tables 3-5 need is in examples/mini/chr22_ldscores.npz (see
+Tables B.3-B.5 need is in examples/mini/chr22_ldscores.npz (see
 examples/mini/README.md for provenance). Runs in well under a second.
 
   python examples/reproduce_chr22_tables.py
@@ -47,14 +47,14 @@ for X in anc[1:]:
         print(f"{f'EUR {fE:.2f}+{X}':>16s} "
               + " ".join(f"{c[0]:.3f} / {c[1]:.3f}".center(19) for c in (cells(X, fE, r) for r in RHOS)))
 
-print("\nTable 4, rule cell (EUR 0.75 + X, rho = 0.8), corrected:")
+print("\nTable B.4, rule cell (EUR 0.75 + X, rho = 0.8), corrected:")
 rule = {X: cells(X, 0.75, 0.8) for X in anc[1:]}
 print("  " + ", ".join(f"{X} {v[0]:.3f} / {v[1]:.3f}" for X, v in rule.items())
       + f"  -> KEEP: {max(abs(v[0] - 1) for v in rule.values()) >= 0.10}")
 print("  recorded: AFR 0.750 / 0.750, EAS 0.841 / 0.845, "
       "SAS 0.868 / 0.870, AMR 0.907 / 0.896")
 
-print("\nTable 5. corr(within, cross) across SNPs -- can the meta alone identify rho?")
+print("\nTable B.5. corr(within, cross) across SNPs -- can the meta alone identify rho?")
 for X in anc[1:]:
     n = np.zeros(A); n[eur], n[anc.index(X)] = 0.75, 0.25
     om, nj_full = meta_weights(n, gwas_ok, variances=d["variances"], scheme="sample_size")

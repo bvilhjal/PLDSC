@@ -56,6 +56,8 @@ def _wls(x, y, w, constrain_intercept, min_norm=True):
         dy -= my
         wx = w * dx
         variance = np.dot(wx, dx)
+        if not np.isfinite(variance):
+            return float("nan"), float("nan")
         if variance == 0.0:
             if not min_norm:
                 return float("nan"), float("nan")
@@ -102,21 +104,26 @@ def _jackknife_bounds(m, n_blocks, ld_block_ids=None):
     return starts.astype(np.int64), np.r_[starts[1:], m].astype(np.int64)
 
 
-def _varies(lo, hi, n):
-    """Whether a predictor spanning ``[lo, hi]`` on ``n`` rows varies by more than rounding."""
-    # Allow for rounding in the N, LD and M products even on very short subsets.
-    return hi - lo > np.finfo(np.float64).eps * np.maximum(n, 8) * np.maximum(np.abs(lo), np.abs(hi))
+def _varies(lo, hi):
+    """Whether the predictor range exceeds rounding in the N, LD and M products."""
+    # Repeating rows cannot change the precision of either endpoint.
+    return hi - lo > 8 * np.finfo(np.float64).eps * np.maximum(np.abs(lo), np.abs(hi))
 
 
-def _identified_deletions(x, starts, stops):
-    """Check all free-intercept deletions in O(m + B) using block extrema."""
+def _deletion_extrema(x, starts):
+    """Minimum and maximum after each block deletion in O(m + B)."""
     lo = np.minimum.reduceat(x, starts)
     hi = np.maximum.reduceat(x, starts)
     kept_lo = np.minimum(np.r_[np.inf, np.minimum.accumulate(lo)[:-1]],
                          np.r_[np.minimum.accumulate(lo[::-1])[::-1][1:], np.inf])
     kept_hi = np.maximum(np.r_[-np.inf, np.maximum.accumulate(hi)[:-1]],
                          np.r_[np.maximum.accumulate(hi[::-1])[::-1][1:], -np.inf])
-    return _varies(kept_lo, kept_hi, x.size - (stops - starts))
+    return kept_lo, kept_hi
+
+
+def _identified_deletions(x, starts):
+    """Check all free-intercept deletions for resolvable predictor variation."""
+    return _varies(*_deletion_extrema(x, starts))
 
 
 def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
@@ -355,7 +362,7 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
     M = float(m_snps if m_snps is not None else m)
 
     x = N * ell / M               # slope on x is h2 directly
-    if constrain_intercept is None and not _varies(x.min(), x.max(), m):
+    if constrain_intercept is None and not _varies(x.min(), x.max()):
         raise ValueError(
             "LD scores (times N) have no variation across variants, so the "
             "LDSC slope and intercept are not jointly identified; provide "
@@ -381,7 +388,7 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
 
     starts, stops = _jackknife_bounds(m, n_blocks, ld_block_ids)
     nb = int(starts.size)
-    if nb < 2 or (constrain_intercept is None and not _identified_deletions(x, starts, stops).all()):
+    if nb < 2 or (constrain_intercept is None and not _identified_deletions(x, starts).all()):
         # Every deletion must identify the slope for a jackknife SE.
         h2_se = float("nan")
         int_se = 0.0 if constrain_intercept is not None else float("nan")

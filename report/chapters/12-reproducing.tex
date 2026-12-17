@@ -30,8 +30,8 @@ Inputs and settings
 \href{../experiments/reference_score_noise.py}{Identical-LD control} & Seed 73, 30 panel replicates. \\
 \href{../examples/reproduce_chr22_tables.py}{Chr22 grid} and \href{reference_figure.py}{Figure 1} & Distributed aggregate bundle. Runs without downloading genotypes. \\
 \href{../experiments/multiancestry_genome_kappa.py}{Genome-wide comparison} and \href{../experiments/multiancestry_alpha_kappa.py}{effect-model sensitivity} & bigsnpr genotypes and SHAPEIT4 maps. Pass \texttt{-\/-chroms} followed by 1 through 22 to the effect-model driver. The bridge adds VCF caches for chr10, 21 and 22. \\
-\href{../experiments/gbmi_asthma_casualty.py}{Table 5 and Figure 2 asthma analysis} & Six GBMI files and genome-wide scores rebuilt from genotypes and maps. Pass \texttt{-\/-shape-out\ report/asthma\_score\_shape.json} to save the prediction results. \\
-\href{../experiments/score_shape_sim.py}{Figure 3 power experiment} & Synthetic Gaussian GWAS. Run with \texttt{-\/-out\ report/score\_shape\_simulation.json}. Default seed 20261119, 1,000 replicates per cell. \\
+\href{../experiments/gbmi_asthma_casualty.py}{Table 5 and Figure 2 asthma analysis} & Six GBMI files and genome-wide scores rebuilt from genotypes and maps. Pass \texttt{-\/-shape-out} with a path outside \texttt{report/} to save the prediction results. \\
+\href{../experiments/score_shape_sim.py}{Figure 3 power experiment} & Synthetic Gaussian GWAS. Use \texttt{-\/-out} with a path outside \texttt{report/}. Default seed 20261119, 1,000 replicates per cell. \\
 \href{https://github.com/bvilhjal/PLDSC/blob/c7383b05cd7f79cf7aa11f9e0a6765f5c06e77e4/experiments/q_heterogeneity_sim.py}{Tables 8--9 simulation} & bigsnpr genotypes, chromosomes 14--22. Seed 20261120, about an hour. Use \texttt{-\/-out} with a new JSON path. \\
 \href{https://github.com/bvilhjal/PLDSC/blob/c7383b05cd7f79cf7aa11f9e0a6765f5c06e77e4/experiments/gbmi_asthma_heterogeneity.py}{Table 10 asthma analysis} and \href{reference_figure.py}{Figure 4} & EUR and EAS GBMI files. Pass the rebuilt genome-wide scores via \texttt{-\/-score-dir} and a new JSON path via \texttt{-\/-out}. \\
 \end{longtable}

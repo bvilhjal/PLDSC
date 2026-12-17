@@ -16,8 +16,8 @@ and the analyses that keep its information, burnt orange the European reference 
 the analyses that lose it, violet the other ancestry group, slate the panels and the
 comparators, and blue the Cochran's Q part of the talk.
 
-Open story slots are marked [STORY: ...] on the slides and in the notes; they need
-the PI's answer, not an invention.
+Speaker prompts stay in the notes, in plain words. Slides and the PDF do not
+carry bracket placeholders.
 """
 from __future__ import annotations
 
@@ -210,8 +210,7 @@ def build(outdir, look):
              title="Which LD score matches a GWAS? PLDSC in detail",
              label="PLDSC",
              presenters="Bjarni J. Vilhjálmsson",
-             affiliation="National Centre for Register-based Research, Aarhus University",
-             event="[EVENT: venue and date]")
+             affiliation="National Centre for Register-based Research, Aarhus University")
 
     runs = table2_runs()
     kappa = genome_kappa()
@@ -233,18 +232,19 @@ def build(outdir, look):
             notes="Say the question once, plainly: LD score regression needs an LD reference, and a "
                   "multi-ancestry meta-analysis has no single population to take it from. This talk asks how "
                   "much that choice moves SNP heritability, and whether the data can tell us which choice is "
-                  "right. 0.30")
+                  "right. Speaker prompt: name the venue and the date. 0.30")
 
     # ------------------------------------------------------------------ why
     d.section("Why")
     s = d.content("Stopped on day three, then a better question", beat="story",
-                  sub="[STORY: who asked, and what we expected to find]",
+                  sub="Archived 19 July; the meta-analysis question came on 24 September",
                   source="git log of bvilhjal/PLDSC from 17 July 2026; report Chapter 7",
-                  key_points=["How it started, in one breath (PI to supply).", "The timeline is the commit record."],
-                  notes="[STORY: how this started and what we expected. Ask the PI; do not invent.] "
+                  key_points=["The timeline is the commit record.",
+                              "What we expected is still a question for the presenter."],
+                  notes="Speaker prompt: how this started, and what we expected. Do not invent it. "
                         "The record: PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD "
                         "score to the mixed-model association test. On 19 July we archived it, because a "
-                        "within-family kill test showed no advantage over PC-adjusted local scores. A strategy "
+                        "within-family kill test, run with the variances known, showed no advantage over PC-adjusted local scores. A strategy "
                         "review on 24 September asked what the code was good for, and the answer was "
                         "multi-ancestry meta-analysis. Genome-wide kappa and the GBMI asthma reanalysis came on "
                         "8 October, Cochran's Q on 20 November. Dry line, said without a smile: the project was "
@@ -318,7 +318,7 @@ def build(outdir, look):
                         "per ancestry. Nobody here builds the score a pooled meta-analysis actually has. The "
                         "expectation, out loud: our pre-stated rule was that a study with 75% European "
                         "participants should change the slope by at least 10% against a European reference. "
-                        "[STORY: was that the expectation going in?] 5.30")
+                        "Speaker prompt: was that the expectation going in? 5.30")
     top, bot = d.body_box(sub=True)
     d.gap_matrix(s, d.mx, top + 0.1, d.cw,
                  ["Uses only the pooled meta-analysis", "LD matched to its ancestry mix", "Estimates cross-ancestry ρ"], [
@@ -441,8 +441,9 @@ def build(outdir, look):
                   source="1000 Genomes phase 3; bigsnpr 1000G set; GBMI May 2021 release (Zhou et al. 2022); "
                          "report Chapters 4–6",
                   key_points=["Panels of about 500 people each.", "Asthma: about 80% EUR, 14% EAS."],
-                  notes="Three inputs. The 1000 Genomes superpopulation panels, five groups of 347 to 661 people, "
-                        "give the chromosome 22 bundle. The bigsnpr set of 2,490 people gives 1.19 million "
+                  notes=f"Three inputs. The 1000 Genomes superpopulation panels, five groups of 347 to 661 people, "
+                        f"give the chromosome 22 mini fixture: {n_bundle:,} SNPs. Figure 1 uses the 7,837 of those "
+                        "that are common in EUR. The bigsnpr set of 2,490 people gives 1.19 million "
                         "EUR-common SNPs on the 22 autosomes. And GBMI asthma: the all-biobank meta-analysis plus "
                         "five ancestry releases, joined on 953,596 SNPs, about 80% European and 14% East Asian "
                         "by effective sample size. 13.30")
@@ -451,7 +452,7 @@ def build(outdir, look):
     ins = [(f"**1000 Genomes**\n{groups}", "users"),
            ("**bigsnpr 1000G**\n2,490 people, 22 autosomes", "database"),
            ("**GBMI asthma**\nall-biobank meta + 5 ancestry files", "heart-pulse")]
-    uses = [(f"**{n_bundle:,} chr22 SNPs**\nworked example, Figure 1", "jade-tint"),
+    uses = [(f"**{n_bundle:,} chr22 SNPs**\nmini fixture", "jade-tint"),
             ("**1,190,723 SNPs**\nκ on 22 autosomes", "jade-tint"),
             ("**953,596 SNPs**, ~80% EUR, 14% EAS\nh², prediction, Q", "jade-tint")]
     bh, gap_y = 1.2, 0.42
@@ -549,8 +550,9 @@ def build(outdir, look):
                   notes="Only the predictor changes: same 953,596 SNPs, weights, blocks and effective N. The "
                         f"European-reference estimate is {h2_eur:.3f}, the matched one {h2_meta:.3f}. Under the "
                         "bracket of assumptions for the pairs we cannot estimate, the matched estimate runs from "
-                        "0.154 to 0.159 (backup). We cannot attribute the difference from GBMI's published 0.085 "
-                        "to ancestry: density, effective-N convention and variant selection also differ. 21.00")
+                        "0.154 to 0.159 (backup). We cannot attribute the difference from GBMI's LDSC estimate "
+                        "0.0867 (Zhou et al. 2022, Table S9; DOI 10.1016/j.xgen.2022.100192) to ancestry: "
+                        "density, effective-N convention and variant selection also differ. 21.00")
     top, bot = d.body_box(sub=True)
     d.report_figure(s, FIGS / "asthma_prediction.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0, 0, 0.585, 0), label_pt=6, alt="Asthma heritability from EUR and matched scores")
@@ -603,8 +605,9 @@ def build(outdir, look):
                         "the genetic covariance g, enters E[Z²] with a plus sign and E[Q] with a minus sign. Fit "
                         "both equations and the covariance separates from the two heritabilities. Under "
                         "inverse-variance weights the stratum intercepts must follow the weights too, hence three "
-                        "intercepts. Q is not free: with unequal weights its signed partner is discarded, a loss "
-                        "of at least 1.4-fold in SD at 85:15 (backup). 26.00")
+                        "intercepts. Q is not free: with unequal weights its signed partner is discarded. For one "
+                        "SNP, or independent SNPs with common LD, Proposition 3 gives 1.40 times the strata SD "
+                        "of g at a weight share of 0.85. When LD differs, the ratio can be smaller (backup). 26.00")
     top, bot = d.body_box(band=True)
     d.equation(s, d.mx, top + 0.15, d.cw, 1.3,
                r"E[Z^2]=c_E^2A+c_F^2B+2c_Ec_F\,C,\qquad E[Q]=c_F^2A+c_E^2B-2c_Ec_F\,C", size=28)
@@ -635,17 +638,23 @@ def build(outdir, look):
 
     s = d.content("The EUR adjustment barely changes ρ", beat="result", evidence="simulation, real data",
                   link="How much could differences among the European cohorts affect the asthma correlation?",
-                  sub=f"With sample-size weights, the EUR shared fraction is {eur_within['ceiling']['estimate']:.2f} "
-                      f"and ρ moves from {corr['naive']['estimate']:.3f} to {corr['corrected_EUR_ceiling']['estimate']:.3f}",
-                  source="Figure 4b and Table 10. The plot adjusts both EUR and EAS. Ticks show simulation truth.",
-                  key_points=["Weight mismatch can mimic cohort differences.",
-                              "The correction assumes sample-size weights within each ancestry."],
-                  notes="The 14 European asthma datasets have an estimated shared fraction of 0.91 if their "
-                        "inverse-variance weights correspond to effective sample sizes. The released counts "
-                        "cannot verify this at each SNP. Under that assumption, adjusting EUR moves the "
-                        "correlation from 0.738 to 0.744. One of the five East Asian datasets dominates. "
-                        "Adjusting both sides gives 0.793 with SE 0.070. A difference common to all datasets "
-                        "of one ancestry survives the adjustment. 29.15")
+                  sub=f"IVW shares equal effective-size shares: pairwise correlation "
+                      f"{eur_within['ceiling']['estimate']:.2f}; ρ {corr['naive']['estimate']:.3f} to "
+                      f"{corr['corrected_EUR_ceiling']['estimate']:.3f}",
+                  source="Figure 4b and Table 10. Both ancestries adjusted; asthma both-sides value is a normalized covariance. Ticks: simulation truth.",
+                  key_points=["Assumes IVW shares equal effective-size shares.",
+                              "0.91 is a pairwise genetic correlation among EUR datasets.",
+                              "Adjusting both sides gives a normalized covariance, not a shared-effect correlation."],
+                  notes=f"The 14 European asthma datasets have a pairwise genetic correlation of "
+                        f"{eur_within['ceiling']['estimate']:.2f} (SE {eur_within['ceiling']['se']:.2f}), assuming "
+                        "each dataset's IVW weight share equals its effective-size share. The released counts "
+                        "cannot verify this at each SNP. Under that assumption, replacing the EUR heritability "
+                        f"by τ_E moves the ratio from {corr['naive']['estimate']:.3f} to "
+                        f"{corr['corrected_EUR_ceiling']['estimate']:.3f}. Replacing both sides gives a normalized "
+                        f"covariance of {corr['corrected_both_ceilings']['estimate']:.3f} "
+                        f"(SE {corr['corrected_both_ceilings']['se']:.3f}), not a correlation of latent shared "
+                        "effects. One of the five East Asian datasets dominates. A difference common to all "
+                        "cohorts of one ancestry survives the normalization. 29.15")
     top, bot = d.body_box(sub=True)
     d.report_figure(s, FIGS / "heterogeneity.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0.578, 0, 0, 0), label_pt=6, alt="Uncorrected and corrected cross-ancestry correlation")
@@ -713,10 +722,10 @@ def build(outdir, look):
                                         ("part", f"with Q; {pct(short)} short on asthma")], JADE),
                  ], highlight=3, label_w=3.0, row_h=0.78, head_h=0.85, size=19)
 
-    d.closing("Thank you", lines=["[STORY: who did the work; who argued with it until it was right]",
-                                  "Code and report: github.com/bvilhjal/PLDSC · report/pldsc-report.pdf",
+    d.closing("Thank you", lines=["Code and report: github.com/bvilhjal/PLDSC · report/pldsc-report.pdf",
                                   "Builds on allelign; LD panels from 1000 Genomes; asthma from GBMI"],
-              notes="Name the people. Take questions on the limits slide, not this one.")
+              notes="Speaker prompt: who did the work, and who argued with it until it was right. "
+                    "Take questions on the limits slide, not this one.")
 
     # ------------------------------------------------------------------ backup
     d.section("Backup")
@@ -755,12 +764,15 @@ def build(outdir, look):
     ], col_w=[2.8, 2.3, 2.6, 2.13], size=18, row_h=0.62, align={1: "r", 2: "r", 3: "r"})
 
     s = d.content("Backup: what Q discards",
+                  sub="Proposition 3: one SNP, or independent SNPs with common LD",
                   source="Report Supplementary Method S6, Propositions 1 and 3",
                   notes="For 'is Q lossless': at balanced weights Z² − Q is exactly twice the cross-product the "
                         "strata use. With unequal weights the signed moment E[ZD] carries information on g and "
-                        "the release keeps only its square; near the null the information from Z and Q is "
-                        "(1 − k²) of the strata's. At 85:15, k = 0.7, so the SD of g is at least 1.40 times "
-                        "larger; the simulation gave 1.7, adding the cost of estimating both heritabilities.")
+                        "the release keeps only its square. For one SNP, or independent SNPs with common LD and "
+                        "known moments, the near-null information from Z and Q is (1 − k²) of the strata's. "
+                        "At 85:15, k = 0.7, so that SD of g is 1.40 times the strata SD. When LD differs, the "
+                        "ratio can be smaller. The simulation, with differing LD and both heritabilities "
+                        "estimated, gave 1.7.")
     top, bot = d.body_box()
     d.equation(s, d.mx, top + 0.2, d.cw, 1.2,
                r"Z^2-Q=2z_Ez_F\ \ \text{if}\ c_E=c_F,\qquad "
@@ -772,11 +784,12 @@ def build(outdir, look):
 
     s = d.content("Within one ancestry under sample-size weights",
                   source="Report Chapter 11, Equation 10, and Supplementary Method S7",
-                  notes="These equations assume exchangeable dataset effects and squared normalized Z weights "
-                        "equal to the effective sample fractions. With equal sizes and perfectly shared effects, "
-                        "squared weights of 0.7 and 0.3 would give an apparent shared fraction of 0.9165. "
-                        "If only the shared components covary across ancestries, g divided by √(τ_E τ_F) "
-                        "estimates their correlation.")
+                  notes="These equations are the sample-size-weight case: squared normalized Z weights equal the "
+                        "effective-size fractions. With equal sizes and identical effects, squared weights of "
+                        "0.7 and 0.3 give an apparent pairwise correlation of 0.9165 instead of one. The asthma "
+                        "adjustment that replaces both heritabilities by τ is a normalized covariance. It equals "
+                        "a shared-effect correlation only when cohort deviations are uncorrelated with each "
+                        "other and with the shared effects (Method S7).")
     top, bot = d.body_box()
     d.equation(s, d.mx, top + 0.2, d.cw, 1.3,
                r"E[Z_a^2]\simeq 1+x_a\left[\tau_a+(h_a^2-\tau_a)S_a\right],\qquad "
@@ -792,8 +805,8 @@ def build(outdir, look):
                   source="Report Chapter 7, Equation 5 and Table 6; report Sections D.1, D.10 and E.1; "
                          "git log (archived 19 July 2026)",
                   notes="For 'what was PLDSC first': the LD score measured after the association test's own "
-                        "adjustment, P_c. The identity holds, but two PCs already recovered the homogeneous "
-                        "slope (1.00 against the oracle's 1.02), and the within-family comparison gave no "
+                        "adjustment, P_c. The identity holds, but in the PC sweep two PCs already recovered the homogeneous "
+                        "slope (1.00 against the oracle's 1.02). A separate family study, with the variances known, gave no "
                         "advantage. So we stopped on 19 July.")
     top, bot = d.body_box(sub=True)
     d.equation(s, d.mx, top + 0.35, d.cw, 1.0,

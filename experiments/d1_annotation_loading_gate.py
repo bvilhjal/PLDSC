@@ -1,12 +1,9 @@
 """D1(a) gate: do baseline-LD annotations correlate with ancestry PC loadings?
 
-The first kill-test of direction D1 (report Appendix E): the S-LDSC
-self-term collinearity only matters if real annotations actually carry ancestry
-signal. Compute, for the real baseline-LD v2.2 annotation set (Gazal et al.
-2017, 1000G phase 3), the correlation of every annotation column with the
-top-10 ancestry PC loadings a_j = corr(z_j, u_p) of the multi-ancestry 1000G
-FULL panel. The record's decision rule: "if essentially none, D1 collapses to a
-footnote."
+Screen baseline-LD v2.2 annotations (Gazal et al. 2017) in the multi-ancestry
+1000G panel. The exposure is a_jp = corr(z_j, u_p)^2, the allele-invariant
+squared correlation of SNP j with PC p. An association motivates a test for
+false enrichment with simulated phenotypes (Appendix D.21).
 
 Discipline:
 - LOCO loadings: the GRM eigenspace is built from chr21 only; chr22 SNP
@@ -16,8 +13,7 @@ Discipline:
   broad-alkesgroup-public/LDSCORE), matched to the cached chr22 SNP set by
   position. No annotation is recomputed or approximated.
 - Per annotation: max |corr| over the 10 loadings, and R^2 of the annotation
-  regressed on all 10 jointly (they are near-orthogonal, but the joint number
-  is the one S-LDSC's design matrix sees).
+  regressed on all 10 squared loadings jointly.
 
 Run:  python experiments/d1_annotation_loading_gate.py
 """
@@ -64,7 +60,7 @@ def load_annotations(pos_wanted: np.ndarray):
 
 def main():
     t0 = time.time()
-    print("D1(a) gate: baseline-LD annotations vs ancestry PC loadings (LOCO)")
+    print("D1(a) gate: baseline-LD annotations vs squared ancestry PC correlations (LOCO)")
     samples, G22, pos22 = bench.load_chrom(22)   # t10 cache
     s21, G21, _ = bench.load_chrom(21)           # t25 cache
     assert s21 == samples
@@ -73,14 +69,16 @@ def main():
     Z21 = bench.std(G21[:, keep21]).astype(np.float32)
     K = ((Z21 @ Z21.T) / Z21.shape[1]).astype(np.float64)  # LOCO GRM (chr21)
     U = np.linalg.eigh(K)[1][:, -K_PC:]
-    n = Z21.shape[0]
+    U -= U.mean(0)
+    U /= np.linalg.norm(U, axis=0)
 
     p22 = G22.mean(0) / 2.0
     keep22 = (np.minimum(p22, 1 - p22) >= 0.05) & (G22.var(0) > 0)
     Z22 = bench.std(G22[:, keep22])
     pos22 = pos22[keep22]
-    # loadings a_jp = corr(z_j, u_p); std() columns have norm sqrt(N)
-    loadings = (Z22.T @ U) / np.sqrt(n)
+    # HWE scaling does not fix the sample norm. Squaring removes allele orientation.
+    Z22 -= Z22.mean(0)
+    loadings = ((Z22.T @ U) / np.linalg.norm(Z22, axis=0)[:, None]) ** 2
     print(f"  GRM chr21 ({keep21.sum()} SNPs), loadings chr22 ({keep22.sum()} SNPs) "
           f"({time.time() - t0:.0f}s)")
 
@@ -88,6 +86,7 @@ def main():
     L, A = loadings[matched], A[matched]
     Lc = L - L.mean(0)
 
+    X = np.column_stack([np.ones(L.shape[0]), L])
     rows = []
     for j, nm in enumerate(names):
         c = A[:, j]
@@ -97,7 +96,6 @@ def main():
         denom = np.sqrt((cc @ cc) * (Lc * Lc).sum(0))
         with np.errstate(invalid="ignore", divide="ignore"):
             corrs = np.where(denom > 0, (cc @ Lc) / denom, 0.0)
-        X = np.column_stack([np.ones(L.shape[0]), L])
         beta, res, *_ = np.linalg.lstsq(X, c, rcond=None)
         tss = float(((c - c.mean()) ** 2).sum())
         rss = float(res[0]) if res.size else float(((c - X @ beta) ** 2).sum())
@@ -105,7 +103,7 @@ def main():
         rows.append((nm, float(np.max(np.abs(corrs))), float(max(r2, 0.0))))
 
     rows.sort(key=lambda r: -r[1])
-    print(f"\n  {'annotation':<40}{'max|corr|':>10}{'R2 (10 PCs)':>12}")
+    print(f"\n  {'annotation':<40}{'max|corr|':>10}{'R2 (joint)':>12}")
     for nm, mc, r2 in rows[:15]:
         print(f"  {nm[:40]:<40}{mc:>10.3f}{r2:>12.3f}")
     mc_all = np.array([r[1] for r in rows])

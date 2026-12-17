@@ -21,11 +21,20 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from .ldsc import _wls
+
 Float = NDArray[np.float64]
 
 
 @dataclass
 class RegressionResult:
+    """Intercept and slope with delete-a-block SEs over ``n_blocks`` groups.
+
+    ``weighting`` records ordinary least squares (``"ols"``), supplied weights
+    (``"user"``), fitted inverse-variance weights (``"two-step"``), or their
+    product (``"user+two-step"``).
+    """
+
     intercept: float
     slope: float
     intercept_se: float
@@ -36,19 +45,10 @@ class RegressionResult:
 
 def _wls_beta(x: Float, y: Float, w: Float) -> Float:
     """WLS of ``y ~ 1 + x`` with weights ``w``; returns ``[intercept, slope]``."""
-    # Center after shifting to avoid cancellation for nearly constant scores.
-    x0, y0 = x[np.argmin(np.abs(x))], y[np.argmin(np.abs(y))]
-    dx, dy = x - x0, y - y0
-    sw = np.sum(w)
-    mx, my = np.dot(w, dx) / sw, np.dot(w, dy) / sw
-    dx, dy = dx - mx, dy - my
-    wx = w * dx
-    var = np.dot(wx, dx)
-    if var <= 0.0 or not np.isfinite(var):
-        raise ValueError("singular weighted design (constant ldscore, or a jackknife "
-                         "replicate whose kept points carry no weight)")
-    slope = np.dot(wx, dy) / var
-    return np.array([y0 + my - slope * (x0 + mx), slope])
+    slope, intercept = _wls(x, y, w, None, min_norm=False)
+    if not (np.isfinite(slope) and np.isfinite(intercept)):
+        raise ValueError("singular weighted design or non-finite regression coefficients")
+    return np.array([intercept, slope])
 
 
 def ld_score_regression(

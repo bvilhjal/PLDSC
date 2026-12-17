@@ -11,7 +11,7 @@ the ancestry mix and the assumed trans-ancestry genetic correlation rho.
 
 Data: chr22 from the repo's t10 cache (every 10th biallelic SNP, full-panel
 MAF >= 0.01; ~17k variants, near HapMap3 density), the S3 mirror of the
-phase-3 release (v5a file), and the SHAPEIT4 GRCh37 genetic map. Window
+phase-3 release (the recorded chr22 digest is the EBI v5b file), and the SHAPEIT4 GRCh37 genetic map. Window
 +/-1 cM (LDSC's default). Panels are superpopulations with no within-panel
 covariates (standard reference practice): EUR 503, AFR 661, EAS 504,
 SAS 489, AMR 347. Regression SNPs: full-panel MAF >= 0.05. A variant enters

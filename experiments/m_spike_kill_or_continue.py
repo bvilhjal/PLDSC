@@ -4,17 +4,16 @@ Throwaway per the retired development plan (commit 90b9eed; Table 1a, milestone 
 dense P_c oracle on ONE tiny structured cohort and runs:
 
   Readout B - correctness: does the empirical Monte-Carlo E[z_j^2] match the
-              oracle moment Eq (3), and does the windowed L_j (Eq 4) converge to
+              oracle moment Eq. M6, and does the windowed L_j (Eq. M7) converge to
               the full-chromosome sum?
-  Readout A - does the problem matter: on the SAME simulated phenotypes, do
-              ordinary and covariate-adjusted LDSC miscalibrate (intercept away
-              from 1) where the mixed-model-matched (P_c) score calibrates?
+  Readout A - compare null association scores under three operators, then
+              regress the oracle mixed-model moments on different LD scores.
 
 The three association models share one set of simulated phenotypes and differ
 only in the operator P applied to form the score statistic:
-  * ordinary OLS         P = I - 1(1'1)^+1'                    -> ordinary LDSC
-  * covariate OLS        P = I - C(C'C)^+C',  C=[1, LOCO PCs]  -> cov-LDSC
-  * oracle LMM score     P = P_c (Eq 1) with V_c = sg2 K_-c + se2 I -> PLDSC
+  * ordinary OLS         P = I - 1(1'1)^+1'
+  * covariate OLS        P = I - C(C'C)^+C',  C=[1, LOCO PCs]
+  * oracle LMM score     P = P_c (Eq. M4) with V_c = sg2 K_-c + se2 I -> PLDSC
 
 Intended to be RUN once as a go/no-go gate, not shipped. Reference-quality
 float64; RNG bit generator pinned alongside the seed per the plan.
@@ -23,7 +22,16 @@ Run:  <miniconda-python> experiments/m_spike_kill_or_continue.py
 """
 from __future__ import annotations
 
+import os
+import sys
+
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from pldsc._lmm import residual_precision, score_pieces  # noqa: E402
+from pldsc.genome import standardize  # noqa: E402
+from pldsc.simulate import bn_freqs  # noqa: E402
 
 SEED = 20260717
 
@@ -59,19 +67,6 @@ def ndtri(p):
     return x
 
 
-def standardize(G):
-    p = G.mean(0) / 2.0
-    s = np.sqrt(2.0 * p * (1.0 - p))
-    s = np.where(s == 0, 1.0, s)
-    return (G - 2.0 * p) / s
-
-
-def projector(C):
-    """Symmetric OLS residual-forming projector I - C(C'C)^+C'."""
-    n = C.shape[0]
-    return np.eye(n) - C @ np.linalg.pinv(C.T @ C) @ C.T
-
-
 def windowed_r2_score(Xstd, pos, window):
     """Sum of squared same-chromosome correlations within +/- window (incl self)."""
     m = Xstd.shape[1]
@@ -93,12 +88,6 @@ def fit_intercept_slope(x, y):
 # --------------------------------------------------------------------------- #
 # genotype simulation: one or two populations, AR(1) local LD, optional sib relatedness
 # --------------------------------------------------------------------------- #
-def bn_freqs(rng, m, fst):
-    anc = rng.uniform(0.1, 0.9, size=m)
-    a, b = anc * (1 - fst) / fst, (1 - anc) * (1 - fst) / fst
-    return rng.beta(a, b), rng.beta(a, b)
-
-
 def hudson_fst(G, pop):
     """Realized Hudson F_ST between pops 0 and 1 (ratio of averages, Bhatia 2013)."""
     a, b = pop == 0, pop == 1
@@ -184,23 +173,15 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
     C_cov = np.column_stack((one, pcs))
 
     # ---- the three operators ----
-    P_ord = projector(one)
-    P_cov = projector(C_cov)
-    Vinv = np.linalg.inv(Vc)
-    # P_c with fixed design = intercept (LMM handles structure via the random effect)
-    VinvC = Vinv @ one
-    P_c = Vinv - VinvC @ np.linalg.pinv(one.T @ VinvC) @ VinvC.T
+    identity = np.eye(N)
+    P_ord = residual_precision(identity, one)
+    P_cov = residual_precision(identity, C_cov)
+    P_c = residual_precision(Vc, one)
+    PXc_ord, q_ord = score_pieces(P_ord, Xc)
+    PXc_cov, q_cov = score_pieces(P_cov, Xc)
+    PXc_c, q_c = score_pieces(P_c, Xc)
 
-    def score_pieces(P):
-        PXc = P @ Xc
-        q = np.einsum("ij,ij->j", Xc, PXc)
-        return PXc, q
-
-    PXc_ord, q_ord = score_pieces(P_ord)
-    PXc_cov, q_cov = score_pieces(P_cov)
-    PXc_c, q_c = score_pieces(P_c)
-
-    # oracle moment ingredients (Eq 3/4) for the P_c model
+    # oracle moment ingredients (M6/M7) for the P_c model
     A = Xc.T @ PXc_c                      # x_j^T P_c x_k
     L_pldsc_full = (A ** 2).sum(1) / q_c  # sum_k q_k r_jk^2  (full chromosome)
     win = np.abs(pos_c[:, None] - pos_c[None, :]) <= window
@@ -208,7 +189,7 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
 
     # choose tau^2 so mean full-sum inflation ~ target_h2_infl
     tau2 = target_h2_infl / np.mean(L_pldsc_full)
-    mu_eq3 = 1.0 + tau2 * L_pldsc_full    # analytic oracle E[z^2] (Eq 3)
+    mu_eq3 = 1.0 + tau2 * L_pldsc_full    # analytic oracle E[z^2] (M6)
 
     # ---- Monte Carlo ----
     # With signal:  y = Xc @ beta + eps,  beta~N(0,tau2), eps~N(0,Vc)  (Readout B)
@@ -222,7 +203,7 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
         z2[key] = np.mean((PX.T @ Y / np.sqrt(q)[:, None]) ** 2, axis=1)
         z2_null[key] = np.mean((PX.T @ E / np.sqrt(q)[:, None]) ** 2, axis=1)
 
-    # ---- Readout B: MC vs Eq 3 for the oracle model ----
+    # ---- Readout B: MC vs M6 for the oracle model ----
     var_z2 = np.var(((PXc_c.T @ Y) / np.sqrt(q_c)[:, None]) ** 2, axis=1)
     mcse = np.sqrt(var_z2 / n_rep)
     resid_sigma = (z2["pldsc"] - mu_eq3) / mcse
@@ -231,12 +212,9 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
     # ---- Readout A ----
     L_ord = windowed_r2_score(standardize(G[:, tgt]), pos_c, window)  # raw-geno LDSC
     Gres = P_cov @ G[:, tgt]
-    L_cov = windowed_r2_score(Gres, pos_c, window)                    # cov-LDSC
+    L_cov = windowed_r2_score(Gres, pos_c, window)                    # PC-adjusted LD
 
-    # A(1) confounding under a NULL target chromosome (tau2=0): mean z^2 IS the
-    # LDSC-intercept-style confounding. Only the mixed-model (P_c) statistic is
-    # calibrated to exactly 1; ordinary/cov OLS retain structure confounding.
-    # This is the Section 1.1 use-case demonstrated directly.
+    # A(1) Mean null association statistic, averaged over SNPs and draws.
     null_conf = {k: float(np.mean(v)) for k, v in z2_null.items()}
 
     # A(2) regressor bias: regress the SAME calibrated oracle z^2 on each LD
@@ -251,7 +229,7 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
     reg_on_oracle = {
         "L_pldsc (correct)": fit_full(L_pldsc_full, z2["pldsc"]),
         "L_ordinary": fit_full(L_ord, z2["pldsc"]),
-        "L_cov-LDSC": fit_full(L_cov, z2["pldsc"]),
+        "L_PC-adjusted": fit_full(L_cov, z2["pldsc"]),
     }
 
     # ---- long-range LD illustration: mean cross-chromosome r^2, raw vs P_c ----
@@ -276,23 +254,23 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
     print(f"  realized Hudson F_ST={fst_real}")
     print(f"  sigma_g2={sigma_g2} sigma_e2={sigma_e2}  tau2={tau2:.4g}  "
           f"mean full L={np.mean(L_pldsc_full):.3f}")
-    print("\n  [Readout B] oracle moment Eq(3) vs Monte Carlo")
-    print(f"    max |E[z^2]_MC - Eq3| / MCSE   = {np.max(np.abs(resid_sigma)):.2f} sigma "
+    print("\n  [Readout B] oracle moment M6 vs Monte Carlo")
+    print(f"    max |E[z^2]_MC - M6| / MCSE   = {np.max(np.abs(resid_sigma)):.2f} sigma "
           f"(should be O(1-3) if correct)")
     print(f"    RMS standardized residual      = {np.sqrt(np.mean(resid_sigma**2)):.2f} sigma")
-    print(f"    mean |E[z^2]_MC - Eq3|         = {np.mean(np.abs(z2['pldsc']-mu_eq3)):.4f}")
+    print(f"    mean |E[z^2]_MC - M6|         = {np.mean(np.abs(z2['pldsc']-mu_eq3)):.4f}")
     print(f"    window truncation |Lwin-Lfull|/Lfull: median={np.median(trunc):.3f} "
           f"max={np.max(trunc):.3f}")
     print("\n  [Readout A1] confounding under a NULL target chr (tau2=0): mean z^2")
-    print("               (calibrated intercept = 1; excess = residual confounding)")
+    print("               (calibrated mean = 1)")
     print(f"    ordinary OLS    mean z^2 = {null_conf['ord']:7.3f}   "
-          f"(confounding = {null_conf['ord']-1:+.3f})")
-    print(f"    cov-adj OLS     mean z^2 = {null_conf['cov']:7.3f}   "
-          f"(confounding = {null_conf['cov']-1:+.3f})")
+          f"(excess = {null_conf['ord']-1:+.3f})")
+    print(f"    PC-adjusted OLS mean z^2 = {null_conf['cov']:7.3f}   "
+          f"(excess = {null_conf['cov']-1:+.3f})")
     print(f"    mixed-model Pc  mean z^2 = {null_conf['pldsc']:7.3f}   "
-          f"(confounding = {null_conf['pldsc']-1:+.3f})")
+          f"(excess = {null_conf['pldsc']-1:+.3f})")
     print("\n  [Readout A2] regressor bias: regress the SAME calibrated oracle z^2")
-    print(f"               on each LD score  (want intercept a=1, slope b=tau2={tau2:.4g})")
+    print(f"               on each LD score (full matched target a=1, b=tau2={tau2:.4g})")
     for label, (a, b, r2) in reg_on_oracle.items():
         print(f"    {label:20s}  a={a:7.3f}   b={b:.4g}   R^2={r2:.3f}")
     print(f"\n  [long-range LD] mean chr0-chr2 r^2:  raw={lr_raw:.4f}   "
@@ -317,8 +295,8 @@ def main():
 
     print(f"\n{'='*74}")
     print("Kill-or-continue reading:")
-    print("  CONTINUE if Readout B matches (small sigma) AND ordinary/cov-LDSC")
-    print("  intercepts inflate above 1 under structure while PLDSC stays ~1,")
+    print("  CONTINUE if Readout B matches (small sigma) AND ordinary/PC-adjusted OLS")
+    print("  null means exceed 1 under structure while PLDSC stays ~1,")
     print("  AND all three agree ~1 in the homogeneous control.")
 
 

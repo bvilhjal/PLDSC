@@ -1,25 +1,10 @@
-"""The RAW (un-smeared) ancestry loading as a structure control for S-LDSC.
+"""Control for the raw squared PC loading in annotation LD regressions.
 
-Follow-up to `identifiability_aliasing.py`, `local_adaptation_channel.py` and
-`sldsc_pc_annotation.py`. Those established (i) that the rank-1 directional
-component is exactly aliased, (ii) that the surviving heteroscedastic channel is
-detectable only via a `corr^2 x ell^local` interaction whose naive test is badly
-anti-conservative, and (iii) that a *smeared* PC-loading annotation removes
-structure-driven false enrichment but cannibalises genuine enrichment.
-
-The observation tested here: environmental confounding along an axis enters
-`E[z_j^2]` through the SNP's OWN loading `a_j = corr(x_j,u_1)^2` and is NOT
-propagated by LD, whereas an ancestry-differentiated genetic architecture enters
-through the LD-SMEARED annotation score `ell_j(a) = sum_{k in W_j} r_jk^2 a_k`.
-Those are separate regressors -- but only once the self term is removed, because
-`r_jj^2 = 1` puts a whole copy of `a_j` inside `ell_j(a)`. S-LDSC's annotation LD
-scores include that self term, which is precisely why a smeared PC annotation
-cannot separate the two channels.
-
-Part 1 -- collinearity and null calibration. Compares three statistics for the
-heteroscedastic channel on identical phenotypes.
-Part 2 -- the practical case. Does adding the raw loading fix structure-driven
-false enrichment for a functional annotation without cannibalising a real one?
+An axis shift contributes in proportion to a_j = corr(x_j,u_1)^2. An effect
+variance proportional to a_k also contributes through neighbouring SNPs.
+With a_j included, using the full annotation LD score or subtracting a_j
+gives the same coefficient and t on that score. Part 1 checks this on paired
+phenotypes. Part 2 measures the change in functional enrichment estimates.
 
 Run:  python experiments/raw_loading_control.py
 """
@@ -60,12 +45,18 @@ def annot_score(Xn, chrom, pos, window, annot=None, self_term=True):
 
 
 def cohort(rng, n_indiv):
-    """Admixed cohort -> standardized/unit genotypes, map, top axis, loadings."""
+    """Preserve the HWE-scale cohort used by gc_vs_stratification.py (D.22)."""
+    return _cohort(rng, n_indiv, rms=False)
+
+
+def _cohort(rng, n_indiv, *, rms):
     G, chrom, pos = simulate_admixture(rng, CHROMS, n_indiv, fst=0.15, rho=0.9)
     Z = standardize(G)
     Xn, dead = unit_columns(Z)
     keep = ~dead
     Z, Xn, chrom, pos = Z[:, keep], Xn[:, keep], chrom[keep], pos[keep]
+    if rms:
+        Z = Xn * np.sqrt(n_indiv)  # D3 scale for the GRM, loadings and association
     _, U = grm_eigh(Z)
     u1 = U[:, -1]
     a = (Z.T @ u1 / np.sqrt(Z.shape[0])) ** 2
@@ -99,7 +90,7 @@ def _tune(f, target, hi=60.0, iters=40):
 
 def part1(rng, n_indiv, kappa, target_chi2, reps, h2=0.5):
     """ENV / DIR / HET arms; SPLIT vs NAIVE vs S-LDSC-convention statistics."""
-    Z, Xn, chrom, pos, u1, a = cohort(rng, n_indiv)
+    Z, Xn, chrom, pos, u1, a = _cohort(rng, n_indiv, rms=True)
     N, M = Z.shape
     l_loc = annot_score(Xn, chrom, pos, WINDOW)
     l_a = annot_score(Xn, chrom, pos, WINDOW, a, self_term=False)
@@ -107,6 +98,7 @@ def part1(rng, n_indiv, kappa, target_chi2, reps, h2=0.5):
     designs = {
         # the split: raw loading and LD-smeared loading as separate regressors
         "SPLIT": (np.column_stack([np.ones(M), l_loc, a, l_a]), 3),
+        "RAW+FULL": (np.column_stack([np.ones(M), l_loc, a, l_a + a]), 3),
         # the naive interaction test (identifiability_aliasing.py / local_adaptation)
         "NAIVE": (np.column_stack([np.ones(M), a, a * (l_loc - l_loc.mean())]), 2),
         # the S-LDSC convention: annotation LD score WITH its self term, no raw term
@@ -158,7 +150,7 @@ def part1(rng, n_indiv, kappa, target_chi2, reps, h2=0.5):
 # ------------------------------------------------ part 2: S-LDSC enrichment
 
 def part2(rng, n_indiv, reps, ancestry_correlated, h2=0.5, enrich=4.0, shift=0.8):
-    Z, Xn, chrom, pos, u1, a = cohort(rng, n_indiv)
+    Z, Xn, chrom, pos, u1, a = _cohort(rng, n_indiv, rms=True)
     N, M = Z.shape
     nfunc = M // 10
     if ancestry_correlated:
@@ -227,8 +219,10 @@ def main():
               f"corr(a, ell(a)) no-self {np.mean(cols):+.3f}, with-self {np.mean(cols_self):+.3f}"
               f" | mean chi2 ENV/DIR/HET {chi['ENV']:.2f}/{chi['DIR']:.2f}/{chi['HET']:.2f}")
         print(f"  {'stat':6s} {'med t ENV':>10s} {'med t DIR':>10s} {'med t HET':>10s}"
-              f" {'thr95':>7s} {'pow HET':>8s} {'pow DIR':>8s}")
-        for k in ("SPLIT", "NAIVE", "SLDSC"):
+              f" {'thr95':>7s} {'rate HET':>8s} {'rate DIR':>8s}")
+        delta = max(np.max(np.abs(d["SPLIT"] - d["RAW+FULL"])) for d in acc.values())
+        print(f"  max |t(raw + full) - t(raw + off-diagonal)| = {delta:.2e}")
+        for k in ("SPLIT", "RAW+FULL", "NAIVE", "SLDSC"):
             thr = np.quantile(acc["ENV"][k], 0.95)
             print(f"  {k:6s} {np.median(acc['ENV'][k]):10.2f} {np.median(acc['DIR'][k]):10.2f}"
                   f" {np.median(acc['HET'][k]):10.2f} {thr:7.2f}"
@@ -243,7 +237,8 @@ def main():
             for s in out:
                 for k, v in out[s].items():
                     acc[s].setdefault(k, []).append(v)
-        acc = {s: {k: np.concatenate(v).mean() for k, v in d.items()} for s, d in acc.items()}
+        panel_means = {s: {k: np.mean(v, axis=1) for k, v in d.items()} for s, d in acc.items()}
+        acc = {s: {k: v.mean() for k, v in d.items()} for s, d in panel_means.items()}
         tag = "ancestry-CORRELATED" if flag else "ancestry-INDEPENDENT (control)"
         print(f"\n  functional annotation {tag}, M={M}")
         print(f"  {'design':11s} {'tau CONF':>11s} {'rel A':>7s} | "
@@ -251,6 +246,9 @@ def main():
         for k in ("A standard", "B +smeared", "C +raw", "D +both"):
             print(f"  {k:11s} {acc['CONF'][k]:11.3e} {acc['CONF'][k]/acc['CONF']['A standard']:7.2f} | "
                   f"{acc['ENRICH'][k]:11.3e} {acc['ENRICH'][k]/acc['ENRICH']['A standard']:7.2f}")
+        for s, d in panel_means.items():
+            print(f"  {s} panel MCSE (standard, +raw): "
+                  f"{d['A standard'].std(ddof=1)/np.sqrt(3):.4g}, {d['C +raw'].std(ddof=1)/np.sqrt(3):.4g}")
         print(f"  (CONF wants tau = 0: no true enrichment, environmental axis shift only. "
               f"ENRICH wants tau > 0: {4.0:.0f}x true enrichment, no confounding.)")
 

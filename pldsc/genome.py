@@ -23,7 +23,7 @@ definitions:
    fed by `interpolate_cm` from a plink-format genetic map.
 
 3. **LOCO whitening operators** built from the other chromosomes' GRM
-   (`grm_eigh`, `pc_operator`, `hard_projection`), matching the definitions used
+   (`grm_eigh`, `pc_whitener`, `hard_projection`), matching the definitions used
    throughout the benchmarks.
 
 Only numpy. VCF parsing and cohort bookkeeping stay in the experiment driver;
@@ -91,7 +91,8 @@ def pc_operator(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
 
     Built from a GRM eigendecomposition ``(w, U)`` under ``V = h2 K + (1-h2) I``:
     ``P_c = V^{-1} - V^{-1} 1 (1^T V^{-1} 1)^{-1} 1^T V^{-1}`` (report Appendix C, Eq. M4,
-    intercept-only design). Matches ``pcov`` in the benchmark suite exactly.
+    intercept-only design). To compute correlations, use :func:`pc_whitener` on
+    the genotypes before normalizing their columns.
     """
     w = np.asarray(w, dtype=np.float64)
     U = np.asarray(U, dtype=np.float64)
@@ -101,6 +102,22 @@ def pc_operator(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
     Vinv = (U * d) @ U.T
     v1 = Vinv @ np.ones(U.shape[0])
     return Vinv - np.outer(v1, v1) / v1.sum()
+
+
+def pc_whitener(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
+    """Return a factor A with A.T @ A = P_c for the intercept-only model.
+
+    Whiten in the GRM eigenbasis, then project out the whitened intercept.
+    Unit columns of A @ X give the D1 correlations by ordinary dot products.
+    """
+    w = np.asarray(w, dtype=np.float64)
+    U = np.asarray(U, dtype=np.float64)
+    if not 0.0 < h2 < 1.0:
+        raise ValueError("h2 must lie strictly between 0 and 1")
+    A = U.T / np.sqrt(h2 * w[:, None] + (1.0 - h2))
+    b = A.sum(axis=1)
+    A -= np.outer(b / (b @ b), b @ A)
+    return A
 
 
 def hard_projection(X: ArrayLike, U: ArrayLike, k: int) -> FloatMatrix:

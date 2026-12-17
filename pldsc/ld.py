@@ -12,6 +12,8 @@ IntVector = NDArray[np.intp]
 
 
 def _as_genotype_matrix(genotypes: ArrayLike, *, copy: bool = False) -> FloatMatrix:
+    if np.ma.is_masked(genotypes):
+        raise ValueError("genotypes contain masked calls. Impute or remove them first")
     values = (np.array if copy else np.asarray)(genotypes, dtype=np.float64)
     if values.ndim != 2:
         raise ValueError("genotypes must have shape (samples, variants)")
@@ -58,7 +60,7 @@ def residualize_genotypes(
     Parameters
     ----------
     genotypes
-        Numeric matrix with samples in rows and variants in columns.
+        Complete or imputed matrix with samples in rows and variants in columns.
     covariates
         Optional sample-aligned vector or matrix. An intercept is always added;
         redundant columns are handled by the least-squares rank calculation.
@@ -140,9 +142,21 @@ def effective_pair_df(
 def _window_bounds(
     positions: FloatVector, centers: FloatVector, window: float
 ) -> tuple[IntVector, IntVector]:
-    lower = np.searchsorted(positions, centers - window, side="left")
-    upper = np.searchsorted(positions, centers + window, side="right")
-    return lower, upper
+    # Each centre is itself a site. Binary-search the first in-window site
+    # from each end, comparing the same distance both ways. Rounding the
+    # two endpoints as centre +/- window can lose a tie in one direction.
+    def first(sites, reverse):
+        lo = np.zeros(centers.size, dtype=np.intp)
+        hi = np.full_like(lo, sites.size - 1)
+        for _ in range((sites.size - 1).bit_length()):
+            mid = (lo + hi) // 2
+            distance = sites[mid] - centers if reverse else centers - sites[mid]
+            outside = distance > window
+            lo = np.where(outside, mid + 1, lo)
+            hi = np.where(outside, hi, mid)
+        return lo
+
+    return first(positions, False), positions.size - first(positions[::-1], True)
 
 
 def _windowed_squared_scores(
@@ -223,7 +237,7 @@ def local_ld_scores(
     Parameters
     ----------
     genotypes
-        Numeric matrix with samples in rows and variants in columns.
+        Complete or imputed matrix with samples in rows and variants in columns.
     positions_cm
         Finite, nondecreasing genetic positions for a single chromosome.
     covariates

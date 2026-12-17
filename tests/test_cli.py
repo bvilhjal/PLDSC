@@ -288,6 +288,44 @@ def test_cli_fails_closed_on_low_coverage_build_and_out(gwas_files, tmp_path):
     assert est["gcov_se"] > 0 and len(est["h2_se"]) == 2 and all(v > 0 for v in est["h2_se"])
 
 
+def test_cli_ld_reference_prints_the_dropped_ids():
+    run = _command("ld-reference")
+    assert run.returncode == 0, run.stderr
+    reference = json.loads(run.stdout)["reference"]
+    ids = reference["dropped_nonpositive_score_ids"]
+    assert reference["n_dropped_nonpositive_score"] == len(ids) == 53
+    assert ids[0] == "rs12046770"
+
+
+def test_cli_prepare_scores_error_names_the_column_flags(gwas_files, tmp_path):
+    reference, _, _, _, ell = gwas_files
+    variants = allelign.read_variants(reference)
+    odd = tmp_path / "odd.ldscore"
+    odd.write_text("CHR RSID BP LDSCORE" + "".join(
+        f"\n6 {variants.id[i]} {variants.pos[i]} {ell[i]}" for i in range(len(variants))) + "\n")
+    out = tmp_path / "odd.npy"
+    run = _command("prepare-scores", "--reference", reference, "--score-files", odd, "--out", out)
+    assert run.returncode == 2 and not out.exists()
+    assert "SNP, CHR, BP, L2" in run.stderr
+    for flag in ("--id-column", "--chrom-column", "--pos-column", "--score-column"):
+        assert flag in run.stderr
+    run = _command("prepare-scores", "--reference", reference, "--score-files", odd,
+                   "--id-column", "RSID", "--pos-column", "BP", "--score-column", "LDSCORE",
+                   "--out", out)
+    assert run.returncode == 0, run.stderr
+    np.testing.assert_allclose(np.load(out), ell)
+
+
+def test_cli_help_names_the_column_fields_and_the_compat_iterations():
+    from pldsc.cli import _parser
+    sub = next(action for action in _parser()._actions if action.dest == "analysis")
+    for analysis, fields in (("h2", ("column",)), ("rg", ("column1", "column2"))):
+        helps = {action.dest: action.help for action in sub.choices[analysis]._actions}
+        for field in fields:
+            assert "FIELD is one of" in helps[field] and "log10p" in helps[field]
+        assert "fixed at 2 with --ldsc-compat" in helps["n_iter"]
+
+
 def test_array_api_warns_when_m_snps_defaults_to_rows():
     from pldsc import ldsc_h2, ldsc_rg_z
     rng = np.random.default_rng(2)

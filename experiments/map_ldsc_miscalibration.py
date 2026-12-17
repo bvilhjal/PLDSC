@@ -1,25 +1,11 @@
 """When is LDSC miscalibrated for mixed-model GWAS summary statistics?
 
-Paper angle #1. A mixed-model (LMM) GWAS produces per-SNP statistics whose null
-covariance is the LMM null, so the exact moment is
-    E[z_j^2] = 1 + tau^2 * L_j^(P_c)          (report Appendix C, Eq. M6, oracle V_c),
-with L^(P_c) the P_c-metric LD score. A practitioner instead regresses chi^2 on
-a CONVENTIONAL LD score (ordinary or covariate-adjusted, in-sample or from an
-external reference panel). This maps the systematic bias in the LDSC intercept
-and slope (-> h^2) as the confounding regime varies, and asks whether the
-P_c-matched score removes it.
-
-Design choices that keep the map honest:
-- The bias is SYSTEMATIC (large-M), so we regress the *exact* analytic E[z_j^2]
-  (no Monte Carlo) on each candidate LD score.
-- N is held FIXED (=400) across every regime, and true h^2 (tau^2) is fixed
-  within each sweep, so drift reflects the LD-score mismatch, not N or the model.
-- The GWAS sample and the external reference share the SAME loci (same allele
-  frequencies), differing only in individuals -- so the external panel is a fair
-  reference that simply cannot contain the GWAS sample's relatedness.
-- Two unambiguous readouts: the intercept (absolute, target 1) and the slope
-  drift = slope(regime)/slope(anchor) within each sweep (target 1; <1 means h^2
-  underestimated).
+Use the exact oracle mixed-model moment E[z_j^2] = 1 + tau^2 L_j^(P_c)
+as the response in every regression (Appendix C, M6). The PC-adjusted
+predictors use cov-LDSC-style residual correlations in this experimental
+extension to mixed-model moments. The fitted score uses a separate null
+phenotype. Compare slopes with each method's own homogeneous baseline at
+fixed N and effect variance. This measures relative drift across panels.
 
 Run:  python experiments/map_ldsc_miscalibration.py
 """
@@ -146,7 +132,7 @@ def analyze(regime, seed_off=0, tau2=None):
     for k in (2, 10):
         C = np.column_stack((one, V[:, ::-1][:, :k]))
         Xres = (np.eye(n) - C @ np.linalg.pinv(C.T @ C) @ C.T) @ G[:, tgt]
-        scores[f"cov-LDSC {k}PC"] = corr_ldscore(Xres, mask)
+        scores[f"LD ({k} PCs)"] = corr_ldscore(Xres, mask)
     scores["PLDSC oracle"] = ld_scores(P_c, Xc, window_mask=mask, PX=PXc, q=q)
     lam, U = np.linalg.eigh(K)
     ynull = np.linalg.cholesky(Vc) @ np.random.default_rng(
@@ -161,8 +147,8 @@ def analyze(regime, seed_off=0, tau2=None):
     return res, tau2
 
 
-METHODS = ["ordinary in-sample", "ordinary external", "cov-LDSC 2PC",
-           "cov-LDSC 10PC", "PLDSC oracle", "PLDSC fitted"]
+METHODS = ["ordinary in-sample", "ordinary external", "LD (2 PCs)",
+           "LD (10 PCs)", "PLDSC oracle", "PLDSC fitted"]
 
 
 def sweep_point(regime, tau2, n_geno):
@@ -184,7 +170,7 @@ def run_sweep(title, anchor, regimes, n_geno=6):
     print(f"\n{'='*100}\n{title}")
     print(f"  anchor (clean): tau2={tau2:.4g}; mean over {n_geno} genotype realizations")
     print(f"\n  {'regime':16s} " + " ".join(
-        f"{m.replace('ordinary','ord').replace('-LDSC','')[:12]:>13s}" for m in METHODS))
+        f"{m.replace('ordinary','ord')[:12]:>13s}" for m in METHODS))
     print(f"  {'clean anchor':16s} " +
           " ".join(f"{a_ic[m]:>13.3f}" for m in METHODS) + "   [intercept]")
     for label, reg in regimes:
@@ -192,7 +178,7 @@ def run_sweep(title, anchor, regimes, n_geno=6):
         ic = " ".join(f"{r_ic[m]:>13.3f}" for m in METHODS)
         dr = " ".join(f"{r_sl[m]/a_sl[m]:>13.2f}" for m in METHODS)
         print(f"  {label:16s} " + ic + "   [intercept]")
-        print(f"  {'':16s} " + dr + "   [h2 drift]")
+        print(f"  {'':16s} " + dr + "   [slope / anchor]")
 
 
 def main():
@@ -216,9 +202,7 @@ def main():
     )
 
     print(f"\n{'='*100}")
-    print("Read: intercept target 1; h2 drift target 1.00 (<1 = h2 underestimated,")
-    print(">1 = overestimated). PLDSC should hold both; conventional scores reveal")
-    print("WHEN and HOW MUCH they break -- the map.")
+    print("Slope ratios use the homogeneous anchor for each method.")
 
 
 if __name__ == "__main__":

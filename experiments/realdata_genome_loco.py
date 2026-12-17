@@ -1,26 +1,10 @@
-"""Genome-wide LOCO structure-share run, built on the tested `pldsc.genome` engine.
+"""Rotating LOCO structure shares on thinned 1000 Genomes chromosomes.
 
-This is the driver that scales the B2/B6 benchmarks from three thinned
-chromosomes to a genuine leave-one-chromosome-out sweep with genetic-distance
-(cM) windows and the O(M N^2) spectral genome-wide score (no M x M matrix). It is
-the shared infrastructure for the structure note (report Section E.3) and the
-per-axis study (#4).
-
-For each target chromosome c and each cohort, it:
-  1. builds a LOCO GRM from a thinned SNP set pooled over every OTHER cached
-     chromosome (never chromosome c), and forms the intercept-only P_c;
-  2. computes ordinary and P_c-whitened per-SNP LD scores on chromosome c's
-     common SNPs -- windowed in cM (via the Beagle GRCh37 map) and genome-wide
-     via the spectral identity;
-  3. reports the per-chromosome structure share, then the SNP-weighted
-     genome-wide aggregate across the ancestry gradient.
-
-Run on the cached three chromosomes (rotating LOCO: target 22 <- 21+10 fodder,
-target 21 <- 22+10, target 10 <- 22+21) it is a complete end-to-end
-demonstration; pointed at all 22 autosomes (see `--- SCALING ---` and
-report Section E.3) it is the genome-wide run itself. Every numerical
-primitive it calls is unit-tested in `tests/test_genome.py` and reconciled with
-the brute-force benchmark in the B2/B6 suite.
+For each cohort and target chromosome, build the intercept-only precision
+from the other chromosomes. Compare ordinary LD scores with the D1 scores
+from unit columns of A @ X, where A.T @ A = P_c. Both the +/-1 cM and the
+unrestricted scores sum pairs on the target chromosome only. Pool the
+per-SNP scores across targets before taking the relative difference.
 
 Run:  python experiments/realdata_genome_loco.py
 
@@ -41,11 +25,6 @@ The download is ~15 GB of phase-3 VCFs (chr1 1.1 GB ... chr22 0.2 GB); the
 parser/cacher in `realdata_1000g_benchmarks.py` already streams and thins them.
 The genetic maps are the 22.8 MB Beagle GRCh37 set already in
 `.scratch_1000g/maps/`. See `download_plan()` for the concrete manifest.
-(Reproducibility note, 2026-08-30: the scratch tree was rebuilt on 2026-08-11
-with chr21/chr22 + baselineLD only -- the maps, the chr10 VCF and the chr10
-cache are no longer present, so regenerating the 3-chromosome figures below
-requires re-fetching them per the download plan. The D1/D2 gate runs are
-unaffected.)
 """
 from __future__ import annotations
 
@@ -62,7 +41,7 @@ sys.path.insert(0, HERE)
 from pldsc.genome import (  # noqa: E402
     grm_eigh,
     interpolate_cm,
-    pc_operator,
+    pc_whitener,
     read_plink_genetic_map,
     spectral_full_scores,
     standardize,
@@ -105,7 +84,7 @@ def loco_grm_eig(geno, mask, targets, this_chrom):
 
 def run(chroms):
     t0 = time.time()
-    print("Genome-wide LOCO structure-share run (pldsc.genome engine)")
+    print("Rotating LOCO structure shares (full = unrestricted within target chromosome)")
     print(f"  chromosomes: {chroms}   window: {WINDOW_CM} cM   P_c h2: {GRM_H2}")
     pop, superpop = B.load_panel()
 
@@ -140,8 +119,7 @@ def run(chroms):
             Xn, _ = unit_columns(X)
 
             w, U = loco_grm_eig(geno, mask, chroms, target)
-            P = pc_operator(w, U, GRM_H2)
-            Xw_n, _ = unit_columns(P @ X)
+            Xw_n, _ = unit_columns(pc_whitener(w, U, GRM_H2) @ X)
 
             o_win = windowed_scores(Xn, cm, WINDOW_CM)
             w_win = windowed_scores(Xw_n, cm, WINDOW_CM)
@@ -156,16 +134,16 @@ def run(chroms):
             a["full_o"] += o_full.sum(); a["full_w"] += w_full.sum()
             a["m"] += m
             print(f"  {target:>4d} {cn:>6s} {m:>7d} {o_win.mean():>8.3f} "
-                  f"{s_win:>10.1f}% {s_full:>11.1f}%")
+                  f"{s_win:>10.3f}% {s_full:>11.3f}%")
         print()
 
-    print("  === SNP-weighted genome-wide aggregate ===")
+    print("  === Pooled shares across target chromosomes ===")
     print(f"  {'cohort':>6s} {'M':>8s} {'struct%win':>11s} {'struct%full':>12s}")
     for cn in COHORTS:
         a = agg[cn]
         sw = (a["win_o"] - a["win_w"]) / a["win_o"] * 100
         sf = (a["full_o"] - a["full_w"]) / a["full_o"] * 100
-        print(f"  {cn:>6s} {a['m']:>8d} {sw:>10.1f}% {sf:>11.1f}%")
+        print(f"  {cn:>6s} {a['m']:>8d} {sw:>10.3f}% {sf:>11.3f}%")
     print(f"\n  runtime {time.time() - t0:.0f}s")
     print("  NOTE: three chromosomes is a demonstration of the machinery; the")
     print("  genome-wide headline needs all 22 autosomes (see download_plan()).")

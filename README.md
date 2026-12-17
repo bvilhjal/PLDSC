@@ -89,10 +89,13 @@ and genetic covariance. See [Multi-ancestry research](#multi-ancestry-research).
 
 The matched LD score for a multi-ancestry GWAS combines within- and
 cross-ancestry LD using the meta-analysis weights, assumed effect correlations
-and relative heritabilities. With these ratios and correlations specified,
-the slope on `N_j L_j / M` estimates the reference heritability used to
-define the ratios. If all ratios are one, this is the common heritability
-across ancestries (report Equation 3).
+and relative heritabilities. The baseline assumes the same M causal variants
+segregate in every ancestry, with equal standardized effect variance across
+variants within each ancestry. Under these assumptions the slope on
+`N_j L_j / M` estimates the reference heritability. If all ratios are one,
+this is the common heritability. With different sets of causal variants,
+normalize the effect variances to sum to each ancestry's heritability
+(report Equation 3 and Section B.1).
 
 On 1000 Genomes chromosome 22, a 75% EUR, 25% AFR study with equal
 heritabilities and effect correlation 0.8 gives a predicted EUR-to-matched
@@ -118,9 +121,9 @@ intercepts, and we do not yet know why
 (report Chapter 11).
 
 The Q analysis fits the two ancestry-specific heritabilities and their
-covariance separately. Its estimate of the fraction shared among EUR
-datasets assumes that each cohort's inverse-variance weight share equals
-its effective sample-size share. The released counts cannot verify this
+covariance separately. The estimated pairwise genetic correlation among
+EUR datasets assumes that each cohort's inverse-variance weight share
+equals its effective sample-size share. The released counts cannot verify this
 assumption (report Method S7). Asthma heritabilities use the balanced
 observed scale and need a prevalence-based conversion for comparison
 with liability-scale values.

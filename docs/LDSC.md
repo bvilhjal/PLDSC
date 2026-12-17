@@ -149,7 +149,9 @@ pldsc prepare-scores --reference reference.bim \
 ```
 
 The converter joins by unique variant ID, checks chromosome and position,
-and writes the scores in reference order. It rejects missing or duplicated
+and writes the scores in reference order. Other header names are named with
+`--id-column`, `--chrom-column`, `--pos-column` and `--score-column`
+(defaults `SNP`, `CHR`, `BP` and `L2`). It rejects missing or duplicated
 matches and non-positive scores, and ignores (but counts) score-file rows
 outside the reference. Filtering the reference rows to the regression
 variants you want does not change `M`. The converter neither infers `M` nor
@@ -163,8 +165,9 @@ SE, drops and counts rows lacking a finite Z or positive finite N, and logs
 `ldsc-munged`. Extended files keep coordinates, INFO, EAF and TEST for the
 same checks as effect-size files. An effective-size column such as `NEFF`
 takes priority over `N`. Supply one Z column and an identifier or coordinates.
-If several effective sizes are present, select one with `--column n_eff=NEFF`
-or its equivalent. Check `sumstats_parse.n_eff_source` in the QC log.
+If several effective-size columns are present, the reader refuses the file:
+select one with `--column n_eff=NEFF` or its equivalent. Check
+`sumstats_parse.n_eff_source` in the QC log.
 
 If `N` is total sample size with case fraction φ, the observed-scale h² is
 4φ(1 − φ) times its balanced-scale value under the usual case-control model.
@@ -347,6 +350,7 @@ low-level functions skip file processing. Here `z1`, `z2` and `ell` are
 aligned one-dimensional arrays and `M` is the count used to construct `ell`:
 
 ```python
+# z1, z2, ell: aligned arrays in the same row order; M: variants summed into ell
 import numpy as np
 from pldsc import ldsc_chi2_keep, ldsc_h2, ldsc_rg_z
 
@@ -469,7 +473,9 @@ NumPy fallback and the compat mode are serial. Each univariate worker uses
 one float64 weight per regression variant as scratch space. Compilation and
 cache setup slow the first call. `ldpred3.ldsc_h2` and `bipred.ldsc_rg` call
 pldsc; when both are installed, a paired warm timing driver measures their
-wrapper overhead and checks that they return pldsc's results unchanged. On
+wrapper overhead and checks that they return pldsc's results unchanged. The
+driver is maintainer-only: it imports `ldpred3` and `bipred`, which the
+install above does not provide, so install those siblings first. On
 macOS it requires AC power and Low Power Mode off:
 
 ```bash

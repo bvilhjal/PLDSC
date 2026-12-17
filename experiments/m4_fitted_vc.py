@@ -1,20 +1,9 @@
-"""M4: does PLDSC stay calibrated with a FITTED V_c (not the oracle)?
+"""M4: null association scores with fixed and fitted covariance (Appendix D.3).
 
-Everything so far (M-spike, M3) used an oracle V_c. Real use estimates the
-variance components. This experiment quantifies the plug-in error:
-
-  M4a  deliberate misspecification sweep: fix the true V_c, vary the ASSUMED
-       h^2 used to build P_c, and read the null intercept. Exactly 1 at the
-       truth; h^2=0 recovers cov-LDSC. This is the intercept-as-diagnostic
-       curve (report Appendix C, M9).
-  M4b  fitted plug-in error: over many null replicates, REML-fit (sigma_g^2,
-       sigma_e^2) from the phenotype, build P_hat_c, and report the resulting
-       intercept distribution. Tight around 1 => calibration survives fitting.
-
-Note: PLDSC the package stays oracle-only (no REML). The REML here is local to
-the experiment -- it stands in for the fitted null variance components that M4
-would otherwise import from GEMMA. P_c depends on V_c only through its overall
-scale AND the h^2 ratio, and REML fits both, so this is a faithful probe.
+M4a varies the assumed h^2 at fixed true covariance. M4b fits REML to each
+null phenotype and compares its mean squared score with the conditional
+expectation for an independent redraw using the same fitted operator.
+Both summaries average over target SNPs. Neither fits an LD regression.
 
 Run:  python experiments/m4_fitted_vc.py
 """
@@ -27,7 +16,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pldsc._lmm import null_inflation, residual_precision  # noqa: E402
+from pldsc._lmm import null_inflation, residual_precision, score_pieces  # noqa: E402
 from pldsc.simulate import grm, simulate_admixture, standardize  # noqa: E402
 
 SEED = 20260718
@@ -106,43 +95,42 @@ def main():
     print(f"seed={SEED} bitgen=PCG64  N={N}  target-chr SNPs={Xc.shape[1]}")
     print(f"true sigma_g2={sg2_true} sigma_e2={se2_true}  h2_true={h2_true:.2f}")
 
-    def intercept(sg2, se2):
-        P = residual_precision(sg2 * K + se2 * np.eye(N), one)
-        return float(np.mean(null_inflation(P, Xc, Vc_true)))
+    def precision(sg2, se2):
+        return residual_precision(sg2 * K + se2 * np.eye(N), one)
 
     # ---- M4a: deliberate misspecification sweep over assumed h^2 ----
     print("\n[M4a] mean null chi^2 vs ASSUMED h^2 (true V_c fixed; want 1.000 at truth)")
     for h2 in [0.0, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 0.99]:
-        tag = "  <-- cov-LDSC (h2=0)" if h2 == 0.0 else (
+        tag = "  <-- intercept-only OLS" if h2 == 0.0 else (
             "  <-- truth" if abs(h2 - h2_true) < 1e-9 else "")
-        print(f"    assumed h2={h2:4.2f}:  {intercept(h2, 1.0 - h2):.3f}{tag}")
+        baseline = null_inflation(precision(h2, 1.0 - h2), Xc, Vc_true)
+        print(f"    assumed h2={h2:4.2f}:  {baseline.mean():.3f}{tag}")
 
     # ---- M4b: REML-fitted plug-in error over null replicates ----
     R = 300
     sg2_hat = np.empty(R)
     se2_hat = np.empty(R)
-    icpt = np.empty(R)
+    redraw, observed = np.empty((2, R))
     for r in range(R):
         y = Lv @ rng.standard_normal(N)          # null phenotype ~ N(0, Vc_true)
         yt = U.T @ y
         sg2, se2 = reml_fit(yt, Ct, lam)
         sg2_hat[r], se2_hat[r] = sg2, se2
-        icpt[r] = intercept(sg2, se2)
+        P = precision(sg2, se2)
+        PX, q = score_pieces(P, Xc)
+        redraw[r] = null_inflation(P, Xc, Vc_true, PX=PX, q=q).mean()
+        observed[r] = np.mean((PX.T @ y) ** 2 / q)
     h2_hat = sg2_hat / (sg2_hat + se2_hat)
 
     print(f"\n[M4b] REML plug-in over {R} null replicates")
     print(f"    REML recovery: sigma_g2={sg2_hat.mean():.3f}+/-{sg2_hat.std():.3f} "
           f"(true {sg2_true})   h2={h2_hat.mean():.3f}+/-{h2_hat.std():.3f} "
           f"(true {h2_true:.2f})")
-    print(f"    fitted-P_c intercept: mean={icpt.mean():.4f}  sd={icpt.std():.4f}  "
-          f"[5%,95%]=[{np.quantile(icpt,0.05):.3f}, {np.quantile(icpt,0.95):.3f}]")
-    print(f"    oracle intercept = 1.000 ; cov-LDSC (h2=0) = {intercept(0.0,1.0):.3f}")
-
-    print("\n" + "=" * 74)
-    print("Reading: M4a should pass through 1.000 at the true h^2 and inflate as")
-    print("h^2 -> 0 (cov-LDSC). M4b tells the real story: if the fitted-P_c")
-    print("intercept clusters tightly around 1, PLDSC's calibration survives")
-    print("realistic variance-component estimation error.")
+    for label, values in [("fixed-operator redraw mean", redraw),
+                          ("same phenotype mean z^2", observed)]:
+        lo, hi = np.quantile(values, [0.05, 0.95])
+        print(f"    {label}: mean={values.mean():.5f}  sd={values.std():.5f}  "
+              f"MCSE={values.std(ddof=1)/np.sqrt(R):.5f}  [5%,95%]=[{lo:.3f}, {hi:.3f}]")
 
 
 if __name__ == "__main__":

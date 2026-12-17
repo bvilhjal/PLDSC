@@ -1,14 +1,9 @@
-"""The linchpin of the local/non-local LD-score decomposition.
+"""How well does a LOCO PC score track the D1 remainder?
 
-Claim:  ell_j (ordinary LD score) = ell_j^local + ell_j^struct, where
-  ell_j^local  = sum_k (r_jk^(P_c))^2   (structure-whitened; linkage/recombination)
-  ell_j^struct = ell_j^ord - ell_j^local
-and the theory's punchline is that the NON-LOCAL component equals the PC score:
-  ell_j^struct  ~  s_j = sum_p (lambda_p/lambda_t) corr(g_j, PC_p)^2   (LOCO).
-
-If ell^struct correlates tightly with the PC score, the decomposition unifies
-the LD score, the P_c operator, cov-LDSC, and the 2017 "PC score" under one
-identity. Test on a multi-population cohort, windowed and genome-wide.
+Compare ordinary and P_c-metric LD scores on the target chromosome.
+The proxy averages squared SNP-PC correlations with weights proportional
+to the leading LOCO eigenvalues. Its correlation with the D1 difference
+measures association across SNPs and says nothing about relative scale.
 
 Run:  python experiments/ld_decomposition.py
 """
@@ -59,9 +54,9 @@ def r2_ldscore(corr_like, mask):
 
 
 def main():
-    print("LD-score decomposition: is the non-local component the PC score?")
-    print(f"seed={SEED} {N_POPS} pops x {N_POP}  fst={FST}  window={WINDOW_CM}cM  reps=10")
+    print(f"D1 remainder and top-{K_PC} LOCO PC score on one target chromosome")
     reps = 10
+    print(f"seeds={SEED+400}..{SEED+400+reps-1} {N_POPS} pops x {N_POP}  fst={FST}  window=+/-{WINDOW_CM}cM  reps={reps}")
     rows = []
     for r in range(reps):
         rng = np.random.default_rng(np.random.PCG64(SEED + 400 + r))
@@ -91,32 +86,24 @@ def main():
         corr_pc = Xn.T @ (pcs / np.sqrt(n))         # (M x K)
         pc_score = (corr_pc ** 2 * (lam / lam.sum())).sum(1)
 
-        for tag, mask in (("windowed", winmask), ("genome-wide", allmask)):
+        for tag, mask in (("windowed", winmask), ("unrestricted", allmask)):
             ell_ord = r2_ldscore(Rord, mask)
             ell_local = r2_ldscore(Rpc, mask)
             ell_struct = ell_ord - ell_local
-            # correlation of the non-local component with the PC score
             cc = np.corrcoef(ell_struct, pc_score)[0, 1]
             frac = ell_struct.mean() / ell_ord.mean()
             rows.append((tag, cc, frac,
                          ell_ord.mean(), ell_local.mean(), ell_struct.mean()))
 
-    print(f"\n{'scope':13s} {'corr(ell_struct, PCscore)':>26s} {'struct/total':>13s}"
-          f" {'ell_ord':>9s} {'ell_local':>10s} {'ell_struct':>11s}")
-    for tag in ("windowed", "genome-wide"):
-        sub = [x for x in rows if x[0] == tag]
-        cc = np.mean([x[1] for x in sub])
-        frac = np.mean([x[2] for x in sub])
-        eo = np.mean([x[3] for x in sub])
-        el = np.mean([x[4] for x in sub])
-        es = np.mean([x[5] for x in sub])
-        print(f"{tag:13s} {cc:>26.3f} {frac:>13.2f} {eo:>9.2f} {el:>10.2f} {es:>11.2f}")
+    print("\nscope            corr    MCSE  remainder/ordinary   ordinary   adjusted  remainder")
+    for tag in ("windowed", "unrestricted"):
+        sub = np.array([x[1:] for x in rows if x[0] == tag])
+        cc, frac, eo, el, es = sub.mean(axis=0)
+        se = sub[:, 0].std(ddof=1) / np.sqrt(reps)
+        print(f"{tag:13s} {cc:7.4f} {se:7.4f} {frac:19.3f} {eo:10.2f} {el:10.2f} {es:10.2f}")
 
-    print("\n" + "=" * 74)
-    print("Read: if corr(ell_struct, PC score) is high (esp. genome-wide), the")
-    print("non-local part of the LD score IS the PC score -- the decomposition and")
-    print("the unification hold. 'struct/total' shows how much of the LD score is")
-    print("structure (large genome-wide, small within a local window).")
+    print("Mean across-SNP correlation over replicates. The LOCO proxy and the D1")
+    print("remainder have different scales. D2 uses the target chromosome's spectrum.")
 
 
 if __name__ == "__main__":
