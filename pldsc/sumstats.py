@@ -11,7 +11,7 @@ import allelign
 
 from .ldsc import LDSCResult, ldsc_chi2_keep, ldsc_h2
 from .bivariate import LDSCRgResult, ldsc_rg_z
-from ._common import _finite_control
+from ._common import _as_float_array, _finite_control, reject_masked
 
 
 @dataclass
@@ -34,7 +34,11 @@ class SumstatsLDSCResult:
 def _reference(variants, ld_scores):
     if isinstance(variants, (str, PathLike)):
         variants = allelign.read_variants(variants)
-    scores = np.asarray(ld_scores, dtype=float)
+    for name in ("chrom", "pos", "id", "a1", "a2", "alternate_id"):
+        col = getattr(variants, name, None)
+        if name == "pos" or np.ma.isMaskedArray(col):
+            reject_masked(name, col)
+    scores = _as_float_array("ld_scores", ld_scores)
     if scores.ndim != 1 or len(variants) != scores.size:
         raise ValueError("ld_scores must have one value per reference variant")
     # Genomic blocks must be contiguous. Chromosome order itself need not be
@@ -45,8 +49,8 @@ def _reference(variants, ld_scores):
         raise ValueError("reference requires chromosome and position for every variant")
     if np.any(pos <= 0):
         raise ValueError("reference positions must be positive")
-    normalized = np.array([allelign.normalize_chrom(str(c)) for c in np.unique(chrom)])
-    _, inv = np.unique(chrom, return_inverse=True)
+    labels, inv = np.unique(chrom, return_inverse=True)
+    normalized = np.array([allelign.normalize_chrom(str(c)) for c in labels])
     cc = normalized[inv]
     starts = np.r_[True, cc[1:] != cc[:-1]]
     if np.unique(cc[starts]).size != np.count_nonzero(starts):
@@ -80,7 +84,7 @@ def _balanced_n(ss, *, from_file):
 
 def _check_effective_n(path, header, options):
     """Refuse a header offering several effective-N columns unless one is selected."""
-    if options.get("n_eff") is not None or options.keys() & {"n_cases", "n_controls"}:
+    if any(options.get(k) is not None for k in ("n_eff", "n_cases", "n_controls")):
         return
     sizes = [h for h in header if h.strip().lower() in _EFFECTIVE_N_COLUMNS]
     if len(sizes) > 1:
@@ -98,6 +102,9 @@ def read_ldsc_munged(path, *, n_eff=None, **columns):
     effective-N column wins over total N). ``n_eff`` and ``columns`` are
     passed to that reader. Rows missing Z or a positive N are dropped and counted.
     """
+    reject_masked("n_eff", n_eff)
+    for name, value in columns.items():
+        reject_masked(name, value)
     if columns.keys() & set(_EFFECT_FIELDS):
         raise ValueError("a z-score file takes no effect, SE or p-value column")
     header, _ = allelign.detect_columns(path)
@@ -133,6 +140,8 @@ def read_ldsc_munged(path, *, n_eff=None, **columns):
 
 def _read(path, read_options):
     options = dict(read_options or {})
+    for name, value in options.items():
+        reject_masked(name, value)
     try:
         header, _ = allelign.detect_columns(path)
     except (OSError, ValueError):
@@ -162,13 +171,44 @@ def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
         data = _read(data, read_options)
     elif read_options:
         raise ValueError("read_options apply only to a summary-statistics file")
+    elif isinstance(data, allelign.Sumstats):
+        for name in ("beta", "se", "n_eff", "info", "eaf", "pos", "chrom", "id", "ea", "oa"):
+            col = getattr(data, name)
+            if name not in ("chrom", "id", "ea", "oa") or np.ma.isMaskedArray(col):
+                reject_masked(name, col)
     if not isinstance(data, allelign.Sumstats):
         raise TypeError("sumstats must be an allelign.Sumstats or a path")
     _balanced_n(data, from_file=False)
-    keep, qc = allelign.qc_sumstats(data, **(qc_options or {}))
-    h = allelign.harmonize(data.subset(keep), variants, drop_ambiguous=drop_ambiguous)
+    options = dict(qc_options or {})
+    for name, value in options.items():
+        reject_masked(name, value)
+    # Match read_ldsc_munged before allelign chooses the N anchor or counts
+    # duplicates. Keep the original row numbers for caller-provided statuses.
+    finite = (np.isfinite(data.beta) & np.isfinite(data.se) & (data.se > 0)
+              & np.isfinite(data.n_eff))
+    valid = finite & (data.n_eff > 0)
+    dropped = len(data) - np.count_nonzero(valid)
+    if dropped:
+        status = options.get("status")
+        if status is not None:
+            from allelign import status as codes
+            codes.check_status(status, len(data))
+            options["status"] = status[valid]
+        nonpositive = np.isfinite(data.n_eff) & (data.n_eff <= 0)
+        data = data.subset(valid)
+    keep, qc = allelign.qc_sumstats(data, **options)
+    if dropped:
+        qc["n_input"] += dropped
+        qc["n_drop_nonfinite"] += dropped
+        qc["n_drop_nonpositive_n"] = int(nonpositive.sum())
+        if status is not None:
+            status[valid] = options["status"]
+            codes.mark(status, codes.NONFINITE, ~finite)
+            codes.mark(status, codes.NONPOSITIVE_N, nonpositive)
+    offered = data.subset(keep)
+    h = allelign.harmonize(offered, variants, drop_ambiguous=drop_ambiguous)
     try:
-        qc = {**qc, "reference_coverage": allelign.reference_coverage(data, variants, h)}
+        qc = {**qc, "reference_coverage": allelign.reference_coverage(offered, variants, h)}
     except Exception as exc:  # diagnostic only; never block a fit on it
         qc = {**qc, "reference_coverage": {"error": str(exc)}}
     return h, qc
@@ -211,7 +251,7 @@ def _cap_removed_all(label, n_aligned):
 def _w_ld(w_ld, scores):
     if w_ld is None:
         return None
-    w = np.asarray(w_ld, dtype=float)
+    w = _as_float_array("w_ld", w_ld)
     if w.shape != scores.shape or not np.all(np.isfinite(w)):
         raise ValueError("w_ld must have one finite value per reference variant")
     return w
@@ -230,7 +270,8 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     chi-square cap is applied by default. Numeric ``read_options['n_eff']``
     overrides per-variant sample sizes; omit it to use the detected N source.
     See :func:`allelign.qc_sumstats` for ``qc_options`` and the returned logs.
-    Reference and GWAS coordinates must use the same genome build. See
+    Check the genome builds. Allelign 0.3+ can lift GWAS coordinates
+    automatically. Inspect the alignment log for that conversion. See
     ``docs/LDSC.md`` for inputs, examples, and interpretation.
     ``drop_ambiguous=False`` keeps palindromic A/T and C/G rows, ``n_blocks``
     and ``n_iter`` (default 2) set the jackknife blocks and weight updates, and
@@ -244,6 +285,9 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     default and off with ``ldsc_compat``.
     """
     m_snps = _finite_control("m_snps", m_snps, lower=1.0)
+    reject_masked("drop_ambiguous", drop_ambiguous)
+    reject_masked("chi2_cap", chi2_cap)
+    reject_masked("ldsc_compat", ldsc_compat)
     variants, scores = _reference(variants, ld_scores)
     w = _w_ld(w_ld, scores)
     if chi2_cap is None:
@@ -278,12 +322,16 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
     ``drop_ambiguous``, ``n_blocks``, ``n_iter`` and ``constrain_intercept``
     behave as there. ``ncores`` accelerates independent
     jackknife fits when Numba is available. ``constrain_intercept`` fixes the
-    cross-trait intercept; the marginal intercepts remain free. Reference and
-    GWAS coordinates must use the same genome build. See ``docs/LDSC.md``
+    cross-trait intercept; the marginal intercepts remain free. Check the
+    genome builds and each alignment log for automatic coordinate conversion
+    by allelign 0.3+. See ``docs/LDSC.md``
     for inputs, examples, and interpretation. ``ldsc_compat``, ``w_ld`` and
     ``chi2_cap=None`` behave as in :func:`ldsc_h2_sumstats`.
     """
     m_snps = _finite_control("m_snps", m_snps, lower=1.0)
+    reject_masked("drop_ambiguous", drop_ambiguous)
+    reject_masked("chi2_cap", chi2_cap)
+    reject_masked("ldsc_compat", ldsc_compat)
     variants, scores = _reference(variants, ld_scores)
     w = _w_ld(w_ld, scores)
     if chi2_cap is None:

@@ -1,13 +1,13 @@
 \chapter{How a meta-analysis changes the score}\label{2-how-a-meta-analysis-changes-the-score}
-Consider one trait measured in independent ancestry groups. Within each group we control for population structure and standardize the phenotype. All panels count the same allele. In group \(a\) with heritability \(h_a^2\), assume uncorrelated effects across variants, each with variance \(h_a^2/M\) on the standardized scale. The same \(M\) causal variants must then segregate in every group (Section B.1 treats unequal sets).
+Consider a trait standardized within independent ancestry groups after controlling for population structure. All panels count the same allele. In group \(a\), assume uncorrelated standardized effects with variance \(h_a^2/M\). The same \(M\) causal variants must then segregate in every group (Section B.1 treats unequal sets).
 
-Write \(h_a=\sqrt{h_a^2}\) and let \(\rho_{ab}\) be the correlation of standardized effects between groups \(a\) and \(b\). Let \(r^a_{jk}\) be the signed genotype correlation in group \(a\), and define the cross-group score \(\ell_j^{ab}=\sum_k r^a_{jk}r^b_{jk}\). Its diagonal is the ordinary LD score. An off-diagonal score is large when the same alleles tag the same causal variants in both groups with concordant signs.
+Let \(h_a=\sqrt{h_a^2}\), \(\rho_{ab}\) be the correlation of standardized effects across groups and \(r^a_{jk}\) the signed genotype correlation in group \(a\). The cross-group score \(\ell_j^{ab}=\sum_k r^a_{jk}r^b_{jk}\) equals the ordinary LD score when \(a=b\). It is large when the same alleles tag the same causal variants with concordant signs.
 
 PLDSC's baseline measures effects per genotype SD, the genetic-impact scale of Popcorn (\href{https://doi.org/10.1016/j.ajhg.2016.05.001}{Brown et al.}). S-LDXR (\href{https://pmc.ncbi.nlm.nih.gov/articles/PMC7889654/}{Shi et al.}) models per-allele effects, with allele-frequency factors in its scores, so its reported correlation cannot in general be inserted unchanged into the baseline.
 
-In simulations of EUR- and EAS-like data, \href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao} (Annals of Statistics, 2025, Section 5.3) showed that LD scores from pooled samples bias LDSC heritability and genetic correlation, and that heritability from meta-analysed statistics is biased. Our increment is the composition-weighted score for a given meta-analysis and a measurement of the change on real panels and a real trait.
+In EUR- and EAS-like simulations, \href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao (2025, Section 5.3)} showed bias in LDSC heritability and genetic correlation with pooled LD scores, and in heritability from meta-analysed statistics. We derive the score for a given study composition and measure its effect on reference panels and asthma estimates.
 
-Let the meta-analysis report \(z_j=\sum_a c_{aj}z_{aj}\), where \(\sum_a c_{aj}^2=1\), and \(N_a\) is the effective size contributed by group \(a\) at variant \(j\), with total \(N_j\). Set \(\eta_a=h_a^2/h^2\) relative to a specified reference heritability \(h^2\). The matched score combines the within- and cross-group tagging with these weights:
+Write \(z_j=\sum_a c_{aj}z_{aj}\), with \(\sum_a c_{aj}^2=1\). At variant \(j\), group \(a\) contributes effective size \(N_a\) to the total \(N_j\). With \(\eta_a=h_a^2/h^2\) relative to a reference heritability \(h^2\), the matched score is
 
 \[
 \begin{aligned}
@@ -17,8 +17,8 @@ Let the meta-analysis report \(z_j=\sum_a c_{aj}z_{aj}\), where \(\sum_a c_{aj}^
 \end{aligned}\tag{3}
 \]
 
-The slope on \(N_jL_j/M\) estimates the reference \(h^2\) conditional on the specified ratios and correlations. If all \(\eta_a=1\), this is the common heritability. For example, two equal-sized strata with sample-size weights, identical LD and equal heritabilities give \(L_j=\ell_j(1+\rho)/2\). The slope on \(N_j\ell_j/M\) is 0.15 both for \((h^2,\rho)=(0.30,0)\) and for \((0.15,1)\). These moments alone cannot distinguish the two models.
+Given the ratios and correlations, the slope on \(N_jL_j/M\) estimates \(h^2\), common to all groups if \(\eta_a=1\). For two equal groups with sample-size weights, identical LD and equal heritabilities, \(L_j=\ell_j(1+\rho)/2\). The slope on \(N_j\ell_j/M\) is therefore 0.15 for both \((h^2,\rho)=(0.30,0)\) and \((0.15,1)\). These moments cannot distinguish them.
 
-Averaging ordinary LD scores misses the shared tagging term and gives the wrong within-group weights. Inverse-variance weights for per-allele effects (IVW) also depend on genotype variance, so the composition can change from SNP to SNP, as can availability, imputation and effective \(N\).
+Averaging ordinary LD scores misses shared tagging and misweights within-group terms. Inverse-variance weights for per-allele effects (IVW) depend on genotype variance. Availability, imputation and effective size can also vary by SNP.
 
-\hyperref[s2-deriving-the-meta-analysis-score]{Supplementary Method S2} gives the derivation, the two-group formula, overlapping samples and bounds on the score at a SNP (which do not determine the slope across SNPs). \hyperref[b5-pooled-analysis]{Section B.5} (MA10--MA12, after \href{https://pubmed.ncbi.nlm.nih.gov/19847795/}{Lin and Zeng}) shows why pooled and IVW predictors agree after sample-size scaling with exact adjustment for group indicators, the same genotypes and windows, and uncorrected LD.
+\hyperref[s2-deriving-the-meta-analysis-score]{Supplementary Method S2} derives the score, treats overlap and bounds single-SNP scores. \hyperref[b5-pooled-analysis]{Section B.5} shows when pooled and IVW predictors agree after sample-size scaling.

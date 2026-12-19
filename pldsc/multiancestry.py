@@ -24,13 +24,15 @@ so they carry no noise floor and are left uncorrected.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import chain
 from typing import Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._common import _integer_at_least
-from .ld import _as_genotype_matrix, _design_matrix, _residualize, _window_bounds
+from ._common import _as_float_array, _as_sample_sizes, _integer_at_least, reject_masked
+from .ld import (_as_genotype_matrix, _center_columns, _check_positions,
+                 _design_matrix, _project, _residualize_in_place, _window_bounds)
 
 FloatArray = NDArray[np.float64]
 BoolArray = NDArray[np.bool_]
@@ -87,22 +89,10 @@ class ReferenceBias:
     offset: float
 
 
-def _check_positions(positions_cm: ArrayLike, m: int, window_cm: float) -> FloatArray:
-    positions = np.asarray(positions_cm, dtype=np.float64)
-    if positions.ndim != 1 or positions.shape[0] != m:
-        raise ValueError("positions_cm must contain one value per variant")
-    if not np.all(np.isfinite(positions)):
-        raise ValueError("positions_cm must contain only finite values")
-    if np.any(np.diff(positions) < 0):
-        raise ValueError("positions_cm must be nondecreasing")
-    if not np.isfinite(window_cm) or window_cm < 0:
-        raise ValueError("window_cm must be finite and nonnegative")
-    return positions
-
-
 def _check_regression(regression: ArrayLike | None, m: int) -> IntArray:
     if regression is None:
         return np.arange(m)
+    reject_masked("regression", regression)
     idx = np.asarray(regression)
     if idx.ndim != 1 or idx.size == 0 or not np.issubdtype(idx.dtype, np.integer):
         raise ValueError("regression must be a non-empty 1-D integer index array")
@@ -111,16 +101,23 @@ def _check_regression(regression: ArrayLike | None, m: int) -> IntArray:
     return idx.astype(np.intp)
 
 
-def _unit_columns(residuals: FloatArray, raw: FloatArray) -> tuple[FloatArray, BoolArray]:
-    """Normalize private residuals in place. Unavailable columns become zero."""
-    norms = np.linalg.norm(residuals, axis=0)
-    tolerance = (np.finfo(np.float64).eps * max(raw.shape)
-                 * np.maximum(np.linalg.norm(raw, axis=0), 1.0))
-    ok = norms > tolerance
-    residuals[:, ~ok] = 0.
+def _unit_columns(residuals: FloatArray) -> tuple[FloatArray, BoolArray]:
+    """Normalize private residuals in place. Unavailable columns stay zero."""
+    norms = np.sqrt(np.einsum("ij,ij->j", residuals, residuals))
+    ok = norms > 0.
     norms[~ok] = 1.
     residuals /= norms
     return residuals, ok
+
+
+def _window_tiles(lo: IntArray, hi: IntArray, block_size: int):
+    """Batch touching windows, never multiplying through a gap between them."""
+    gaps = np.flatnonzero(lo[1:] > hi[:-1]) + 1
+    first = 0
+    for end in chain(gaps, (lo.size,)):
+        for start in range(first, end, block_size):
+            yield start, min(start + block_size, end)
+        first = end
 
 
 def cross_ancestry_ld_scores(
@@ -179,17 +176,19 @@ def cross_ancestry_ld_scores(
 
     if len(panels) == 0:
         raise ValueError("need at least one panel")
-    mats = [_as_genotype_matrix(p) for p in panels]
+    mats = [_as_genotype_matrix(p, copy=True) for p in panels]
     m = mats[0].shape[1]
     if any(x.shape[1] != m for x in mats):
         raise ValueError("all panels must have the same variants (columns)")
     A = len(mats)
-    positions = _check_positions(positions_cm, m, window_cm)
+    positions, window_cm = _check_positions(positions_cm, m, window_cm)
     idx = _check_regression(regression, m)
     if covariates is None:
         covariates = [None] * A
     if len(covariates) != A:
         raise ValueError("covariates must have one entry per panel")
+    reject_masked("finite_sample_correction", finite_sample_correction)
+    reject_masked("pair_df", pair_df)
     if pair_df is not None:
         if len(pair_df) != A:
             raise ValueError("pair_df must have one entry per panel")
@@ -200,13 +199,14 @@ def cross_ancestry_ld_scores(
     if effect_scales is not None:
         if len(effect_scales) != A:
             raise ValueError("effect_scales must have one entry per panel")
+        reject_masked("effect_scales", effect_scales)
         scales = [np.asarray(v, dtype=np.float64) for v in effect_scales]
         if any(v.shape != (m,) or not np.all(np.isfinite(v)) or np.any(v < 0) for v in scales):
             raise ValueError("effect_scales entries must be finite, nonnegative, one per variant")
 
     unit, avail, dfs, var = [], [], [], []
     for a, (X, C) in enumerate(zip(mats, covariates)):
-        resid, rdf = _residualize(X, C)
+        resid, rdf = _residualize_in_place(X, C)
         # Preserve the column-wise reduction order before normalizing resid.
         variance = np.empty(idx.size)
         for start in range(0, idx.size, 512):
@@ -215,7 +215,7 @@ def cross_ancestry_ld_scores(
             np.square(selected, out=selected)
             variance[part] = selected.sum(axis=0) / X.shape[0]
         del selected
-        Xn, ok = _unit_columns(resid, X)
+        Xn, ok = _unit_columns(resid)
         unit.append(Xn)
         avail.append(ok)
         dfs.append(float(rdf - 1) if pair_df is None else float(pair_df[a]))
@@ -224,8 +224,7 @@ def cross_ancestry_ld_scores(
     J = idx.size
     scores = np.zeros((A, A, J))
     lo_all, hi_all = _window_bounds(positions, positions[idx], window_cm)
-    for start in range(0, J, block_size):
-        stop = min(start + block_size, J)
+    for start, stop in _window_tiles(lo_all, hi_all, block_size):
         cols = idx[start:stop]
         lo, hi = int(lo_all[start]), int(hi_all[stop - 1])
         rows = np.arange(lo, hi)
@@ -274,7 +273,8 @@ def meta_weights(
     n_samples
         GWAS sample size per ancestry, shape ``(A,)`` or per variant ``(A, J)``.
     available
-        ``(A, J)`` booleans: ancestry a contributes variant j to the meta.
+        ``(A, J)`` booleans or numeric 0/1 flags. True means ancestry a
+        contributes variant j to the meta.
     variances
         ``(A, J)`` genotype variances, required for ``scheme="ivw"``. Each
         reported variant must have positive total information.
@@ -291,11 +291,17 @@ def meta_weights(
         size and weights. Subset to ``n_total > 0`` before fitting a slope.
     """
 
-    avail = np.asarray(available, dtype=bool)
+    reject_masked("available", available)
+    reject_masked("variances", variances)
+    avail = np.asarray(available)
+    if avail.dtype.kind != "b":
+        if avail.dtype.kind not in "iuf" or not np.all((avail == 0) | (avail == 1)):
+            raise ValueError("available must contain only booleans or 0/1 flags")
+        avail = avail.astype(bool)
     if avail.ndim != 2:
         raise ValueError("available must have shape (ancestries, variants)")
     A, J = avail.shape
-    n = np.asarray(n_samples, dtype=np.float64)
+    n = _as_sample_sizes("n_samples", n_samples)
     if n.shape == (A,):
         n = np.broadcast_to(n[:, None], (A, J))
     if n.shape != (A, J):
@@ -329,7 +335,7 @@ def meta_weights(
 
 
 def _pair_factors(A: int, rho: ArrayLike | None, h2_ratio: ArrayLike | None) -> FloatArray:
-    R = np.ones((A, A)) if rho is None else np.asarray(rho, dtype=np.float64)
+    R = np.ones((A, A)) if rho is None else _as_float_array("rho", rho)
     if R.shape != (A, A) or not np.all(np.isfinite(R)):
         raise ValueError("rho must be a finite (A, A) matrix")
     if not np.allclose(R, R.T) or not np.allclose(np.diag(R), 1.0) or np.any(np.abs(R) > 1.0):
@@ -339,7 +345,7 @@ def _pair_factors(A: int, rho: ArrayLike | None, h2_ratio: ArrayLike | None) -> 
     eigenvalues = np.linalg.eigvalsh((R + R.T) * 0.5)
     if eigenvalues[0] < -1e-10 * max(1.0, float(eigenvalues[-1])):
         raise ValueError("rho must be positive semidefinite")
-    eta = np.ones(A) if h2_ratio is None else np.asarray(h2_ratio, dtype=np.float64)
+    eta = np.ones(A) if h2_ratio is None else _as_float_array("h2_ratio", h2_ratio)
     if eta.shape != (A,) or not np.all(np.isfinite(eta)) or np.any(eta <= 0):
         raise ValueError("h2_ratio must be A positive finite values")
     root = np.sqrt(eta)
@@ -356,13 +362,18 @@ def meta_ld_scores(
     """The LD score a meta-analysed GWAS actually follows (MA2).
 
     ``L_j = sum_{a,b} omega_{ab,j} rho_ab sqrt(eta_a eta_b) ell^{ab}_j``.
-    ``rho`` defaults to all ones (identical standardized effects);
+    ``scores`` may be a :class:`CrossAncestryScores` or its ``(A, A, J)``
+    score array. Supply ``omega`` of the same shape from :func:`meta_weights`.
+    ``h2_ratio`` gives the A positive heritabilities relative to the reference
+    (``eta``, default all ones). ``rho`` defaults to all ones (perfectly correlated standardized effects).
     ``rho = I`` returns the within-ancestry part alone, and the difference
     from ``rho = ones`` is the cross-ancestry part (MA9).
     """
 
-    S = scores.scores if isinstance(scores, CrossAncestryScores) else np.asarray(scores, dtype=np.float64)
-    W = np.asarray(omega, dtype=np.float64)
+    if isinstance(scores, CrossAncestryScores):
+        scores = scores.scores
+    S = _as_float_array("scores", scores)
+    W = _as_float_array("omega", omega)
     if S.ndim != 3 or S.shape[0] != S.shape[1] or W.shape != S.shape:
         raise ValueError("scores and omega must both have shape (A, A, J)")
     F = _pair_factors(S.shape[0], rho, h2_ratio)
@@ -382,7 +393,8 @@ def single_reference_bias(
     on ``(N_j / Nbar) * reference_scores_j`` (LDSC scales each LD score by the
     variant's sample size), the (weighted) population slope is ``kappa * s``
     and the intercept is ``1 + s * offset``. ``sample_sizes`` is the per-variant
-    ``N_j`` a meta-analysis reports. Omit it for constant ``N``. Each row with
+    ``N_j`` a meta-analysis reports. Omit it for constant ``N``. The optional
+    ``weights`` give nonnegative row weights, uniform by default. Each row with
     positive weight needs positive ``N_j``. The mean ``Nbar`` uses all supplied
     rows, including zero-weight rows. The slope interpretation assumes that
     ``true_scores`` represents the GWAS expectation. If estimated from finite reference
@@ -390,17 +402,17 @@ def single_reference_bias(
     estimate of the absolute heritability bias.
     """
 
-    L = np.asarray(true_scores, dtype=np.float64)
-    R = np.asarray(reference_scores, dtype=np.float64)
+    L = _as_float_array("true_scores", true_scores)
+    R = _as_float_array("reference_scores", reference_scores)
     if L.ndim != 1 or L.shape != R.shape or L.size < 2:
         raise ValueError("scores must be 1-D arrays of equal length >= 2")
     if not np.all(np.isfinite(L)) or not np.all(np.isfinite(R)):
         raise ValueError("scores must contain only finite values")
-    w = np.ones_like(L) if weights is None else np.asarray(weights, dtype=np.float64)
+    w = np.ones_like(L) if weights is None else _as_float_array("weights", weights)
     if w.shape != L.shape or not np.all(np.isfinite(w)) or np.any(w < 0) or not np.any(w):
         raise ValueError("weights must be finite, nonnegative and not all zero")
     if sample_sizes is not None:
-        n = np.asarray(sample_sizes, dtype=np.float64)
+        n = _as_sample_sizes("sample_sizes", sample_sizes)
         if n.shape != L.shape or not np.all(np.isfinite(n)) or np.any(n < 0):
             raise ValueError("sample_sizes must be finite, nonnegative, one per variant")
         if np.any((n == 0) & (w > 0)):
@@ -425,42 +437,33 @@ def single_reference_bias(
     return ReferenceBias(kappa=kappa, offset=L[0] + mL - kappa * (R[0] + mR))
 
 
-def _center_columns(x: FloatArray) -> FloatArray:
-    """Centre a private group slice after shifting the origin near the data."""
-    x -= x[0].copy()
-    x -= x.mean(axis=0)
-    return x
-
-
 def _pooled_residuals(G: FloatArray, members: list[IntArray],
                       covariates: ArrayLike | None) -> tuple[FloatArray, bool]:
-    """Return test residuals and whether all group means were projected out."""
+    """Project private test columns in place. Flag full group adjustment."""
     N, A = len(G), len(members)
+    if covariates is None:
+        return _center_columns(G), A == 1
     design = _design_matrix(N, covariates)
-    if design.shape[1] < A:
-        return _residualize(G, covariates)[0], False
-
     # Within-group centring removes exactly A dimensions iff the design
-    # spans all A indicators. Remove offsets and units before checking rank.
-    design[:, 1:] -= design[0, 1:].copy()
-    scale = np.max(np.abs(design), axis=0)
-    design /= np.where(scale > 0, scale, 1.)
-    rank = np.linalg.matrix_rank(design)
-    for mem in members:
-        design[mem] = _center_columns(design[mem])
-    if rank - np.linalg.matrix_rank(design) != A:
-        return _residualize(G, covariates)[0], False
-    if N - rank <= 1:
+    # spans all A indicators. In that case remove the group means before
+    # the projection, so rounding in them cannot swamp a small dosage SD.
+    if design.shape[1] >= A:
+        rank = np.linalg.matrix_rank(design)
+        within = design.copy()
+        for mem in members:
+            within[mem] = _center_columns(within[mem])
+        if rank - np.linalg.matrix_rank(within) == A:
+            if N - rank <= 1:
+                raise ValueError("covariates leave fewer than 2 residual degrees of freedom")
+            for mem in members:
+                G[mem] = _center_columns(G[mem])
+            if rank > A:
+                _project(G, within)
+            return G, True
+    resid = _center_columns(G)
+    if N - _project(resid, design) <= 1:
         raise ValueError("covariates leave fewer than 2 residual degrees of freedom")
-
-    # A rounding-sized error in a fitted group mean can dwarf a nearly
-    # fixed dosage's SD. Remove the means before any further projection.
-    resid = np.empty_like(G)
-    for mem in members:
-        resid[mem] = _center_columns(G[mem])
-    if rank > A:
-        resid -= design @ np.linalg.lstsq(design, resid, rcond=None)[0]
-    return resid, True
+    return resid, False
 
 
 def pooled_ld_scores(
@@ -496,14 +499,15 @@ def pooled_ld_scores(
     regression scale, ``N L_pool = N_j L_meta`` (MA12), so the two scores
     themselves agree only where the variant is polymorphic in every group.
     Additional covariates generally change the residualized genotypes and
-    require matched meta adjustments.
+    require matched meta adjustments. A focal variant with no residual
+    variation has no normalized test and returns NaN. A causal variant
+    fixed within a group contributes zero for that group.
     """
 
     block_size = _integer_at_least("block_size", block_size, 1)
     G = _as_genotype_matrix(genotypes)
     N, m = G.shape
-    if np.ma.is_masked(groups):
-        raise ValueError("groups must not contain masked labels")
+    reject_masked("groups", groups)
     # Keep a NaN among string labels from becoming the literal string 'nan'.
     g = np.asarray(groups, dtype=object if isinstance(groups, (list, tuple)) else None)
     if g.shape != (N,):
@@ -519,51 +523,63 @@ def pooled_ld_scores(
         raise ValueError("groups must contain one nonmissing label per sample")
     A = labels.size
     members = [np.flatnonzero(codes == a) for a in range(A)]
-    positions = _check_positions(positions_cm, m, window_cm)
+    positions, window_cm = _check_positions(positions_cm, m, window_cm)
     idx = _check_regression(regression, m)
     F = _pair_factors(A, rho, h2_ratio)
 
-    resid, adjusted = _pooled_residuals(G, members, covariates)
-    unit, _ = _unit_columns(resid, G)
-    del resid
+    # Only the focal tests require projection. All causal columns still
+    # enter the group-specific products below.
+    focal = G.copy() if idx.size == m else G[:, idx]
+    resid, adjusted = _pooled_residuals(focal, members, covariates)
+    unit, testable = _unit_columns(resid)
+    del resid, focal
     # Unit mean square over the pooled sample, split by group once: gathering
     # a group's rows in the tile loop copied every column for every tile.
     unit *= np.sqrt(N)
     xt = [unit[mem] for mem in members]
     del unit
     f = np.array([mem.size / N for mem in members])
-    scaled = []                          # g_ik / (N_a s_ak), zero if k is monomorphic in a
-    for mem in members:
+    scaled, means = [], []
+    for a, mem in enumerate(members):
         Ga = G[mem]
-        raw_norm = np.linalg.norm(Ga, axis=0)
-        # A group constant has zero inner product with an adjusted test
-        # column. Under partial adjustment the raw mean belongs in MA11.
-        if adjusted:
-            _center_columns(Ga)
-            sd = np.sqrt(np.einsum("ij,ij->j", Ga, Ga) / mem.size)
-        else:
-            sd = Ga.std(axis=0)
-        # _unit_columns' test: a constant non-integer dosage has a rounding-size SD.
-        live = sd * np.sqrt(mem.size) > (np.finfo(np.float64).eps * max(Ga.shape)
-                                         * np.maximum(raw_norm, 1.0))
-        inv = np.zeros(m)
-        inv[live] = 1.0 / (mem.size * sd[live])
+        # Split the MA11 product into a centred part and a group mean.
+        # Multiplying by raw g / SD first can amplify cancellation by 1/SD.
+        origin = Ga[0].copy()
+        Ga -= origin
+        delta = Ga.mean(axis=0)
+        Ga -= delta
+        sd = np.sqrt(np.einsum("ij,ij->j", Ga, Ga) / mem.size)
+        inv = np.divide(1., mem.size * sd, out=np.zeros(m), where=sd > 0)
         Ga *= inv
         scaled.append(Ga)
+        if not adjusted:
+            total = xt[a].sum(axis=0)
+            # Ignore a sum indistinguishable from reduction roundoff for a
+            # test vector with squared norm N. Genuine contrasts stay in MA11.
+            tol = np.finfo(float).eps * mem.size * np.sqrt(N * mem.size)
+            total[np.abs(total) <= tol] = 0.
+            means.append(((origin + delta) * inv, total))
 
     J = idx.size
     out = np.zeros(J)
     lo_all, hi_all = _window_bounds(positions, positions[idx], window_cm)
-    for start in range(0, J, block_size):
-        stop = min(start + block_size, J)
-        cols = idx[start:stop]
+    for start, stop in _window_tiles(lo_all, hi_all, block_size):
+        cols = slice(start, stop)
         lo, hi = int(lo_all[start]), int(hi_all[stop - 1])
         rows = np.arange(lo, hi)
         inwin = ((rows[:, None] >= lo_all[None, start:stop])
                  & (rows[:, None] < hi_all[None, start:stop]))
-        Mom = [(scaled[a][:, lo:hi].T @ xt[a][:, cols]) * inwin for a in range(A)]
+        Mom = []
+        for a in range(A):
+            moment = scaled[a][:, lo:hi].T @ xt[a][:, cols]
+            if not adjusted:
+                mean, total = means[a]
+                moment += mean[lo:hi, None] * total[None, cols]
+            moment *= inwin
+            Mom.append(moment)
         for a in range(A):
             for b in range(A):
                 out[start:stop] += (f[a] * f[b] * F[a, b]
                                     * np.einsum("kj,kj->j", Mom[a], Mom[b]))
+    out[~testable] = np.nan
     return out

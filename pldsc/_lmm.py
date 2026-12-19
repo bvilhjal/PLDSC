@@ -18,6 +18,8 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
+from ._common import _as_float_array, reject_masked
+
 Float = NDArray[np.float64]
 
 
@@ -41,8 +43,8 @@ def residual_precision(V: Float, C: Float) -> Float:
         ``(N, N)`` symmetric PSD operator satisfying ``P C = 0`` and
         ``P V P = P``.
     """
-    V = np.asarray(V, dtype=np.float64)
-    C = np.asarray(C, dtype=np.float64)
+    V = _as_float_array("V", V)
+    C = _as_float_array("C", C)
     if C.ndim == 1:
         C = C[:, None]
     L = np.linalg.cholesky(V)
@@ -67,6 +69,8 @@ def residual_precision(V: Float, C: Float) -> Float:
 
 def score_pieces(P: Float, X: Float) -> tuple[Float, Float]:
     """Return ``PX = P @ X`` and the self-weights ``q_j = x_j^T P x_j``."""
+    reject_masked("P", P)
+    reject_masked("X", X)
     PX = P @ X
     q = np.einsum("ij,ij->j", X, PX)
     return PX, q
@@ -103,9 +107,12 @@ def ld_scores(
     """
     if PX is None or q is None:
         PX, q = score_pieces(P, X)
+    else:
+        reject_masked("score inputs", (P, X, PX, q))
     A = X.T @ PX  # a_jk = x_j^T P x_k
     A2 = A * A
     if window_mask is not None:
+        reject_masked("window_mask", window_mask)
         A2 = A2 * window_mask
     return _divide(A2.sum(axis=1), q, _valid_q(P, X, q))
 
@@ -127,6 +134,9 @@ def null_inflation(
     """
     if PX is None or q is None:
         PX, q = score_pieces(P, X)
+    else:
+        reject_masked("score inputs", (P, X, PX, q))
+    reject_masked("V_true", V_true)
     numerator = np.einsum("ij,ij->j", PX, V_true @ PX)
     return _divide(numerator, q, _valid_q(P, X, q))
 
@@ -143,6 +153,7 @@ def oracle_moment(
     ``null_inflation + tau2 * L_j``. With ``V_true=None`` the intercept is the
     oracle value 1; pass ``V_true`` to use a (possibly misspecified) covariance.
     """
+    reject_masked("tau2", tau2)
     PX, q = score_pieces(P, X)
     null = (
         np.ones_like(q)

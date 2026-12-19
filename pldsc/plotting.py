@@ -19,6 +19,8 @@ from typing import Sequence
 import numpy as np
 from numpy.typing import ArrayLike
 
+from ._common import reject_masked
+
 __all__ = ["kappa_heatmap", "kappa_profile", "forest_plot"]
 
 
@@ -48,17 +50,18 @@ def kappa_heatmap(
     ``imshow``'s default. Cells are annotated at three decimals.
     A ratio of one denotes equal slopes in the panel projection.
     """
+    reject_masked("kappa", kappa)
     K = np.asarray(kappa, dtype=np.float64)
     if K.ndim != 2 or K.shape != (len(row_labels), len(col_labels)):
         raise ValueError("kappa must have shape (len(row_labels), len(col_labels))")
     ax = _ax(ax)
-    im = ax.imshow(K, cmap=cmap, vmin=min(K.min(), 0.99), vmax=max(K.max(), 1.0))
+    im = ax.imshow(K, origin="upper", cmap=cmap, vmin=min(K.min(), 0.99), vmax=max(K.max(), 1.0))
     ax.set_xticks(range(K.shape[1]), [str(c) for c in col_labels])
     ax.set_yticks(range(K.shape[0]), [str(r) for r in row_labels])
     for i in range(K.shape[0]):
         for j in range(K.shape[1]):
             ax.text(j, i, f"{K[i, j]:.3f}", ha="center", va="center",
-                    color="black" if K[i, j] > (K.min() + 0.5 * (K.max() - K.min())) else "white")
+                    color="black" if np.dot(im.cmap(im.norm(K[i, j]))[:3], [.299, .587, .114]) > .5 else "white")
     cb = ax.figure.colorbar(im, ax=ax, shrink=0.85)
     cb.set_label(r"Panel plug-in $\kappa$")
     if title:
@@ -83,6 +86,8 @@ def kappa_profile(
     1.0 reference line and the pre-stated gate (κ ≤ 0.90, STRATEGY §4
     step 1) so the reader can see the gate, not just the lines.
     """
+    reject_masked("per_chromosome", per_chromosome)
+    reject_masked("chromosomes", chromosomes)
     K = np.asarray(per_chromosome, dtype=np.float64)
     if K.ndim != 2 or K.shape[0] != len(chromosomes):
         raise ValueError("per_chromosome must have one row per chromosome")
@@ -125,6 +130,9 @@ def forest_plot(
     its standard error. Pass ``se=None`` to omit whiskers. A paired
     difference and its standard error belong on a difference scale.
     """
+    reject_masked("published", published)
+    reject_masked("corrected", corrected)
+    reject_masked("se", se)
     pub = np.asarray(published, dtype=np.float64)
     cor = np.asarray(corrected, dtype=np.float64)
     whiskers = None if se is None else np.asarray(se, dtype=np.float64)

@@ -139,3 +139,27 @@ def test_zero_trait_with_fixed_zero_cross_intercept():
                              m_snps=1e5, n_blocks=3, constrain_intercept=0.)
     assert fit.h2[0] == fit.gcov == fit.gcov_se == 0.
     assert np.isnan(fit.rg) and np.isnan(fit.rg_se)
+
+
+def test_zero_chisq_below_cutoff_uses_exact_first_step():
+    ell = np.tile([2., 4., 6., 8.], 32)
+    y = np.tile([0., 0., 0., 36.], 32)
+    kw = dict(m_snps=2**20, n_blocks=4)
+    with np.errstate(divide="raise"):
+        fit = ldsc_h2_compat(y, ell, 2**20, **kw)
+    # Intercept zero makes step-two weights proportional to 1/ell³ at N=M.
+    assert fit.h2 == pytest.approx(np.sum(y / ell**2) / np.sum(1. / ell))
+    assert fit.intercept == fit.intercept_se == 0.
+    ell[32:] = 4.  # Removing block one destroys identification below the cutoff.
+    singular = ldsc_h2_compat(y, ell, 2**20, **kw)
+    assert np.isfinite(singular.h2)
+    assert np.isnan(singular.h2_se) and np.isnan(singular.intercept_se)
+
+
+def test_balanced_marginal_in_both_stages_leaves_rg_undefined():
+    ell = np.repeat([1., 2., 3., 5., 8.], 40)
+    z = np.tile(np.repeat([.5, -.5, 1.5, -1.5], 10), 5)
+    fit = ldsc_rg_compat(z, np.sqrt(1. + .25 * ell), ell, 10000, 10000,
+                         m_snps=10000, n_blocks=5, twostep=30)
+    assert fit.h2[0] == 0.
+    assert np.isnan(fit.rg) and np.isnan(fit.rg_se)

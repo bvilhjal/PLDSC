@@ -1,7 +1,7 @@
 # Which LD score matches a GWAS?
 
-[pldsc-report.pdf](pldsc-report.pdf) is the repository's one report. A
-summary and Chapters 1–12 cover ordinary LDSC, the multi-ancestry
+The [PLDSC 0.1.9 report](pldsc-report.pdf) opens with a summary.
+Chapters 1–12 cover ordinary LDSC, the multi-ancestry
 meta-analysis score, known-truth simulations, the 1000 Genomes panels, the
 GBMI asthma application with its held-out-chromosome test (Section 6.1),
 the earlier work on mixed models, relatives, enrichment and family
@@ -17,12 +17,15 @@ The appendices hold what the chapters draw on:
 | A | Supplementary Methods S1–S7, equations (S1)–(S11a) with regression details, derivations and proofs |
 | B | Multi-ancestry derivations MA1–MA12 and the complete chromosome 22 grid (Tables B.1–B.7) |
 | C | Theory of the mixed-model-matched LD score (Sections C.1–C.15, equations M1–M22a, D1–D3) |
-| D | Experiment record: one paragraph per experiment (D.1–D.30) with its design, outcome and corrections |
+| D | Experiment designs, outcomes and corrections (D.1–D.29), followed by the unrun GEMMA score-test protocol (D.30) |
 | E | Directions considered, their gates and their prior art |
 | F | The documents this report replaced, each linked in full at commit `90b9eed` |
 
-The [reproduction record](reproduction.txt) contains the numerical output of
-the rerun analyses and the SHA-256 digests of the empirical inputs.
+The [reproduction record](reproduction.txt) preserves the archived runs and
+input digests. The [experiment index](../experiments/README.md) explains
+how to repeat the revised three-chromosome analysis. Section D.17 gives
+the 262-person AMR subset and all 347 AMR participants separately. The
+chromosome 22 grid in Appendix B uses all 347.
 
 ## Rebuild the report
 
@@ -31,6 +34,7 @@ chapter in [chapters/](chapters). From the `report` directory, build with
 Tectonic into a scratch directory and copy the PDF back:
 
 ```bash
+mkdir -p /tmp/pldsc-report
 tectonic -X compile --outdir /tmp/pldsc-report pldsc-report.tex
 cp /tmp/pldsc-report/pldsc-report.pdf .
 ```
@@ -73,16 +77,24 @@ python experiments/q_heterogeneity_sim.py --out /tmp/q_simulation.json
 python experiments/gbmi_asthma_heterogeneity.py --score-dir "$SCORE_DIR" --out /tmp/q_asthma.json
 ```
 
-Set `SCORE_DIR` to the directory of rebuilt genome-wide scores. The current
-drivers require both variance estimates to be positive and finite. The current
+Set `SCORE_DIR` to the directory of rebuilt genome-wide scores. In 0.1.9,
+a three-intercept Z and Q fit stops if the full design lacks rank. If a
+jackknife deletion loses rank, the fit retains the estimate and withholds
+the SE. Each correlation requires two positive, finite variances. The current
 simulation also reports missing tests, rejection among valid tests and
-rejections per replicate separately (Chapter 11).
+rejections per replicate separately (Chapter 11). The archive retains
+the original target for the arm in which two EUR datasets share a
+definition. Their correlated deviations give an uncorrected target of
+0.866 once both covariance terms enter the calculation. The distinct
+exchangeable setting in Figure 4b still has target 0.892 when the
+shared-effect correlation is one. The plotted CSV identifies the target
+for each estimate.
 
 ## The talk
 
-[talk/](talk) holds a methods talk built from this report: `PLDSC_talk.pptx`,
-its PDF and speaker notes. Rebuild it from the repository root with
-`~/anaconda3/bin/python report/talk/build_deck.py --pdf --previews` (python-pptx,
-LibreOffice for the PDF, Tectonic for new equations). Every number on a slide is
-read from the evidence files above or the chromosome 22 bundle; `[STORY: ...]`
-marks what only the authors can supply.
+The [talk directory in the Git repository](https://github.com/bvilhjal/PLDSC/tree/main/report/talk)
+contains the PowerPoint, PDF, speaker notes and builder. The source distribution
+omits the talk. From the root of a Git checkout run
+`python report/talk/build_deck.py --pdf --previews` in an environment with
+python-pptx, LibreOffice and Tectonic. The slides and notes draw on the
+report, the archived estimates and the chromosome 22 bundle.

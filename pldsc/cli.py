@@ -17,7 +17,7 @@ import numpy as np
 
 from . import __version__
 from .ld_reference import available_ld_references, load_ld_reference
-from .sumstats import ldsc_h2_sumstats, ldsc_rg_sumstats
+from .sumstats import _coverage_note, ldsc_h2_sumstats, ldsc_rg_sumstats
 
 
 def _column(value):
@@ -249,6 +249,17 @@ def _m_convention(m_snps, bundled):
     return "user-supplied (--m-snps)"
 
 
+def _load_scores(path, flag):
+    try:
+        scores = np.load(path, allow_pickle=False, mmap_mode="r")
+    except (EOFError, ValueError) as exc:
+        raise ValueError(f"{flag} {path}: {exc}") from None
+    if not isinstance(scores, np.ndarray):
+        scores.close()
+        raise ValueError(f"{flag} must be a single .npy vector, not an archive")
+    return scores
+
+
 def _run(args):
     _check_out(args.out)
     if args.min_snps < 1:
@@ -296,13 +307,10 @@ def _run(args):
         variants_input, m_snps, reference_record = args.reference, args.m_snps, None
         reference_build = (None if args.reference_build is None
                            else allelign.normalize_build(args.reference_build, name="--reference-build"))
-        scores = np.load(args.ld_scores, allow_pickle=False, mmap_mode="r")
-        if not isinstance(scores, np.ndarray):
-            scores.close()
-            raise ValueError("--ld-scores must be a single .npy vector, not an archive")
+        scores = _load_scores(args.ld_scores, "--ld-scores")
         if args.w_ld_scores is not None:
-            w_ld = np.load(args.w_ld_scores, allow_pickle=False)
-            if not isinstance(w_ld, np.ndarray) or w_ld.shape != scores.shape:
+            w_ld = _load_scores(args.w_ld_scores, "--w-ld-scores")
+            if w_ld.shape != scores.shape:
                 raise ValueError("--w-ld-scores must be a .npy vector with one value per reference variant")
         long_range_ld = None
         if not args.include_long_range_ld_grch37 and reference_build not in (None, "GRCh37"):
@@ -349,11 +357,13 @@ def _run(args):
                                   w_ld=w_ld, **common)
     n_retained, n_reference = len(result.reference_index), int(np.shape(scores)[0])
     if n_retained < args.min_snps and not args.allow_low_coverage:
+        notes = "".join(f". {path}: {note}" for path, qc in zip(paths, result.qc)
+                        if (note := _coverage_note(qc)))
         raise ValueError(
             f"only {n_retained:,} of {n_reference:,} reference variants ({n_retained / n_reference:.2%}) "
             f"remain for the regression, fewer than --min-snps {args.min_snps:,}. An LDSC fit on so few "
-            "variants is unreliable. Check identifiers, alleles and genome build (the QC log's "
-            "reference_coverage names the likely cause), or pass --allow-low-coverage")
+            "variants is unreliable. Check identifiers, alleles and genome build, "
+            f"or pass --allow-low-coverage{notes}")
     return _json_safe({
         "pldsc_version": __version__, "allelign_version": allelign.__version__, "analysis": args.analysis,
         "inputs": {"sumstats": paths, "reference": args.reference, "ld_scores": args.ld_scores,
@@ -380,6 +390,7 @@ def _ld_reference(args):
 
 
 def main(argv=None):
+    """Run the CLI and return zero on success or two for invalid inputs."""
     parser = _parser()
     args = parser.parse_args(argv)
     if args.analysis in ("h2", "rg") and args.out:

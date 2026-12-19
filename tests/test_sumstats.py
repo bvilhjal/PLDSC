@@ -138,9 +138,86 @@ def test_ordinary_reader_refuses_several_effective_n_columns(tmp_path):
                       "rs1 A C 4000 2000 500 2.0\n")
     with pytest.raises(ValueError, match="multiple effective N columns"):
         read_ldsc_munged(munged)
-    assert _read(path, {"n_eff": 4000.0}).n_eff.tolist() == [4000.0]
+    for file in (path, munged):
+        with pytest.raises(ValueError, match="multiple effective N columns"):
+            _read(file, {"n_cases": None, "n_controls": None})
     # The HGI conversion still applies when its column is the only effective size.
     only = tmp_path / "hgi.tsv"
     only.write_text("SNP A1 A2 BETA SE N all_inv_var_meta_effective\n"
                     "rs1 A C 0.2 0.1 4000 500\n")
     assert _read(only, None).n_eff.tolist() == [2000.0]
+
+
+@pytest.mark.parametrize("bivariate", [False, True], ids=["h2", "rg"])
+def test_invalid_effects_do_not_set_n_anchor(tmp_path, bivariate):
+    import numpy as np
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    bim, ell, ids, _ = _empty_fit_inputs(tmp_path, 48)
+    z, beta = tmp_path / "z", tmp_path / "beta"
+    values = np.sqrt(1 + ell * np.random.default_rng(42).uniform(1, 2, len(ids)))
+    rows = [f"{snp} A C {14000 if i < 22 else 22000} {v if i < 40 else 'NA'}"
+            for i, (snp, v) in enumerate(zip(ids, values))]
+    z.write_text("SNP A1 A2 N Z\n" + "\n".join(rows) + "\n")
+    beta.write_text("SNP A1 A2 N BETA SE\n" + "\n".join(r + " 1" for r in rows) + "\n")
+    kwargs = dict(m_snps=24000, n_blocks=4)
+    def fit(path):
+        if bivariate:
+            return ldsc_rg_sumstats(path, z, bim, ell, **kwargs)
+        return ldsc_h2_sumstats(path, bim, ell, **kwargs)
+    a, b = fit(beta), fit(z)
+    assert a.qc[0]["n_anchor_value"] == b.qc[0]["n_anchor_value"] == 14000
+    np.testing.assert_array_equal(a.reference_index, np.arange(40))
+    assert (a.estimate.rg if bivariate else a.estimate.h2) == (b.estimate.rg if bivariate else b.estimate.h2)
+
+
+def test_coverage_counts_only_offered_rows(tmp_path):
+    from pldsc import ldsc_h2_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    ss = _read(_gwas(tmp_path / "gwas", ids, pos), None)
+    ss.info[:10] = .2
+    fit = ldsc_h2_sumstats(ss, bim, ell, m_snps=40, n_blocks=4)
+    assert fit.qc[0]["reference_coverage"]["n_sumstats_offered"] == 30
+
+
+def test_masked_wrapper_inputs(tmp_path):
+    import numpy as np
+    from pldsc import ldsc_h2_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    ss = _read(_gwas(tmp_path / "gwas", ids, pos), None)
+    masked = np.ma.masked_where(ell < 2, ell)
+    for x, w in [(masked, None), (ell, masked)]:
+        with pytest.raises(ValueError, match="mask"):
+            ldsc_h2_sumstats(ss, bim, x, m_snps=40, w_ld=w, ldsc_compat=True)
+    ss.beta = np.ma.array(ss.beta, mask=masked.mask)
+    with pytest.raises(ValueError, match="mask"):
+        ldsc_h2_sumstats(ss, bim, ell, m_snps=40)
+
+
+@pytest.mark.parametrize("name", ["drop_ambiguous", "chi2_cap", "ldsc_compat"])
+def test_masked_fit_options_do_not_select_rows(tmp_path, name):
+    import numpy as np
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    ss = _read(_gwas(tmp_path / "gwas", ids, pos), None)
+    for fit, traits in [(ldsc_h2_sumstats, (ss,)), (ldsc_rg_sumstats, (ss, ss))]:
+        for flag in (False, True):
+            with pytest.raises(ValueError, match=name + ".*mask"):
+                fit(*traits, bim, ell, m_snps=40, n_blocks=4,
+                    **{name: np.ma.array(flag, mask=True)})
+
+
+def test_prefilter_preserves_original_status_indices(tmp_path):
+    import numpy as np
+    from allelign import status
+    from pldsc import ldsc_h2_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    ss = _read(_gwas(tmp_path / "gwas", ids, pos), None)
+    ss.beta[0], ss.n_eff[1], ss.n_eff[2], ss.info[3] = np.nan, 0, 3000, .1
+    ss.id[0] = ss.id[4]  # the invalid row cannot eliminate the usable duplicate
+    reasons = status.new_status(len(ss))
+    fit = ldsc_h2_sumstats(ss, bim, ell, m_snps=40, n_blocks=4, qc_options={"status": reasons})
+    assert reasons[:4].tolist() == [status.NONFINITE, status.NONPOSITIVE_N, status.LOW_N, status.LOW_INFO]
+    assert not reasons[4:].any()
+    assert fit.qc[0]["n_input"] == 40 and fit.qc[0]["n_drop_nonfinite"] == 2
+    assert fit.qc[0]["n_drop_nonpositive_n"] == 1
+    np.testing.assert_array_equal(fit.reference_index, np.arange(4, 40))

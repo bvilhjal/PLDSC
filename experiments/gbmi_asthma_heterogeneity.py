@@ -69,7 +69,7 @@ from scipy.stats import chi2
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gbmi_asthma_casualty as G  # noqa: E402
-from q_model import correlation, zq_design  # noqa: E402
+from q_model import correlation, fit, pair_correlation, zq_design  # noqa: E402
 
 N_JK, GWS = 200, 29.716785
 
@@ -107,18 +107,6 @@ def dataset_sizes(pres, nc, nk, ok):
     S2 = (P @ neff ** 2) / (P @ neff) ** 2
     resid = max(np.abs(P @ case - nc[ok]).max(), np.abs(P @ ctrl - nk[ok]).max())
     return case, ctrl, neff, S2, float(resid)
-
-
-def fit(groups, starts):
-    """Stacked WLS over row groups that share SNP order; full and delete-block fits."""
-    p = groups[0][0].shape[1]
-    A, b = np.zeros((starts.size, p, p)), np.zeros((starts.size, p))
-    for X, y, w in groups:
-        Xw = X * w[:, None]
-        A += np.add.reduceat(np.einsum("ni,nj->nij", Xw, X), starts, axis=0)
-        b += np.add.reduceat(Xw * y[:, None], starts, axis=0)
-    At, bt = A.sum(0), b.sum(0)
-    return np.linalg.solve(At, bt), np.linalg.solve(At[None] - A, (bt[None] - b)[..., None])[..., 0]
 
 
 def se(dele):
@@ -275,7 +263,7 @@ def main():
         out["within"][a] = {"datasets_mode": int(np.bincount(kk).argmax()), "share_at_mode": float(np.mean(kk == np.bincount(kk).argmax())),
                             "S2_median": float(np.median(s2)), "mean_Q_per_df": float(np.mean(q / k1)), "Q_intercept_per_df": float(f[1]),
                             "tau": est(f[2], d[:, 2]), "h2_minus_tau": est(f[3], d[:, 3]),
-                            "ceiling": est(f[2] / (f[2] + f[3]), d[:, 2] / (d[:, 2] + d[:, 3]))}
+                            "ceiling": est(pair_correlation(f[2], f[3]), pair_correlation(d[:, 2], d[:, 3]))}
         w = out["within"][a]
         print(f"B. {a}: {w['datasets_mode']} datasets at {w['share_at_mode']:.3f} of SNPs, median S2 {w['S2_median']:.3f}; mean Q per df {w['mean_Q_per_df']:.4f}; "
               f"tau {w['tau']['estimate']:.4f} ({w['tau']['se']:.4f}); h2 - tau {w['h2_minus_tau']['estimate']:.4f} ({w['h2_minus_tau']['se']:.4f}); "

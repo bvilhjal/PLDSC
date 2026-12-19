@@ -18,6 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .genome import standardize
+from ._common import _finite_control, reject_masked
 
 Float = NDArray[np.float64]
 
@@ -27,6 +28,7 @@ def ndtri(p: Float) -> Float:
 
     Endpoints 0 and 1 map to -inf and +inf; values outside [0, 1] are rejected.
     """
+    reject_masked("p", p)
     p = np.asarray(p, dtype=np.float64)
     if not np.all(np.isfinite(p)) or np.any((p < 0.0) | (p > 1.0)):
         raise ValueError("p must be finite and within [0, 1]")
@@ -72,6 +74,7 @@ def grm(G: Float) -> Float:
 
 def bn_freqs(rng, m: int, fst: float) -> tuple[Float, Float]:
     """Balding-Nichols allele frequencies for two populations (fst apart)."""
+    reject_masked("fst", fst)
     anc = rng.uniform(0.1, 0.9, size=m)
     a, b = anc * (1 - fst) / fst, (1 - anc) * (1 - fst) / fst
     return rng.beta(a, b), rng.beta(a, b)
@@ -79,6 +82,8 @@ def bn_freqs(rng, m: int, fst: float) -> tuple[Float, Float]:
 
 def ar1_haps(rng, freqs_mat: Float, rho: float) -> Float:
     """``(n_hap, m)`` haplotypes: AR(1) latent LD, per-haplotype marginals."""
+    rho = _finite_control("rho", rho, lower=-1, upper=1)
+    reject_masked("freqs_mat", freqs_mat)
     freqs_mat = np.atleast_2d(freqs_mat)
     n_hap, m = freqs_mat.shape
     z = np.empty((n_hap, m))
@@ -109,6 +114,7 @@ def simulate_relatedness(rng, chrom_sizes, n_fam, sibs, rho=0.6):
     Returns ``(G, chrom, pos)``. Within-family pairs have GRM ~0.5; between
     families ~0. There is no population structure (single frequency set).
     """
+    reject_masked("chrom_sizes", chrom_sizes)
     nchr = len(chrom_sizes)
     freqs = [rng.uniform(0.1, 0.9, m) for m in chrom_sizes]
     rows = []
@@ -128,6 +134,7 @@ def simulate_admixture(rng, chrom_sizes, n_indiv, fst=0.15, rho=0.6,
     admixture proportion (endogamy) -> admixture axis PLUS relatedness. Returns
     ``(G, chrom, pos)``.
     """
+    reject_masked("chrom_sizes", chrom_sizes)
     nchr = len(chrom_sizes)
     p1, p2 = zip(*[bn_freqs(rng, m, fst) for m in chrom_sizes])
     rows = []

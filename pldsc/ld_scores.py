@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
+from ._common import reject_masked
 from ._numba import HAVE_NUMBA, _jit
 
 _LD_SCORE_WORK_BYTES = 32 << 20
@@ -52,8 +53,8 @@ def _float_valid_tiled(a):
             m2 = j1 - j0
             for r in range(m1):
                 for c in range(m2):
-                    x = a[i0 + r, j0 + c]
-                    y = a[j0 + c, i0 + r]
+                    x = np.float64(a[i0 + r, j0 + c])
+                    y = np.float64(a[j0 + c, i0 + r])
                     if not (-lim <= x <= lim) or not (-lim <= y <= lim):
                         return False
                     if abs(x - y) > atol + atol * min(abs(x), abs(y)):
@@ -76,10 +77,11 @@ def _float_valid_numpy(a):
     k = a.shape[0]
     row_count = max(1, min(512, (8 << 20) // (8 * k)))
     for start in range(0, k, row_count):
-        rows = a[start:start + row_count]
-        transpose = a[:, start:start + row_count].T
+        # Match the compiled tolerance even for float32 boundary cases.
+        rows = np.asarray(a[start:start + row_count], dtype=np.float64)
+        transpose = np.asarray(a[:, start:start + row_count].T, dtype=np.float64)
         if not (np.all(np.isfinite(rows))
-                and np.max(np.abs(rows.astype(float))) <= 1.0 + 2e-5
+                and np.max(np.abs(rows)) <= 1.0 + 2e-5
                 and np.allclose(rows, transpose, atol=2e-5, rtol=2e-5)):
             return False
     return True
@@ -116,14 +118,18 @@ class LowRankLD:
     scale: float = 1.0
 
     def __post_init__(self):
+        reject_masked("U", self.U)
+        reject_masked("scale", self.scale)
         self.U = np.asarray(self.U)
 
     @property
     def m(self):
+        """Number of rows (variants) in the factor."""
         return self.U.shape[0]
 
     @property
     def is_int8(self):
+        """True when the factor is stored as int8."""
         return np.asarray(self.U).dtype == np.int8
 
 def _lowrank_ld_scores(R):
@@ -194,6 +200,8 @@ def ld_scores(blocks, *, n_ref=None):
         blocks = list(blocks)
     if any(not isinstance(b, (list, tuple)) or len(b) != 2 for b in blocks):
         raise ValueError("blocks must contain (LD, index) pairs")
+    for _, idx in blocks:
+        reject_masked("block indices", idx)
     m = sum(np.asarray(idx).size for _, idx in blocks)
     if not m:
         raise ValueError("at least one variant is required")
@@ -208,6 +216,8 @@ def ld_scores(blocks, *, n_ref=None):
         seen[idx] = True
         k = len(idx)
         if hasattr(R, "U") and hasattr(R, "scale") and hasattr(R, "is_int8"):
+            reject_masked("U", R.U)
+            reject_masked("scale", R.scale)
             U = np.asarray(R.U)
             scale = float(R.scale)
             if U.ndim != 2 or U.shape[0] != k or not 1 <= U.shape[1] <= k:
@@ -228,6 +238,7 @@ def ld_scores(blocks, *, n_ref=None):
                 raise ValueError("low-rank factor has a row norm above one")
             score = _lowrank_ld_scores(R)
         else:
+            reject_masked("LD block", R)
             arr = np.asarray(R)
             if arr.shape != (k, k) or (arr.dtype != np.int8 and not np.issubdtype(arr.dtype, np.floating)):
                 raise ValueError("dense LD block must be a square float or int8 matrix")

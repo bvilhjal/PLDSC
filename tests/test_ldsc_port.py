@@ -467,3 +467,86 @@ def test_univariate_rejects_mixed_boolean_sample_sizes(compat):
         with pytest.raises(ValueError, match="n_eff"):
             ldsc_h2(1. + .2 * ell, ell, n, **kw)
     assert ldsc_h2(1. + .2 * ell, ell, ["1e4"] * 4, **kw).h2 == pytest.approx(.2)
+
+
+def test_ldsc_rejects_masked_entries_before_conversion():
+    ell = np.tile([1., 2., 4., 8.], 4)
+    y = 1. + .2 * ell
+    z = np.sqrt(y)
+    kw = dict(m_snps=10000, n_blocks=4)
+    clear = np.ma.array(y, mask=False)
+    assert ldsc_h2(clear, ell, 10000, **kw).h2 == pytest.approx(.2)
+    for hidden in (1., 6.):
+        masked = clear.copy()
+        masked[0] = hidden
+        masked[0] = np.ma.masked
+        for fit, args, opts in (
+            (ldsc_h2, (masked, ell, 10000), kw),
+            (ldsc_h2, (y, masked, 10000), kw),
+            (ldsc_h2, (y, ell, masked), kw),
+            (ldsc_h2, (y, ell, 10000), dict(kw, ld_block_ids=masked)),
+            (pldsc.ldsc_chi2_keep, (masked, 10000), {}),
+            (ldsc_rg_z, (masked, z, ell, 10000, 10000), kw),
+            (pldsc.ldsc_rg_compat, (z, masked, ell, 10000, 10000), kw),
+            (pldsc.ldsc_h2_compat, (masked, ell, 10000), kw),
+            (pldsc.ldsc_h2_compat, (y, ell, 10000), dict(kw, w_ld=masked)),
+            (pldsc.ld_score_regression, (y, ell), dict(weights=masked)),
+            (ldsc_h2, (y, ell, [masked[:1].reshape(())] + [10000] * 15), kw),
+        ):
+            with pytest.raises(ValueError, match="masked"):
+                fit(*args, **opts)
+
+
+def test_univariate_jackknife_centers_on_retained_levels():
+    # Deleting block one leaves two close levels on an exact dyadic line.
+    ell = np.tile([1., 1. + 2.**-40], 4096)
+    ell[:ell.size // 4] = .25
+    fit = ldsc_h2(1. + .375 * ell, ell, 2**20, m_snps=2**20, n_blocks=4)
+    assert fit.h2 == pytest.approx(.375)
+    assert fit.h2_se < 1e-10 and fit.intercept_se < 1e-10
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_balanced_marginal_does_not_identify_a_correlation(compat):
+    ell = np.repeat([1., 2., 3., 5., 8.], 4)
+    z = np.tile([.5, -.5, 1.5, -1.5], 5)  # mean z² = 1.25 at each LD level
+    z2 = np.sqrt(1. + .25 * ell) * np.tile([1., 1., -1., -1.], 5)
+
+    def fit():
+        return ldsc_rg_z(z, z2, ell, 2**20, 2**20, m_snps=2**20, n_blocks=5, ldsc_compat=compat)
+
+    balanced = fit()
+    assert balanced.h2[0] == 0.
+    assert np.isnan(balanced.rg) and np.isnan(balanced.rg_se)
+    z[-1] = -2.  # Positive full slope, balanced again after the last deletion.
+    partial = fit()
+    assert np.isfinite(partial.rg) and np.isnan(partial.rg_se)
+    z[:] = np.sqrt(1. + 1e-14 * ell)
+    tiny = fit()
+    assert tiny.h2[0] > 0 and np.isfinite(tiny.rg_se)
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_ldsc_validates_scalar_arrays_and_variant_count(compat):
+    ell = np.arange(1., 9.)
+    z = np.sqrt(1. + .2 * ell)
+    for fit, args in ((ldsc_h2, (z*z, ell, 10000)), (ldsc_rg_z, (z, z, ell, 10000, 10000))):
+        kw = dict(n_blocks=2, ldsc_compat=compat)
+        for value in (np.array(True), np.array(True, dtype=object), .25):
+            with pytest.raises(ValueError, match="m_snps"):
+                fit(*args, m_snps=value, **kw)
+        with pytest.raises(ValueError, match="constrain_intercept"):
+            fit(*args, m_snps=10000, constrain_intercept=np.array(False), **kw)
+        assert np.isfinite(fit(*args, m_snps=np.array(10000), **kw).h2).all()
+
+
+def test_bivariate_uses_serial_kernel_at_one_effective_worker(monkeypatch):
+    from contextlib import nullcontext
+    from pldsc import bivariate
+    ell, n1, n2, z1, z2 = _data()
+    monkeypatch.setattr(bivariate, "HAVE_NUMBA", True)
+    monkeypatch.setattr(bivariate, "_pinned_threads", lambda _: nullcontext(1))
+    monkeypatch.setattr(bivariate, "_jackknife_fits_par", lambda *args: pytest.fail("parallel launch"))
+    kw = dict(m_snps=400, n_blocks=5)
+    args = z1, z2, ell, n1, n2
+    assert ldsc_rg_z(*args, ncores=4, **kw) == ldsc_rg_z(*args, ncores=1, **kw)

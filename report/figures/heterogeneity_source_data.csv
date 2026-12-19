@@ -1,27 +1,27 @@
-panel,row,input,g_relative,spread_relative,spread,correlation,spread_kind
-a,Simulation 50 : 50,Both strata,1.00019,0.0758139,SD across replicates,,
-a,Simulation 85 : 15,Both strata,0.995703,0.0946048,SD across replicates,,
-a,"Simulation 85 : 15 intercepts 1.08, 1.0",Both strata,0.992247,0.0897926,SD across replicates,,
-a,Asthma IVW,Both strata,1,0.085185,jackknife SE,,
-a,Asthma sample size,Both strata,1,0.085185,jackknife SE,,
-a,Simulation 50 : 50,"Z and Q, one intercept each",0.999589,0.0742702,SD across replicates,,
-a,Simulation 85 : 15,"Z and Q, one intercept each",0.984423,0.165036,SD across replicates,,
-a,"Simulation 85 : 15 intercepts 1.08, 1.0","Z and Q, one intercept each",0.945056,0.176461,SD across replicates,,
-a,Asthma IVW,"Z and Q, one intercept each",0.781987,0.128543,jackknife SE,,
-a,Asthma sample size,"Z and Q, one intercept each",0.988771,0.183858,jackknife SE,,
-a,Simulation 50 : 50,"Z and Q, three intercepts",0.999537,0.0748294,SD across replicates,,
-a,Simulation 85 : 15,"Z and Q, three intercepts",0.983915,0.188181,SD across replicates,,
-a,"Simulation 85 : 15 intercepts 1.08, 1.0","Z and Q, three intercepts",0.998019,0.201261,SD across replicates,,
-a,Asthma IVW,"Z and Q, three intercepts",0.806165,0.149924,jackknife SE,,
-a,Asthma sample size,"Z and Q, three intercepts",0.976056,0.186485,jackknife SE,,
-a,Simulation 50 : 50,Z only,0.984046,0.330356,SD across replicates,,
-a,Simulation 85 : 15,Z only,1.00582,0.633156,SD across replicates,,
-a,"Simulation 85 : 15 intercepts 1.08, 1.0",Z only,0.963231,0.582681,SD across replicates,,
-a,Asthma IVW,Z only,0.391469,0.458408,jackknife SE,,
-a,Asthma sample size,Z only,0.497612,0.669379,jackknife SE,,
-b,Simulation truth 1.00,Uncorrected,,,0.0496302,0.886749,robust SD across replicates
-b,Simulation truth 0.85,Uncorrected,,,0.0540405,0.745791,robust SD across replicates
-b,Asthma EUR and EAS,Uncorrected,,,0.0431523,0.738179,jackknife SE
-b,Simulation truth 1.00,Corrected,,,0.0653976,0.991673,robust SD across replicates
-b,Simulation truth 0.85,Corrected,,,0.0644419,0.848468,robust SD across replicates
-b,Asthma EUR and EAS,Corrected,,,0.0704553,0.792781,jackknife SE
+panel,row,input,g_relative,spread_relative,spread_kind,estimate,simulation_target,spread
+a,Simulation 50 : 50,Both strata,1.00019,0.0758139,SD across replicates,,,
+a,Simulation 85 : 15,Both strata,0.995703,0.0946048,SD across replicates,,,
+a,"Simulation 85 : 15 intercepts 1.08, 1.0",Both strata,0.992247,0.0897926,SD across replicates,,,
+a,Asthma IVW,Both strata,1,0.085185,jackknife SE,,,
+a,Asthma sample size,Both strata,1,0.085185,jackknife SE,,,
+a,Simulation 50 : 50,"Z and Q, one intercept each",0.999589,0.0742702,SD across replicates,,,
+a,Simulation 85 : 15,"Z and Q, one intercept each",0.984423,0.165036,SD across replicates,,,
+a,"Simulation 85 : 15 intercepts 1.08, 1.0","Z and Q, one intercept each",0.945056,0.176461,SD across replicates,,,
+a,Asthma IVW,"Z and Q, one intercept each",0.781987,0.128543,jackknife SE,,,
+a,Asthma sample size,"Z and Q, one intercept each",0.988771,0.183858,jackknife SE,,,
+a,Simulation 50 : 50,"Z and Q, three intercepts",0.999537,0.0748294,SD across replicates,,,
+a,Simulation 85 : 15,"Z and Q, three intercepts",0.983915,0.188181,SD across replicates,,,
+a,"Simulation 85 : 15 intercepts 1.08, 1.0","Z and Q, three intercepts",0.998019,0.201261,SD across replicates,,,
+a,Asthma IVW,"Z and Q, three intercepts",0.806165,0.149924,jackknife SE,,,
+a,Asthma sample size,"Z and Q, three intercepts",0.976056,0.186485,jackknife SE,,,
+a,Simulation 50 : 50,Z only,0.984046,0.330356,SD across replicates,,,
+a,Simulation 85 : 15,Z only,1.00582,0.633156,SD across replicates,,,
+a,"Simulation 85 : 15 intercepts 1.08, 1.0",Z only,0.963231,0.582681,SD across replicates,,,
+a,Asthma IVW,Z only,0.391469,0.458408,jackknife SE,,,
+a,Asthma sample size,Z only,0.497612,0.669379,jackknife SE,,,
+b,Shared effects ρ = 1.00,Uncorrected,,,robust SD across replicates,0.886749,0.892489,0.0496302
+b,Shared effects ρ = 0.85,Uncorrected,,,robust SD across replicates,0.745791,0.758616,0.0540405
+b,Asthma EUR and EAS,Uncorrected,,,jackknife SE,0.738179,,0.0431523
+b,Shared effects ρ = 1.00,Corrected,,,robust SD across replicates,0.991673,1,0.0653976
+b,Shared effects ρ = 0.85,Corrected,,,robust SD across replicates,0.848468,0.85,0.0644419
+b,Asthma EUR and EAS,Corrected,,,jackknife SE,0.792781,,0.0704553

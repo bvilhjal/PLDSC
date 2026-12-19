@@ -5,14 +5,12 @@ pldsc._lmm oracle. Two arms per replicate on an admixture+relatedness cohort:
 
   ORACLE arm  z^2 and L from the true P_c   -> probe toy fixed-operator
               coverage of intercept (=1) and slope (=tau^2).
-  FITTED arm  z^2 and L from a REML-fitted P_hat_c -> the jackknife SE (which
-              holds V_hat_c fixed) MISSES the variance-component uncertainty, so
-              the intercept may under-cover at scale. The displayed propagated
-              term is illustrative, not a validated correction.
+  FITTED arm  z^2 and L from a REML-fitted P_hat_c. Each replicate fits
+              V_c once, and the jackknife holds that fit fixed.
 
-This illustrates the requirement M4 surfaced: a fitted-V_c intercept SE must
-propagate variance-component uncertainty. It is not a validation of genomic
-blocks, recomputed weights, or a deployable fitted-V_c correction.
+At a single target size this comparison measures empirical coverage only.
+Both the association scores and the fitted operator use the same phenotype.
+Their contributions to the intercept variance need not be independent.
 
 Run:  python experiments/m5_inference.py
 """
@@ -102,12 +100,6 @@ def main():
     f_int_se, f_slp_se = np.array(f_int_se), np.array(f_slp_se)
     h2_hat = np.array(h2_hat)
 
-    # data-driven propagation: dIntercept/dh^2 = empirical slope of intercept on
-    # h^2_hat across replicates; Var contribution = (dg/dh2)^2 * Var(h2_hat).
-    dg_dh2 = np.polyfit(h2_hat, f_int, 1)[0]
-    var_vc = dg_dh2 ** 2 * np.var(h2_hat)
-    f_int_se_total = np.sqrt(f_int_se ** 2 + var_vc)
-
     def line(label, est, truth, se):
         return (f"    {label:34s} coverage={coverage(est, truth, se)*100:5.1f}%  "
                 f"empirical_sd={np.std(est):.4f}  mean_reported_se={np.mean(se):.4f}")
@@ -118,32 +110,11 @@ def main():
 
     print("\n  FITTED V_c (REML per replicate):")
     print(line("intercept, jackknife-only SE", f_int, 1.0, f_int_se))
-    print(line("intercept, jackknife+V_c SE", f_int, 1.0, f_int_se_total))
     print(line("slope (truth tau2)", f_slp, tau2, f_slp_se))
 
-    # variance decomposition of the fitted-arm intercept
-    se_reg = float(np.mean(f_int_se))
-    se_vc = float(np.sqrt(var_vc))
-    M = Xc.shape[1]
-    crossover_M = M * (se_reg / se_vc) ** 2  # where the two components are equal
-    print("\n  intercept variance decomposition (fitted arm):")
-    print(f"    regression SE (jackknife, shrinks ~1/sqrt(M)) = {se_reg:.3f}  at M={M}")
-    print(f"    V_hat_c SE (shared systematic, ~const in M)   = {se_vc:.3f}  "
-          f"[dIntercept/dh2={dg_dh2:.2f} x sd(h2_hat)={h2_hat.std():.3f}]")
-    print(f"    -> V_hat_c term dominates once M > ~{crossover_M:,.0f} SNPs")
     print(f"    h2_hat = {h2_hat.mean():.3f} +/- {h2_hat.std():.3f} (true {h2_true:.2f})")
-
-    print("\n" + "=" * 74)
-    print("Reading: the delete-one-SNP jackknife covers in this toy fixed-operator")
-    print("experiment (both arms ~95%); this is not a genomic-block validation.")
-    print("At only M=80 target SNPs the regression intercept is")
-    print("noise-dominated, so V_hat_c uncertainty is negligible and coverage is")
-    print("fine either way. But that V_hat_c term is a SHARED systematic that does")
-    print("NOT shrink with M, while the regression SE does (~1/sqrt(M)); past the")
-    print("crossover M above it dominates and the jackknife-only intercept SE may")
-    print("under-cover -- so at realistic M the M5 design must propagate variance-")
-    print("component uncertainty. The extrapolation is illustrative, not a finished")
-    print("correction; an outer refit/bootstrap or joint sandwich is still needed.")
+    print("The 80-SNP design leaves genome-wide block coverage and the effect")
+    print("of refitting the covariance within resamples open.")
 
 
 if __name__ == "__main__":

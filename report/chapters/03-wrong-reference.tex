@@ -1,16 +1,16 @@
 \chapter{A wrong reference and a known-truth experiment}\label{3-a-wrong-reference-and-a-known-truth-experiment}
-Let \(x_L=(N_j/\bar N)L_j\) be the correct predictor and \(x_R=(N_j/\bar N)\ell_j^R\) the predictor actually used. If the expected statistic is \(1+s x_L\) with \(s=\bar Nh^2/M\), a regression with an intercept and fixed weights \(w\) gives
+Suppose \(E[\chi_j^2]=1+s x_L\), where \(x_L=(N_j/\bar N)L_j\) and \(s=\bar Nh^2/M\). We instead regress on \(x_R=(N_j/\bar N)\ell_j^R\) with an intercept. For fixed predictors and weights \(w\), the expected slope \(b_R\) is
 
 \[
 \kappa=\frac{\operatorname{Cov}_w(x_R,x_L)}{\operatorname{Var}_w(x_R)},\qquad
 b_R=s\kappa. \tag{4}
 \]
 
-The wrong-reference slope is thus a change of scale: it follows how strongly its predictor tracks the correct one across SNPs, and the intercept absorbs the remaining mean difference (\hyperref[s3-projection-and-predictive-information]{Supplementary Method S3}). Substituting a finite-panel estimate for \(L\) gives a \emph{panel plug-in} \(\kappa\). Because the same EUR genomes contribute errors to both predictors, a ratio close to that plug-in is only a weak test that the underlying \(h^2\) is recovered.
+Thus the change of scale depends on how the scores covary across SNPs. The intercept absorbs the remaining mean difference (\hyperref[s3-projection-and-predictive-information]{Method S3}). Substituting finite-panel scores gives a \emph{panel plug-in} \(\kappa\). The same EUR genomes contribute errors to both scores, so agreement with this ratio tells us little about recovery of \(h^2\).
 
-Under independent Gaussian data, PLDSC removes the positive null floor of within-panel squared correlations (for unrelated individuals and an intercept-only model, by subtracting \((1-\hat r^2)/(n-2)\)); cross terms multiply signed correlations from independent panels and have no such floor (MA7--MA8, \hyperref[b4-estimation-from-panels]{Section B.4}). Noisy estimates of nonzero LD remain in both. In a control with identical block LD and perfectly correlated effects in both populations, so that the true mismatch factor was exactly one, 30 independent draws of two 500-person panels gave a mean plug-in of 0.969, while slopes against the known expectation recovered 0.917 (EUR) and 0.959 (matched) of the truth (\href{../experiments/reference_score_noise.py}{noise-control experiment}; finite-reference theory in \href{https://doi.org/10.1214/25-AOS2523}{Xue and Zhao}).
+For independent Gaussian genotypes in an unrelated panel with only an intercept, we subtract \((1-\hat r^2)/(n-2)\) from squared correlations to remove the null floor. Signed cross-products from independent panels have no such floor (\hyperref[b4-estimation-from-panels]{MA7--MA8}). Both remain noisy. With identical block LD and perfectly correlated effects, true \(\kappa=1\). Across 30 independent pairs of 500-person panels the mean plug-in was 0.969, yet the EUR and matched slopes against the known mean recovered only 0.917 and 0.959 of true heritability (\href{../experiments/reference_score_noise.py}{control}, \href{https://doi.org/10.1214/25-AOS2523}{finite-reference theory}).
 
-Table 2 asks whether a fitted GWAS slope recovers known heritability as the reference panel grows, with 2,000 SNPs, 3,000 E and up to 1,500 F participants, \(h^2=0.5\), shared ancestral frequencies, different LD lengths and OLS. Each of three independently generated genotype and reference sets had 100 phenotype draws per arm, so only three panel realizations contribute to each mean; pooling phenotype draws, the driver SEs for the large-panel matched fits are 0.022--0.031.
+We simulated 2,000 SNPs in 3,000 E and up to 1,500 F participants, with shared ancestral frequencies, different LD lengths and \(h^2=0.5\) (Table 2). We fitted ordinary least squares (OLS) to 100 phenotype draws per arm on each of three genotype and reference sets. Pooling phenotype draws gave SEs of 0.022--0.031 for the large-panel matched fits, with only three independent panel draws.
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2000}}
@@ -66,4 +66,4 @@ E only & 1.0 & Sample size & 0.797 & 1.041 & 1.000 & 1.000 \\
 2 E to 1 F & 0.6 & IVW & 0.866 & 0.962 & 0.679 & 0.681 \\
 \end{longtable}
 
-With 400 reference individuals per group both original absolute-calibration checks failed, even for the E-only control. The agreement of the ratios with the plug-in, seen afterwards, motivated a new rule, and with 6,000 per group the rerun met its separately stated tolerances (5\% for absolute recovery, 0.03 for the slope ratio). Panels of a few hundred people, the size of the 1000 Genomes superpopulations, thus attenuated absolute heritability in these arms, whereas large panels recovered it (\href{../experiments/multiancestry_meta_sim.py}{simulation protocol and driver}).
+With 400 people per reference group, both original calibration checks failed, even for E alone. We noticed afterwards that slope ratios agreed with their plug-in predictions. Before \href{../experiments/multiancestry_meta_sim.py}{rerunning with 6,000 per group}, we set tolerances of 5\% for absolute recovery and 0.03 for the ratio. All arms met both.

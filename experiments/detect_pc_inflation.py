@@ -9,7 +9,7 @@ proximal contamination.
 Three scenarios test both power and the identifiability limit:
   S1  confounding along PC1 and PC3, no PC-aligned true signal  -> should flag 1,3
   S2  genuine causal signal ALIGNED with PC2, NO confounding    -> false flag at 2?
-  S3  null: no confounding, no PC-aligned signal                -> should flag none
+  S3  polygenic background without an imposed PC shift          -> check calibration
 
 Detection statistic per PC: joint regression coefficient / block-jackknife SE
 (a per-PC z). |z| large => that PC is implicated.
@@ -113,27 +113,28 @@ def run(rng, scenario):
 def main():
     print("Detecting structure inflation and mapping it to specific PCs")
     print(f"seed={SEED} {N_POPS} pops x {N_POP}  fst={FST}  K_PC={K_PC}  reps=15")
-    print("per-PC detection z-scores (|z| large => PC implicated)")
+    print("Mean absolute z and Monte Carlo SE across panels")
     reps = 15
     scenarios = [
         ("S1: confound along PC1 & PC3", "S1_confound_1_3"),
         ("S2: TRUE signal aligned w/ PC2, no confound", "S2_aligned_signal"),
-        ("S3: null (no confound, no aligned signal)", "S3_null"),
+        ("S3: polygenic background, no imposed shift", "S3_null"),
     ]
     for label, key in scenarios:
         zs = np.array([run(np.random.default_rng(np.random.PCG64(SEED + 300 + r)), key)
                        for r in range(reps)])
-        z_signed = zs[:, 0, :].mean(0)
-        z_sq = zs[:, 1, :].mean(0)
+        # PC signs can differ between panels. Take magnitudes before averaging.
+        magnitudes = np.abs(zs)
+        means = magnitudes.mean(0)
+        errors = magnitudes.std(0, ddof=1) / np.sqrt(reps)
         print(f"\n{label}")
         print("  PC:            " + " ".join(f"{p+1:>6d}" for p in range(K_PC)))
-        print("  signed |z|:    " + " ".join(f"{abs(v):>6.1f}" for v in z_signed))
-        print("  chi2-sq |z|:   " + " ".join(f"{abs(v):>6.1f}" for v in z_sq))
+        for method, mean, error in zip(("signed", "chi2-sq"), means, errors):
+            print(f"  {method:7s} |z|:  " + " ".join(f"{v:6.2f}" for v in mean))
+            print("  MCSE:          " + " ".join(f"{v:6.2f}" for v in error))
 
-    print("\n" + "=" * 74)
-    print("Read: S1 should light up PC1 & PC3 (detection works). S2 should light up")
-    print("PC2 too -- the identifiability limit: genuine ancestry-aligned signal is")
-    print("indistinguishable from confounding. S3 should stay flat (specificity).")
+    print("\nBoth confounding and genuine aligned effects can give large |z|.")
+    print("Use S3 to check the background magnitude before interpreting a peak.")
 
 
 if __name__ == "__main__":

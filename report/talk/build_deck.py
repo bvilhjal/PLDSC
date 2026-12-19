@@ -16,8 +16,7 @@ and the analyses that keep its information, burnt orange the European reference 
 the analyses that lose it, violet the other ancestry group, slate the panels and the
 comparators, and blue the Cochran's Q part of the talk.
 
-Speaker prompts stay in the notes, in plain words. Slides and the PDF do not
-carry bracket placeholders.
+The notes give the running time and the evidence for each comparison.
 """
 from __future__ import annotations
 
@@ -183,9 +182,13 @@ def fig_power(d, w, h):
             hits = np.array([r["rejected_zero"] for r in cells])
             pr = 100 * hits / n
             lo, hi = wilson(hits, n)
-            ax.errorbar(pr, np.array([2, 1, 0]) + dy, xerr=[pr - lo, hi - pr], fmt=marker, color=colour, ms=9,
-                        lw=2.2, capsize=0)
+            y = np.array([2, 1, 0]) + dy
+            ax.errorbar(pr, y, xerr=[pr - lo, hi - pr], fmt="none", color=colour, lw=1.6, capsize=3)
+            ax.scatter(pr, y, marker=marker, s=[65, 65, 6 if model == "matched" else 65],
+                       linewidths=0, color=colour, zorder=3)
             if model == "matched":
+                ax.text(77, dy, f"{pr[-1]:.1f}% ({lo[-1]:.1f}–{hi[-1]:.1f})", ha="right",
+                        color="#465662", fontsize=14, va="center")
                 ax.text(hi[0] + 2.5, 2 + dy, label, color=colour if colour != PALE else "#6B7A86", fontsize=15,
                         va="center", fontweight="bold")
         ax.set_title(head, loc="left", fontsize=16)
@@ -199,7 +202,7 @@ def fig_power(d, w, h):
     axes[0].set_xlabel("False positives (%)")
     axes[0].text(5.3, -0.45, "5%", color="#6E6E73", fontsize=14)
     axes[1].set_xticks([0, 20, 40, 60, 80, 100])
-    axes[1].set_xlabel("Matched pattern detected (%)")
+    axes[1].set_xlabel("Power (%)")
     axes[1].text(81, -0.45, "80% target", color="#6E6E73", fontsize=14)
     return d.save_figure(fig, "power.png")
 
@@ -232,7 +235,7 @@ def build(outdir, look):
             notes="Say the question once, plainly: LD score regression needs an LD reference, and a "
                   "multi-ancestry meta-analysis has no single population to take it from. This talk asks how "
                   "much that choice moves SNP heritability, and whether the data can tell us which choice is "
-                  "right. Speaker prompt: name the venue and the date. 0.30")
+                  "right. 0.30")
 
     # ------------------------------------------------------------------ why
     d.section("Why")
@@ -240,9 +243,8 @@ def build(outdir, look):
                   sub="Archived 19 July; the meta-analysis question came on 24 September",
                   source="git log of bvilhjal/PLDSC from 17 July 2026; report Chapter 7",
                   key_points=["The timeline is the commit record.",
-                              "What we expected is still a question for the presenter."],
-                  notes="Speaker prompt: how this started, and what we expected. Do not invent it. "
-                        "The record: PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD "
+                              "The first comparison gave no advantage over PC adjustment."],
+                  notes="PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD "
                         "score to the mixed-model association test. On 19 July we archived it, because a "
                         "within-family kill test, run with the variances known, showed no advantage over PC-adjusted local scores. A strategy "
                         "review on 24 September asked what the code was good for, and the answer was "
@@ -315,10 +317,8 @@ def build(outdir, look):
                   notes="Read across each row. LDSC with one European panel works from the pooled file, but it "
                         "assumes that panel's LD. cov-LDSC matches LD to one admixed cohort, from in-sample "
                         "genotypes. Popcorn and S-LDXR estimate the cross-ancestry correlation, but need a GWAS "
-                        "per ancestry. Nobody here builds the score a pooled meta-analysis actually has. The "
-                        "expectation, out loud: our pre-stated rule was that a study with 75% European "
-                        "participants should change the slope by at least 10% against a European reference. "
-                        "Speaker prompt: was that the expectation going in? 5.30")
+                        "per ancestry. We wanted a score for the pooled GWAS. We set a threshold of a "
+                        "10% change in slope against a European reference at 75% European ancestry. 5.30")
     top, bot = d.body_box(sub=True)
     d.gap_matrix(s, d.mx, top + 0.1, d.cw,
                  ["Uses only the pooled meta-analysis", "LD matched to its ancestry mix", "Estimates cross-ancestry ρ"], [
@@ -454,7 +454,7 @@ def build(outdir, look):
            ("**GBMI asthma**\nall-biobank meta + 5 ancestry files", "heart-pulse")]
     uses = [(f"**{n_bundle:,} chr22 SNPs**\nmini fixture", "jade-tint"),
             ("**1,190,723 SNPs**\nκ on 22 autosomes", "jade-tint"),
-            ("**953,596 SNPs**, ~80% EUR, 14% EAS\nh², prediction, Q", "jade-tint")]
+            (f"**{shape['n_snps']:,} SNPs** for h² and prediction\n{het['n_snps']:,} SNPs for Q", "jade-tint")]
     bh, gap_y = 1.2, 0.42
     y0 = top + (bot - top - 3 * bh - 2 * gap_y) / 2
     lw, rw = 5.0, 5.4
@@ -470,7 +470,7 @@ def build(outdir, look):
     agree = max(abs(r["ratio"] - r["kappa"]) for rows_ in runs.values() for r in rows_)
     s = d.content("Big panels recover h²; the EUR slope is κ times it", beat="result", evidence="simulation",
                   link="So does the slope recover a heritability we know? First, where we set the truth.",
-                  sub="2,000 SNPs, 3,000 E and 1,500 F participants, h² = 0.5; 3 panels × 100 draws per arm",
+                  sub="2,000 SNPs, 3,000 E and up to 1,500 F, h² = 0.5, 3 panels × 100 draws per arm",
                   source="report/reproduction.txt (experiments/multiancestry_meta_sim.py, seed 20260925); "
                          "report Table 2; bars are ±1.96 Monte Carlo SE",
                   key_points=["6,000-person panels: within 5% of truth.",
@@ -549,35 +549,34 @@ def build(outdir, look):
                               "Ratio 0.86, as κ predicts."],
                   notes="Only the predictor changes: same 953,596 SNPs, weights, blocks and effective N. The "
                         f"European-reference estimate is {h2_eur:.3f}, the matched one {h2_meta:.3f}. Under the "
-                        "bracket of assumptions for the pairs we cannot estimate, the matched estimate runs from "
+                        "bracket of assumptions for the pairs with weak marginal signals, the matched estimate runs from "
                         "0.154 to 0.159 (backup). We cannot attribute the difference from GBMI's LDSC estimate "
                         "0.0867 (Zhou et al. 2022, Table S9; DOI 10.1016/j.xgen.2022.100192) to ancestry: "
-                        "density, effective-N convention and variant selection also differ. 21.00")
+                        "we cannot verify the LD subset or effective-N convention. 21.00")
     top, bot = d.body_box(sub=True)
     d.report_figure(s, FIGS / "asthma_prediction.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0, 0, 0.585, 0), label_pt=6, alt="Asthma heritability from EUR and matched scores")
 
-    s = d.content("Held-out chromosomes cannot tell them apart", beat="result", evidence="real data",
+    s = d.content("The held-out comparison was inconclusive", beat="result", evidence="real data",
                   link="But a different estimate is not a better one. Does the matched score predict better?",
                   sub=f"Fit on 21 chromosomes, predict z² on the 22nd: pooled gain {gain['estimate']:.4f}%",
                   source="report/asthma_score_shape.json; report Figure 2b, Section 6.1; t21 95% intervals; "
-                         "dashed: the gain of an exact score",
+                         "dashed: fitted mean vs best affine EUR prediction",
                   key_points=["13 of 22 chromosomes favour the matched score.",
-                              "Even an exact score would gain 0.008%."],
+                              "The interval includes zero and the 0.0082% benchmark."],
                   notes="Each chromosome held out in turn. The matched score predicted better on 13 of 22. "
                         "Nine preferred the European score, with equal conviction. Pooled, the gain was "
-                        "0.0007%, with an interval from minus 0.020 to plus 0.022%. The dashed segment is what an "
-                        "exactly right matched score would gain: 0.008%, inside the interval. So the test could "
-                        "not have found the matched score even if it were right: only 0.73% of its variation is "
-                        "new on these SNPs. 22.30")
+                        "0.0007%, with an interval from minus 0.020 to plus 0.022%. The dashed segment marks the advantage over "
+                        "the best affine European prediction under the fitted mean. The interval includes that "
+                        "0.0082% benchmark and zero. 22.30")
     top, bot = d.body_box(sub=True)
     d.report_figure(s, FIGS / "asthma_prediction.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0.42, 0, 0, 0), label_pt=6, alt="Prediction error change per held-out chromosome")
 
     d.section("Known truth", color="sand")
-    s = d.content("Telling them apart needs a balanced mix", beat="result", evidence="simulation",
+    s = d.content("Power rose from 12% to 99% as the mix changed", beat="result", evidence="simulation",
                   link="So how unbalanced is too unbalanced? We simulated a GWAS where we know which score is right.",
-                  sub="E : F mixture of the GWAS; 1,000 replicates per cell",
+                  sub="Two-sided test of zero residual slope, fixed total sample size, 1,000 replicates per cell",
                   source="report/score_shape_simulation.json (score_shape_sim.py, seed 20261119); report Figure 3, "
                          "redrawn at slide size; 95% Wilson intervals",
                   key_points=["90:10, 12%; 75:25, 58%; 50:50, 99%.", "Panel size barely matters here."],
@@ -617,15 +616,15 @@ def build(outdir, look):
         (r"C", "their cross moment, which carries the genetic covariance g"),
     ], size=18, sym_w=1.5)
 
-    s = d.content("Z + Q recovers g; asthma under IVW falls short", beat="result", evidence="simulation, real data",
+    s = d.content("Z + Q under IVW falls short in asthma", beat="result", evidence="simulation, real data",
                   link="So does a pooled release with Q recover what the strata know?",
-                  sub=f"Simulation: within 2% of truth. Asthma, IVW: {pct(short)} below both strata "
-                      f"({short_z:.1f} SE), cause unknown",
+                  sub=f"Equal intercepts, exact LD: within 2%. Asthma IVW: {pct(short)} below both strata "
+                      f"({short_z:.1f} SE)",
                   source="report/q_heterogeneity_simulation.json and asthma_heterogeneity.json; report Figure 4a; "
                          "bars: SD (simulation), SE (asthma)",
-                  key_points=["Q cuts the SE of g 3.6-fold against Z alone.",
+                  key_points=["One intercept per equation gives a 3.6-fold SE reduction against Z alone.",
                               "Three intercepts fix the leak; the shortfall stays."],
-                  notes="Rows one to three, simulation on 1000 Genomes LD: Z and Q together land on the truth, "
+                  notes="In the first two rows Z and Q recover the simulated covariance "
                         "with one or three intercepts, while Z alone, in rust, scatters widely. The third row has "
                         "unequal stratum intercepts: one intercept per equation is 5.5% low, three intercepts "
                         "0.2%. Asthma: under sample-size weights Z and Q match both strata. Under the "
@@ -636,12 +635,12 @@ def build(outdir, look):
     d.report_figure(s, FIGS / "heterogeneity.pdf", d.mx, top, d.cw, bot - top - 0.05,
                     crop=(0, 0, 0.42, 0), label_pt=6, alt="Genetic covariance relative to truth by input")
 
-    s = d.content("The EUR adjustment barely changes ρ", beat="result", evidence="simulation, real data",
+    s = d.content("The EUR adjustment barely moves the ratio", beat="result", evidence="simulation, real data",
                   link="How much could differences among the European cohorts affect the asthma correlation?",
                   sub=f"IVW shares equal effective-size shares: pairwise correlation "
                       f"{eur_within['ceiling']['estimate']:.2f}; ρ {corr['naive']['estimate']:.3f} to "
                       f"{corr['corrected_EUR_ceiling']['estimate']:.3f}",
-                  source="Figure 4b and Table 10. Both ancestries adjusted; asthma both-sides value is a normalized covariance. Ticks: simulation truth.",
+                  source="Figure 4b and Table 10. Ticks mark each simulation target. Adjusting both denominators gives a normalized covariance.",
                   key_points=["Assumes IVW shares equal effective-size shares.",
                               "0.91 is a pairwise genetic correlation among EUR datasets.",
                               "Adjusting both sides gives a normalized covariance, not a shared-effect correlation."],
@@ -657,7 +656,7 @@ def build(outdir, look):
                         "cohorts of one ancestry survives the normalization. 29.15")
     top, bot = d.body_box(sub=True)
     d.report_figure(s, FIGS / "heterogeneity.pdf", d.mx, top, d.cw, bot - top - 0.05,
-                    crop=(0.578, 0, 0, 0), label_pt=6, alt="Uncorrected and corrected cross-ancestry correlation")
+                    crop=(0.578, 0, 0, 0), label_pt=6, alt="Marginal ratio and normalized covariance with separate targets")
 
     # ------------------------------------------------------------------ so what
     d.section("So what")
@@ -667,15 +666,15 @@ def build(outdir, look):
                   source="Report Chapters 3, 10 and 11 and Section 6.1; numbers from the slides before",
                   key_points=["Each limit has its evidence.", "Independent cohort test designed, not run."],
                   notes="Four limits, each from our own data. In our simulation, 400-person panels attenuated absolute "
-                        "heritability to 0.80 to 0.87 of truth in every arm. Held-out chromosomes cannot choose between "
-                        "the scores; even an exact score would gain 0.008%. The Z and Q fit under IVW weights is "
+                        "heritability to 0.80 to 0.87 of truth in every arm. The asthma interval includes zero "
+                        "and the fitted benchmark of 0.0082%. The Z and Q fit under IVW weights is "
                         "19% short on asthma, and we have not found why. And this is one trait, with no "
                         "independent cohort; the report designs that test with All of Us, but it has not been "
                         "run. 30.30")
     top, bot = d.body_box(band=True)
     d.bullets(s, d.mx + 0.5, top + 0.1, d.cw - 0.5, bot - top - 0.3, anchor="m", items=[
         "400-person panels: h² 0.80–0.87 of truth (simulation)",
-        "Held-out chromosomes cannot choose a score",
+        "The asthma prediction interval includes zero",
         f"Asthma Z + Q under IVW: {pct(short)} short, cause unknown",
         "One trait; no independent cohort yet",
     ], size=24)
@@ -688,15 +687,15 @@ def build(outdir, look):
                   notes="Two recommendations. First, the LD reference for a mixed-ancestry meta-analysis is an "
                         "assumption that sets the scale of the reported heritability: report it with the "
                         "estimate, and the composition with it. Second, a pooled release with Q and the weights "
-                        "carries most of the cross-ancestry information; for inverse-variance releases, fit it "
-                        "with three stratum intercepts. 31.30")
+                        "retains about half the cross-ancestry information at 85:15 near the Gaussian null. "
+                        "For two strata with known IVW shares, check identification before fitting three intercepts. 31.30")
     top, bot = d.body_box()
     pw, gap, ph = (d.cw - 0.5) / 2, 0.5, 2.7
     for k, (head, tone, icon, body) in enumerate((
             ("State the reference", "jade", "file-text",
              f"Asthma h²: {h2_eur:.3f} with EUR LD,\n{h2_meta:.3f} with the matched score"),
             ("Release Q with Z", "blue", "git-merge",
-             "Z + Q with three stratum intercepts\nfor inverse-variance meta-analyses"))):
+             "Give weights and Q between strata.\nCheck the fit has full rank."))):
         x0 = d.mx + k * (pw + gap)
         py = top + (bot - top - ph) / 2
         y1 = d.panel(s, x0, py, pw, ph, title=head, tone=tone, icon=icon, size=22)
@@ -724,8 +723,7 @@ def build(outdir, look):
 
     d.closing("Thank you", lines=["Code and report: github.com/bvilhjal/PLDSC · report/pldsc-report.pdf",
                                   "Builds on allelign; LD panels from 1000 Genomes; asthma from GBMI"],
-              notes="Speaker prompt: who did the work, and who argued with it until it was right. "
-                    "Take questions on the limits slide, not this one.")
+              notes="Thanks to the 1000 Genomes and GBMI participants and investigators who made these analyses possible.")
 
     # ------------------------------------------------------------------ backup
     d.section("Backup")
@@ -796,7 +794,7 @@ def build(outdir, look):
                r"E[Q_a]\simeq K-1+x_a(h_a^2-\tau_a)(1-S_a)", size=23)
     d.symbols(s, d.mx + 1.5, top + 2.1, d.cw - 3.0, [
         (r"\tau_a", "genetic covariance shared by any two datasets"),
-        (r"S_a", "sum of squared dataset fractions; 0.145 for EUR asthma"),
+        (r"S_a", "sum of squared fractions per SNP, median 0.145 in EUR"),
     ], size=18, sym_w=1.4)
 
     s = d.content("Backup: the original idea, and why we archived it",
@@ -827,7 +825,7 @@ def build(outdir, look):
     d.bullets(s, d.mx, top + 0.1, d.cw, bot - top - 0.2, [
         "`pldsc h2` and `pldsc rg`, or `ldsc_h2_sumstats` / `ldsc_rg_sumstats`",
         "`python report/reference_figure.py` → `report/figures/*.pdf`",
-        "`python experiments/gbmi_asthma_casualty.py --shape-out report/asthma_score_shape.json`",
+        "`python experiments/gbmi_asthma_casualty.py --shape-out /tmp/asthma_score_shape.json`",
         "`python report/talk/build_deck.py --pdf --previews` → this deck",
     ], size=18)
     return d

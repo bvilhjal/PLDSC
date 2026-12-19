@@ -1,22 +1,22 @@
 \chapter{Theory of the mixed-model-matched LD score}\label{app:mixed-model-theory}
 
-This appendix records the theory of the archived mixed-model estimator; Chapter 7 summarizes its results and \hyperref[s4-the-matched-mixed-model-identity]{Supplementary Method S4} gives the identity in short form. We state the model, prove the conditional moment on which the matched score rests (Section C.4), and give its assumptions and its reductions to covariate-adjusted and ordinary LDSC. Section C.14 places cov-LDSC, WhiLD, the PC score and \(P_c\) on one operator-dependent decomposition, and Section C.15 treats assortative mating and parental nurture. Equation labels M1--M22, P1--P4 and D1--D3 are those cited in the package source and experiments; the scaling equations (S1)--(S2) here are distinct from those of Appendix A.
+We derive the mixed-model moment of Chapter 7 (\hyperref[s4-the-matched-mixed-model-identity]{Supplementary Method S4}) and its reductions to covariate-adjusted and ordinary LDSC. Sections C.14 and C.15 examine what the adjusted score measures and what it can tell us about mating and parental nurture.
 
 \section{C.1 Frozen scales, model, and variant sets}\label{1-frozen-scales-model-and-variant-sets}
 
-Fix a target chromosome \(c\). After genotype QC and mean imputation, and excluding monomorphic variants, we scale each dosage \(g_k\) by HWE with the allele frequency estimated in the analysis sample:
+After quality control and mean imputation on chromosome \(c\), we HWE-scale each varying dosage \(g_k\) using its sample allele frequency.
 \[
 \widehat p_k=\frac{\mathbf 1^Tg_k}{2N},\qquad
 x_k=\frac{g_k-2\widehat p_k\mathbf 1}{\sqrt{2\widehat p_k(1-\widehat p_k)}},\qquad
-d_k=\frac{x_k^Tx_k}{N}. \tag{S1}
+d_k=\frac{x_k^Tx_k}{N}. \tag{CS1}
 \]
-Thus \(\mathbf 1^Tx_k=0\) but \(d_k\) need not be one, so HWE and sample-RMS scaling differ in an admixed sample. Exact formulas keep \(d_k\), and sample-RMS standardization is the case \(d_k=1\). Off-chromosome variants \(B_{-c}\), scaled the same way into \(Z_{-c}\), give the LOCO GRM \(K_{-c}=Z_{-c}Z_{-c}^T/M_{-c}\) without trace normalization. Choose a positive external phenotype scale \(s_y\) before drawing the phenotype. Write
+Thus \(\mathbf 1^Tx_k=0\) but \(d_k\) can differ from one. Sample-RMS scaling sets \(d_k=1\). Applying (CS1) to the \(M_{-c}\) background variants gives \(Z_{-c}\) and the LOCO GRM \(K_{-c}=Z_{-c}Z_{-c}^T/M_{-c}\), without trace normalization. Fix an external phenotype scale \(s_y>0\) before drawing the phenotype. Write
 \[
-y=y_{\rm raw}/s_y,\qquad M_C=I-C(C^TC)^+C^T, \tag{S2}
+y=y_{\rm raw}/s_y,\qquad M_C=I-C(C^TC)^+C^T, \tag{CS2}
 \]
-where \(C\) is the complete fixed-effect design including the intercept. All effects and variances below use this scale. Background coefficients of covariance \(\sigma_g^2I/M_{-c}\) give average individual variance \(\sigma_g^2\operatorname{tr}(K_{-c})/N\). Estimating \(s_y^2\) by \(y_{\rm raw}^TM_Cy_{\rm raw}/N\) changes the moments. For example, with just an intercept and independent standard normal noise, this rescaling puts the residuals on a sphere of squared radius \(N\) in \(N-1\) dimensions. Retaining \(V_c=I\) then gives \(E[z_j^2]=N/(N-1)\) under the null. The fixed-scale formulas require a separate justification after such rescaling.
+where \(C\) includes all fixed effects and the intercept. On this scale background coefficients of covariance \(\sigma_g^2I/M_{-c}\) give mean individual variance \(\sigma_g^2\operatorname{tr}(K_{-c})/N\). Estimating \(s_y^2\) by \(y_{\rm raw}^TM_Cy_{\rm raw}/N\) changes the moments. For intercept-only independent standard normal noise the rescaled residual lies on a sphere of squared radius \(N\) in \(N-1\) dimensions. Retaining \(V_c=I\) then gives \(E[z_j^2]=N/(N-1)\).
 
-The modeled effect set \(S_c\) (\(M_c=|S_c|\)), tested variants \(T_c\), regression observations \(R_c\subseteq T_c\) and window \(W_j\subseteq S_c\) for test variant \(j\) may differ; the dense oracle sets \(S_c=T_c=R_c\), and QC on \(R_c\) does not remove terms from \(S_c\). The null covariance and the model are
+Let \(S_c\) contain the \(M_c\) modelled variants, \(T_c\) the tested variants, \(R_c\subseteq T_c\) the regression variants and \(W_j\subseteq S_c\) the window for test \(j\). Our dense oracle sets \(S_c=T_c=R_c\). Filtering regression rows alone leaves \(S_c\) unchanged. We assume
 \[
 V_c=\sigma_g^2K_{-c}+\sigma_e^2I,\qquad \sigma_e^2>0, \tag{M1}
 \]
@@ -32,11 +32,11 @@ E[\varepsilon\mid X,V_c]&=0,&
 \operatorname{Cov}(\beta_{S_c},\varepsilon\mid X,V_c)=0.
 \end{aligned} \tag{M3}
 \]
-These conditional moments suffice for (M6); Gaussianity is needed only for the covariance of squared scores. Genotype-derived covariates, PCs and GRMs are compatible with the conditioning; a phenotype-derived \(C\) or \(\widehat V_c(y)\) is not.
+Conditioning allows genotype-derived covariates, PCs and GRMs. Phenotype-derived \(C\) or \(\widehat V_c(y)\) require a separate argument.
 
 \section{\texorpdfstring{C.2 The generalized residual precision \(P_c\)}{C.2 The generalized residual precision P\_c}}\label{2-the-generalized-residual-precision-p_c}
 
-With \(W=V_c^{-1}\) and \((\cdot)^{+}\) the Moore--Penrose pseudoinverse, so that a rank-deficient \(C\) is handled,
+With \(W=V_c^{-1}\) and \((\cdot)^+\) the Moore--Penrose pseudoinverse for possibly rank-deficient \(C\),
 \[
 P_c=W-WC(C^{\top}WC)^{+}C^{\top}W, \tag{M4}
 \]
@@ -45,22 +45,22 @@ P_cC=0,\qquad P_cV_cP_c=P_c,\qquad P_c^T=P_c,\qquad
 P_c\succeq0,\quad
 x^TP_cx=0\Longleftrightarrow x\in\operatorname{span}(C). \tag{P1--P4}
 \]
-With \(B=V_c^{-1/2}C\), the subtracted term in (M4) is the orthogonal projector onto \(\operatorname{col}(B)\) conjugated by \(V_c^{-1/2}\). This gives symmetry, positive semidefiniteness and P1; idempotence of the projector gives P2. The self-weight below is therefore nonnegative and vanishes only for a genotype already spanned by \(C\).
+With \(B=V_c^{-1/2}C\), \(P_c\) is the orthogonal projector off \(\operatorname{col}(B)\) conjugated by \(V_c^{-1/2}\). The projection removes \(C\) and its idempotence gives P2.
 
 \section{C.3 The matched score statistic}\label{3-the-matched-score-statistic}
 
-For variant \(j\),
+For a tested variant \(j\) with \(q_j>0\),
 \[
 q_j=x_j^{\top}P_cx_j,\qquad
 z_j=\frac{x_j^{\top}P_cy}{\sqrt{q_j}}. \tag{M5}
 \]
-\(x_j^{\top}P_cy\) is the generalized least squares score for variant \(j\) under null covariance \(V_c\) with \(C\) projected out, and \(q_j\) is its null variance. Variants with numerically negligible \(q_j\) are excluded by a scale-aware threshold.
+The numerator is the generalized least squares score with null variance \(q_j\). We exclude tests with numerically negligible \(q_j\).
 
-\section{C.4 The oracle conditional moment (the theorem PLDSC rests on)}\label{4-the-oracle-conditional-moment-the-theorem-pldsc-rests-on}
+\section{C.4 The oracle conditional moment}\label{4-the-oracle-conditional-moment-the-theorem-pldsc-rests-on}
 
-Let \(r_{jk}^{(P_c)}=x_j^{\top}P_cx_k/\sqrt{q_jq_k}\).
+Define \(r_{jk}^{(P_c)}=x_j^{\top}P_cx_k/\sqrt{q_jq_k}\) only for \(q_j,q_k>0\). A modelled variant in the span of \(C\) has \(q_k=0\) and \(P_cx_k=0\). It contributes zero in the inner-product form. Throughout this appendix we omit such terms from normalized sums, including (M6)--(M8), (M17) and (M21).
 
-\textbf{Theorem.} Under (M1)--(M3), for every \(j\in T_c\), conditional on \(X\) and the fixed oracle \(V_c\),
+\textbf{Theorem.} Under (M1)--(M3), for \(j\in T_c\) with \(q_j>0\), conditional on \(X\) and the fixed oracle \(V_c\),
 \[
 \boxed{\;
 E\!\left[z_j^2\mid X,V_c\right]
@@ -69,15 +69,15 @@ E\!\left[z_j^2\mid X,V_c\right]
 \;} \tag{M6}
 \]
 
-\emph{Proof.} Insert (M2) into (M5) and use P1:
+\emph{Proof.} Substituting (M2) into (M5) gives
 \[
 x_j^{\top}P_cy=\underbrace{x_j^{\top}P_cC\alpha}_{0}
 +\sum_{k\in S_c}a_{jk}\beta_k+u_j,\qquad
 a_{jk}=x_j^{\top}P_cx_k,\quad u_j=x_j^{\top}P_c\varepsilon. \tag{M6a}
 \]
-By (M3) the signal term has second moment \(\sum_k a_{jk}^2\tau_k^2\) and the cross term has mean zero. By P2, \(E[u_j^2]=x_j^{\top}P_cV_cP_cx_j=q_j\). Dividing by \(q_j\) and writing \(a_{jk}^2=q_jq_k\{r_{jk}^{(P_c)}\}^2\) gives (M6). \(\square\)
+By (M3) the signal term has second moment \(\sum_k a_{jk}^2\tau_k^2\) and the cross term has mean zero. By P2, \(E[u_j^2]=x_j^{\top}P_cV_cP_cx_j=q_j\). Divide by \(q_j\) and use \(a_{jk}^2=q_jq_k\{r_{jk}^{(P_c)}\}^2\) for \(q_k>0\).~\(\square\)
 
-The intercept is exactly one, because the noise contributes exactly its null variance. When \(j\in S_c\), the \(k=j\) term contributes \(\tau_j^2q_j\).
+Noise contributes one. If \(j\in S_c\), the self term adds \(\tau_j^2q_j\).
 
 \section{\texorpdfstring{C.5 The candidate LD score and the role of \(q_k\)}{C.5 The candidate LD score and the role of q\_k}}\label{5-the-candidate-ld-score-and-the-role-of-q_k}
 
@@ -86,7 +86,7 @@ Under homoscedastic effects, \(\tau_k^2\equiv\tau^2\), the complete effect set g
 E[z_j^2\mid X,V_c]=1+\tau^2\,L_j^{(P_c)},\qquad
 L_j^{(P_c)}=\sum_{k\in S_c}q_k\bigl\{r_{jk}^{(P_c)}\bigr\}^2. \tag{M7}
 \]
-A window replaces \(S_c\) by \(W_j\) and is an approximation (Section C.10). The \(q_k\) do not cancel unless they are common, when the factor is absorbed into the slope; dropping them changes the effect prior (Section C.8). With annotations, \(\tau_k^2=\sum_a\theta_a a_{ka}\geq0\) gives
+Windowing approximates the sum (Section C.10). Only a common \(q_k\) can be absorbed into the slope under this prior (Section C.8). For annotations with \(\tau_k^2=\sum_a\theta_a a_{ka}\geq0\),
 \[
 E[z_j^2\mid X,V_c]=1+\sum_{a}\theta_aL_{ja}^{(P_c)},\qquad
 L_{ja}^{(P_c)}=\sum_{k\in S_c}a_{ka}q_k\{r_{jk}^{(P_c)}\}^2. \tag{M7a}
@@ -94,20 +94,9 @@ L_{ja}^{(P_c)}=\sum_{k\in S_c}a_{ka}q_k\{r_{jk}^{(P_c)}\}^2. \tag{M7a}
 
 \section{C.6 Exactness assumptions}\label{6-exactness-assumptions}
 
-The following conditions suffice for (M6).
+Equation (M6) requires the fixed scale (CS2), the conditional moments (M3), the complete GWAS design \(C\) and the full effect sum for the score test (M5). Gaussianity is unnecessary. Wald, likelihood-ratio and recalibrated statistics need their own moments.
 
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item With the scale in (S2) fixed, the covariance generating \(\varepsilon\) equals the \(V_c\) in \(P_c\). Otherwise the baseline is (M15).
-\item Conditional effect moments: (M3) holds given \(X,V_c\). Independence and Gaussianity are not needed.
-\item Same \(C\): the complete GWAS design appears in (M4). Phenotype-selected covariates need selection inference.
-\item Complete effect set: the sum runs over \(S_c\), tested or not. Omitted target signal drops a term that is nonnegative under the diagonal architecture.
-\item Defined score: \(j\in T_c\) and \(q_j>0\).
-\item Matched statistic: Wald, likelihood-ratio or engine-calibrated statistics need their own moment.
-\end{enumerate}
-
-Off-chromosome effects enter \(\varepsilon\) and can be in structure-LD with \(x_j\). In simulation the null intercept was robust to sparse (0.5\% causal, 0.993) and directional (top-axis variance doubled, 1.004) off-chromosome backgrounds, which lie mostly in the structure subspace that \(P_c\) whitens (\hyperref[misspecified_backgroundpy--the-one-non-circular-robustness-test]{Section D.9}), and to a covariance axis orthogonal to the genotype structure (1.000--1.003 up to \(v=2\sigma_e^2\)). It failed when the GRM did not span the sample's covariance: a GRM from every 10th SNP gave 3.19, and family-shared environment under a pruned GRM inflated it 4.4--7.7-fold (\hyperref[misspecified_orthogonalpy--axes-absent-from-the-grm-the-untested-case]{Section D.13}). Calibration therefore needs a spanning GRM as well as correct variance components (\hyperref[m4_fitted_vcpy--does-calibration-survive-a-fitted-v_c]{Section D.3}).
+If the assumed and true covariances differ, (M15) gives the null mean for each SNP. Only errors along the tested directions \(P_cx_j\) enter that mean. Averaging over SNPs gives mean null \(\chi^2\). A regression intercept also depends on the fitted slope (M14). Sparse effects and tripling the top-axis genetic variance moved the mean little (\hyperref[misspecified_backgroundpy--the-one-non-circular-robustness-test]{Section D.9}). Thinning the GRM variants raised it to 3.19 (\hyperref[misspecified_orthogonalpy--axes-absent-from-the-grm-the-untested-case]{Section D.13}). \hyperref[m4_fitted_vcpy--does-calibration-survive-a-fitted-v_c]{Section D.3} varies the fitted variance components.
 
 \section{C.7 Reductions}\label{7-reductions}
 
@@ -116,35 +105,35 @@ Let \(s_{C,k}^2=N^{-1}x_k^TM_Cx_k\). If \(V_c=\sigma^2I\), then \(P_c=\sigma^{-2
 E[z_j^2\mid X,V_c]
 =1+\frac{N}{\sigma^2}\sum_{k\in S_c}\tau_k^2s_{C,k}^2\{r_{jk}^{(C)}\}^2. \tag{M8}
 \]
-The correlation geometry is exactly that of cov-LDSC (Luo et al.~2021). The one-slope moment equals conventional cov-LDSC only if \(\tau_k^2s_{C,k}^2\) is constant (common residual norms with homoscedastic effects, or a declared inverse-information prior) and the association statistic has the same normalization. With only an intercept, \(M_Cx_k=x_k\) and \(s_{C,k}^2=d_k\), so
+This gives the correlations in cov-LDSC (Luo et al.~2021). Its one-slope model also needs constant \(\tau_k^2s_{C,k}^2\) and the same test normalization. With an intercept alone, \(M_Cx_k=x_k\) and \(s_{C,k}^2=d_k\). For common \(\tau^2\),
 \[
 E[z_j^2\mid X,V_c]
 =1+\frac{N\tau^2}{\sigma^2}\sum_{k\in S_c}d_k r_{jk}^2
-\longrightarrow 1+\frac{N\rho_c}{M_c}\ell_j,\qquad
+\overset{d_k=d_0}{=} 1+\frac{N\rho_c}{M_c}\ell_j,\qquad
 \ell_j=\sum_{k\in S_c}r_{jk}^2,\quad
 \rho_c=\frac{M_cd_0\tau^2}{\sigma^2}. \tag{M9}
 \]
-The limit is exact for a common \(d_k=d_0\) (\(d_0=1\) under sample-RMS scaling); under HWE scaling it holds only as \(d_k\to1\). With the conventional normalization of \(\sigma^2\), (M9) is the moment of Bulik-Sullivan et al.~(2015); otherwise \(\rho_c\) is a signal-to-residual ratio, not SNP heritability. The phenotype scale is fixed as in (S2).
+The last equality uses common \(d_k=d_0\), as with sample-RMS scaling (\(d_0=1\)). HWE scaling need not give equal lengths. The conventional normalization of \(\sigma^2\) gives the moment of Bulik-Sullivan et al.~(2015). More generally \(\rho_c\) is a signal-to-residual ratio on scale (CS2).
 
 \section{C.8 Relation to the legacy WhiLD score}\label{8-relation-to-the-legacy-whild-score}
 
-The 2017 WhiLD score, ordinary LDSC after covariance whitening, is a metric analogue of (M7), not the same model with \(q_k\equiv1\): with \(A_c^TA_c=P_c\), re-standardizing the whitened column gives
+The \href{https://github.com/bvilhjal/PLDSC/blob/90b9eed7cf4ea10c7796b684327a71702bde880d/docs/METHOD.md#8-relation-to-the-legacy-whild-score}{WhiLD construction in our earlier notes} applies ordinary LDSC after covariance whitening. With \(A_c^TA_c=P_c\) and \(q_k>0\), rescaling the whitened column gives
 \[
 x_k^*=A_cx_k/\sqrt{q_k},\qquad
 \beta_k^*=\sqrt{q_k}\beta_k,\qquad
 \operatorname{Var}(\beta_k^*\mid X,V_c)=q_k\tau^2, \tag{M10}
 \]
-so a \(q\)-free WhiLD row sum matches the homoscedastic prior only when the \(q_k\) are common, and otherwise corresponds approximately to an inverse-information prior. The WhiLD estimator was not implemented.
+so an unweighted sum of squared correlations matches the homoscedastic prior for common \(q_k\). For unequal \(q_k\), a constant variance on the transformed scale implies an inverse-information prior. We did not implement WhiLD.
 
 \section{C.9 Estimand, calibration, and inference}\label{9-estimand-calibration-and-inference}
 
-Under the complete homoscedastic model, a correct regression of \(z_j^2\) on (M7) has slope \(\tau^2\): coefficient variance per HWE-standardized genotype, in squared phenotype units. \(P_c\) sets the association geometry, not the effect scale. The model-based genic variance of the target chromosome is
+The slope in (M7) is \(\tau^2\), the coefficient variance per HWE-scaled genotype in squared phenotype units. The target chromosome's model-based genic variance is
 \[
 v_{\mathrm{genic},c}
 =E[\beta_{S_c}^T(X_{S_c}^TX_{S_c}/N)\beta_{S_c}\mid X,V_c]
 =\sum_{k\in S_c}\tau_k^2d_k, \tag{M11}
 \]
-which is \(M_c\tau^2\) only when \(d_k=1\). A realized effect vector adds directional-LD covariance,
+which reduces to \(M_c\tau^2\) for unit \(d_k\). Realized effects add directional-LD covariance,
 \[
 \|X_{S_c}\beta_{S_c}\|^2/N=\sum_k d_k\beta_k^2+2\sum_{k<l}(x_k^Tx_l/N)\beta_k\beta_l, \tag{M12}
 \]
@@ -165,7 +154,7 @@ which depends on the regression set and weights. For a fixed misspecified operat
 \[
 b_j(P_*)=\frac{x_j^TP_*V_{\mathrm{true}}P_*x_j}{x_j^TP_*x_j}, \tag{M15}
 \]
-and can correlate with \(L_j\). With a fitted operator held fixed, (M15) gives the conditional mean for an independent null redraw. When fitting and testing use the same phenotype, the operator depends on the noise. Inference must account for this dependence, for example by fitting the operator again in each outer resample.
+and can correlate with \(L_j\). For an operator fitted on another phenotype, (M15) applies to an independent null redraw. Fitting and testing the same phenotype makes the operator depend on the noise.
 
 \subsection{C.9.1 Regression variance, weights, and uncertainty}\label{91-regression-variance-weights-and-uncertainty}
 
@@ -185,9 +174,9 @@ No extra \(q_j^{-1}\) weight is needed, since (M5) already has null variance one
 w_j^{\mathrm{diag}}=\{2\widehat\mu_j^2\}^{-1},\qquad
 \widehat\mu_j=\widehat\alpha+\widehat\tau^2L_j, \tag{M20}
 \]
-is what \texttt{two\_step=True} in \texttt{pldsc/regression.py} approximates. It ignores the off-diagonal overlap in (M18): it serves point fitting, not efficient GLS. The LD-overlap weight of conventional LDSC (Bulik-Sullivan et al.~2015) is not automatically valid for a new score and metric; g-LDSC uses the full covariance (Xiong et al.~2024).
+is approximated by \texttt{two\_step=True} in \texttt{pldsc/regression.py}. It ignores off-diagonal overlap (M18). The conventional LD-overlap weight (Bulik-Sullivan et al.~2015) needs validation for a new score. The g-LDSC method uses the full covariance (Xiong et al.~2024).
 
-Genomic uncertainty needs position-sorted, LD-aware delete blocks that span the dependence range, a block-size sensitivity analysis (200 blocks is a convention, not a theorem; Künsch 1989), and every preliminary fit and data-dependent weight recomputed within each replicate. An ordinary variant-block jackknife conditions on the fitted \(\widehat P_c\); propagating operator uncertainty needs an outer refit or bootstrap, or a joint sandwich. Pooling chromosomes needs modeling, since their scores can remain dependent: they share a phenotype and use different LOCO operators; finite-reference LD corrections remain open. The package's regression helper is a fixed-operator prototype, not a validated genomic inference engine.
+Genomic inference requires position-sorted blocks spanning LD, checks across block sizes (Künsch 1989) and refitting preliminary estimates and weights within deletions. A variant jackknife holding \(\widehat P_c\) fixed misses its dependence on the phenotype. An outer refit or joint sandwich could address this. Pooling chromosomes also requires modelling dependence through their shared phenotype and different LOCO operators. Finite-reference corrections remain open.
 
 \section{C.10 Window approximation}\label{10-window-approximation}
 
@@ -195,13 +184,13 @@ The theorem assumes no locality. For a predeclared window \(W_j\) the omitted si
 \[
 \Delta_j(W_j)=\sum_{k\in S_c\setminus W_j}\tau_k^2q_k\{r_{jk}^{(P_c)}\}^2\geq0. \tag{M21}
 \]
-A threshold on each \(|r_{jk}^{(P_c)}|\) neither controls this cumulative tail nor leaves the estimand unchanged; convergence must be checked against the dense oracle or a valid bound. A large remainder shows truncation error, not a misspecified \(V_c\). Off-chromosome partners in cross-autosome GPD lie outside \(S_c\) and enter through the LOCO background (Section C.15.1), not (M21).
+Many small correlations can accumulate. Check truncation against the dense oracle or a valid bound. Cross-autosome GPD enters through the LOCO background (Section C.15.1), outside \(S_c\).
 
-On chromosome 22 of 1000 Genomes, using chromosomes 21 and 10 for the GRM reduced the mean score within \(\pm250\) kb by 19.5\% in the full panel and changed it by less than 0.1\% in EUR (B2, \hyperref[realdata_1000g_benchmarkspy--thorough-decomposition-benchmarks-b1b6]{Section D.15}). Rotating the target among the three chromosomes gave a 31.1\% reduction in the full panel within \(\pm1\) cM (\hyperref[realdata_genome_locopy--genome-wide-loco-run-the-2-engine-end-to-end]{Section D.17}). The target SNPs and GRM thinning also differ between these runs.
+The panel comparisons in \hyperref[realdata_1000g_benchmarkspy--thorough-decomposition-benchmarks-b1b6]{Section D.15} and \hyperref[realdata_genome_locopy--genome-wide-loco-run-the-2-engine-end-to-end]{Section D.17} change the target SNPs and GRM thinning as well as window width.
 
 \subsection{C.10.1 Relatedness in the LD panel: the residual-df correction}\label{101-relatedness-in-the-ld-panel-the-residual-df-correction}
 
-Let \(C\) include the intercept, \(P_C\) project off its columns and \(\nu=N-\operatorname{rank}(C)\). Consider two independent, centred genotype vectors \(x_j,x_k\) after projection, each with covariance \(\widetilde A=P_CAP_C\). Then \(E[(x_j^\top x_k)^2]=\operatorname{tr}(\widetilde A^2)\) and \(E\|x_j\|^2=\operatorname{tr}(\widetilde A)\). Replacing the random squared lengths in the denominator by their expectations gives
+Let \(C\) include the intercept, \(M_C\) project off its columns and \(\nu=N-\operatorname{rank}(C)\). Consider two independent, centred genotype vectors \(x_j,x_k\) after projection, each with covariance \(\widetilde A=M_CAM_C\). Then \(E[(x_j^\top x_k)^2]=\operatorname{tr}(\widetilde A^2)\) and \(E\|x_j\|^2=\operatorname{tr}(\widetilde A)\). Replacing the random squared lengths in the denominator by their expectations gives
 \[
 E[\widehat r_{jk}^2]\;\approx\;
 \frac{\operatorname{tr}(\widetilde A^2)}{\operatorname{tr}(\widetilde A)^2}
@@ -223,15 +212,15 @@ Using the default \(D=\nu-1\) leaves about \((S-1)(\nu/N_{\mathrm{eff}}-1)/(\nu-
 
 \section{C.11 Numerical confirmation}\label{11-numerical-confirmation}
 
-The M-spike (\hyperref[m_spike_kill_or_continuepy--the-m-spike-kill-or-continue-gate]{Section D.1}, \(N=400\), 6,000 replicates) gave intercept 1.010 and slope \(0.98\,\tau^2\) on the full matched score. Under the null, mean \(z^2\) for the oracle was 1.00 in both panels. OLS gave 2.25 with structure and relatives and 1.00 in the control. In \hyperref[map_ldsc_miscalibrationpy--when-is-ldsc-miscalibrated-on-lmm-sumstats]{Section D.5} we regressed the oracle mixed-model moment on local scores. At \(F_{ST}=0.15\) slopes relative to each homogeneous baseline were 0.69 with ordinary in-sample LD, 1.00 after adjusting LD for two PCs and 1.02 with the matched window. With 180 sib pairs the respective ratios were 0.95, 0.95 and 1.02.
+The full matched slope was \(0.98\,\tau^2\) (\hyperref[m_spike_kill_or_continuepy--the-m-spike-kill-or-continue-gate]{Section D.1}). Table 6 compares local slopes relative to homogeneous baselines (\hyperref[map_ldsc_miscalibrationpy--when-is-ldsc-miscalibrated-on-lmm-sumstats]{Section D.5}).
 
 \section{C.12 Open when the line was archived}\label{12-deferred-to-later-milestones}
 
-Using the same phenotype for REML and association gave mean \(z^2\) of 0.981 (SD 0.185) across 300 null fits. The conditional redraw mean had SD 0.078 (\hyperref[m4_fitted_vcpy--does-calibration-survive-a-fitted-v_c]{Section D.3}). External GEMMA parity (\hyperref[gemma-parity]{Section D.30}) and genome-wide inference with variance-component uncertainty (\hyperref[m5_inferencepy--ld-score-regression-inference-and-the-fitted-v_c-caveat]{Section D.4}) remain open.
+The fitted-operator study (\hyperref[m4_fitted_vcpy--does-calibration-survive-a-fitted-v_c]{Section D.3}) leaves external GEMMA parity (\hyperref[gemma-parity]{Section D.30}) and genome-wide inference with variance-component uncertainty (\hyperref[m5_inferencepy--ld-score-regression-inference-and-the-fitted-v_c-caveat]{Section D.4}) open.
 
-\section{C.13 Scope: what the LMM connection does and does not buy}\label{13-scope-what-the-lmm-connection-does-and-does-not-buy}
+\section{C.13 Family contrasts}\label{13-scope-what-the-lmm-connection-does-and-does-not-buy}
 
-Equation (M6) matches the fixed-covariance LOCO score test. Applying cov-LDSC-style LD adjustment to oracle mixed-model moments in Section D.5 is an experimental extension of Luo et al.~(2021). The small slope differences in those simulations do not imply equivalence of the methods. For full siblings, family centring gives \(M_BRM_B=M_B/2\) for the expected pedigree relationship \(R\). For any fixed symmetric test operator \(T\) that removes the covariates, dividing the squared test numerator by its null variance \(v_j=x_j^\top T V_{\rm true} T x_j>0\) requires the same denominator in the score \(\sum_k(x_j^\top T x_k)^2/v_j\). This gives a common full-score slope in \hyperref[within_family_killtestpy--the-within-family-kill-test-fair-version]{Section D.10}. The equality uses oracle variances and need not survive windowing or variance estimation.
+For full siblings, family centring gives \(M_BRM_B=M_B/2\) for the expected pedigree relationship \(R\). For a fixed symmetric operator \(T\) removing the covariates, divide both the squared test numerator and \(\sum_k(x_j^\top T x_k)^2\) by the true null variance \(v_j=x_j^\top T V_{\rm true} T x_j>0\). This gives a common full-score slope in \hyperref[within_family_killtestpy--the-within-family-kill-test-fair-version]{Section D.10}. Windowing or estimating the variance can change it.
 
 \section{C.14 The local/non-local decomposition (organizing framework)}\label{14-the-localnon-local-decomposition-organizing-framework}
 
@@ -242,17 +231,17 @@ The results above use a declared, operator-dependent split
 \Delta_j^{(P_c)}=\ell_j-\ell_j^{(P_c)}.
 \tag{D1}
 \]
-For (D1) we form \(A\) with \(A^TA=P_c\) and divide each \(Ax_j\) by its norm \(\sqrt{q_j}\). The inner products of these unit vectors give \(r_{jk}^{(P_c)}\) of Section C.4. Applying \(P_c\) directly to both columns would instead give the metric \(P_c^2\). We report the share \(\sum_j\Delta_j^{(P_c)}/\sum_j\ell_j\), using the same pairs for both scores. The split is by subtraction, so the share can be negative. Its interpretation as population structure depends on what the GRM captures (B2, Section D.15).
+For (D1), form \(A_c\) with \(A_c^TA_c=P_c\). Normalize \(A_cx_j\) by \(\sqrt{q_j}\). Applying \(P_c\) to both columns would give the metric \(P_c^2\). We use the same pairs with positive norms in both scores. The share \(\sum_j\Delta_j^{(P_c)}/\sum_j\ell_j\) can be negative and its interpretation depends on the GRM (B2, Section D.15).
 
-What is exact is a spectral identity for the total score. Let \(\widetilde x_k=x_k/\sqrt{d_k}\), so \(\widetilde x_k^T\widetilde x_k=N\), and let \(K_{\mathrm{corr}}=\widetilde X\widetilde X^T/M\) have eigenpairs \((\lambda_p,u_p)\). Then
+What is exact is a spectral identity for the total score. Let \(\widetilde x_k=x_k/\sqrt{d_k}\), so \(\widetilde x_k^T\widetilde x_k=N\), and let \(K_{\mathrm{corr}}=\widetilde X\widetilde X^T/M\) have positive eigenpairs \((\lambda_p,u_p)\). Then
 \[
 \sum_k r_{jk}^2
 =\frac{M}{N^2}\,\widetilde x_j^T K_{\mathrm{corr}}\widetilde x_j
 =\frac{M}{N}\sum_p \lambda_p\,\operatorname{corr}(\widetilde x_j,u_p)^2. \tag{D2}
 \]
-The sum uses all SNPs on the target chromosome. We can evaluate it from the \(N\times N\) sample Gram matrix in \(O(MN^2)\) work, without forming an \(M\times M\) LD matrix. Truncating (D2) retains part of the ordinary score. The GRM in (D2) uses sample-RMS scaling and the target SNPs, whereas the LOCO GRM uses other chromosomes.
+Over all target SNPs the \(N\times N\) sample Gram matrix gives (D2) in \(O(MN^2)\) work. This GRM uses sample-RMS scaling and the LOCO GRM uses other chromosomes.
 
-In the simulation at \(F_{ST}=0.1\) (\hyperref[ld_decompositionpy--the-localnon-local-decomposition-framework-linchpin]{Section D.8}), we averaged squared SNP correlations with the first ten LOCO PCs, weighting each by its eigenvalue divided by the sum of those ten eigenvalues. Across SNPs this score correlated 0.99 with the unrestricted (D1) remainder. The correlation is invariant to rescaling the PC score and gives no fraction of the remainder captured by (D2).
+In \hyperref[ld_decompositionpy--the-localnon-local-decomposition-framework-linchpin]{Section D.8} we averaged squared SNP correlations with ten LOCO PCs, weighting by their relative eigenvalues. The correlation of 0.99 with the unrestricted (D1) remainder is scale-invariant and tells us little about its magnitude.
 
 \textbf{Structure aliasing.} With centred, sample-RMS standardized columns \(X\), let \(z_j=x_j^\top y/\sqrt N\) and \(y=Xb+\sum_{p\in S}u_p\gamma_p+e\). Given \(X\), assume centred, mutually uncorrelated \(b,e\) and axis components \(\{\gamma_p^{\rm gen},\gamma_p^{\rm env}:p\in S\}\), including across axes. Let \(\operatorname{Cov}(b)=\tau^2I\), \(\operatorname{Cov}(e)=I\) and \(\gamma_p=\gamma_p^{\rm gen}+\gamma_p^{\rm env}\), with component variances \(V_p^{\rm gen},V_p^{\rm env}\). For centred unit vectors \(u_p\), \(x_j^\top u_p=\sqrt N\operatorname{corr}(x_j,u_p)\), so
 \[
@@ -270,7 +259,7 @@ The ambiguity between polygenic signal and stratification is discussed by Vilhj�
 
 \section{C.15 Theory addendum: assortative mating and genetic nurture}\label{15-theory-addendum-assortative-mating-and-genetic-nurture}
 
-The theorem does not say why offspring genotype predicts phenotype. Here we specialize established results on assortative mating and indirect genetic effects to the moments above; Chapter 9 and \hyperref[s5-biological-interpretation-of-the-slope]{Supplementary Method S5} carry the main derivations. Neither mate choice nor parental nurture is identified from offspring GWAS plus offspring LD alone, and the archived \(P_c\) estimator solves neither.
+Neither mate choice nor parental nurture is identified by offspring GWAS and LD alone (Chapter 9, \hyperref[s5-biological-interpretation-of-the-slope]{Supplementary Method S5}).
 
 \subsection{C.15.1 Assortative mating and directional GPD}\label{151-assortative-mating-and-directional-gpd}
 
@@ -298,14 +287,13 @@ Positive assortment increases it for the mating trait, and can for a trait align
 =2\kappa a_j\sum_{k\in\mathcal F_j}r^0_{jk}a_k
 +\kappa^2a_j^2\sum_{k\in\mathcal F_j}a_k^2, \tag{AM6}
 \]
-where the first term can vanish by cancellation. For marginal signal \(\eta=\Sigma\beta\), \(\eta_j^2=\sum_k\sigma_{jk}^2\beta_k^2+2\sum_{k<l}\sigma_{jk}\sigma_{jl}\beta_k\beta_l\) (AM7), and with \(\Omega=E[\beta\beta^T\mid\Sigma]\), \(E[\chi_j^2\mid\Sigma]\approx1+N\mathbf e_j^T\Sigma\Omega\Sigma\mathbf e_j\) (AM8). A diagonal \(\Omega\) removes the expected cross terms of (AM7). Isotropy \(\Omega=\tau^2I\) is sufficient for the line \(1+N\tau^2\ell_j\). Other covariances yield the same line. For invertible \(\Sigma\) and \(\tau^2>0\), adding \(\Sigma^{-1}D\Sigma^{-1}\) to \(\tau^2I\) for any sufficiently small symmetric \(D\) with zero diagonal preserves positive definiteness and every mean in (AM8). Assortment makes \(\Sigma\) depend on the generating trait, so conditional isotropy is not a justified causal averaging model; (M12)--(M14) describe the remaining projection problem. The genomic signature is prior art (Yengo et al.~2018; Border et al.~2022a; DGREML, Zhang et al.~2025), and GPD alone does not prove mate choice: geography, ancestry, some forms of selection, social homogamy and sample selection also create long-range covariance.
+where the first term can vanish by cancellation. For marginal signal \(\eta=\Sigma\beta\), \(\eta_j^2=\sum_k\sigma_{jk}^2\beta_k^2+2\sum_{k<l}\sigma_{jk}\sigma_{jl}\beta_k\beta_l\) (AM7), and with \(\Omega=E[\beta\beta^T\mid\Sigma]\), \(E[\chi_j^2\mid\Sigma]\approx1+N\mathbf e_j^T\Sigma\Omega\Sigma\mathbf e_j\) (AM8). A diagonal \(\Omega\) removes the expected cross terms. Isotropy \(\Omega=\tau^2I\) suffices for \(1+N\tau^2\ell_j\). For invertible \(\Sigma\) and \(\tau^2>0\), adding \(\Sigma^{-1}D\Sigma^{-1}\) for small symmetric \(D\) with zero diagonal preserves positive definiteness and all means in (AM8). Assortment can align effects with LD, undermining conditional isotropy. Geography, ancestry and selection can also create long-range covariance (Yengo et al.~2018, Border et al.~2022a, Zhang et al.~2025).
 
 \subsection{C.15.2 Pure parental nurture can preserve the LDSC line}\label{152-pure-parental-nurture-can-preserve-the-ldsc-line}
 
-Let \(G_o,G_m,G_f\) be offspring, maternal and paternal genotypes on one stable standardized scale. Under transmission and random mating, \(\operatorname{Cov}(G_o,G_m)=\operatorname{Cov}(G_o,G_f)=\Sigma_p/2\) (GN1). For a phenotype caused entirely by the parental environment,
+Let \(G_o,G_m,G_f\) be offspring, maternal and paternal genotypes on one stable standardized scale. Under transmission and random mating, \(\operatorname{Cov}(G_o,G_m)=\operatorname{Cov}(G_o,G_f)=\Sigma_p/2\) (GN1). For pure nurture, \(\beta_{\rm direct}=0\) and
 \[
 Y=G_m^T\gamma_m+G_f^T\gamma_f+\varepsilon,\quad
-\beta_{\rm direct}=0,\quad
 \operatorname{Cov}(G_o,\varepsilon)=0
 \ \Longrightarrow\
 \operatorname{Cov}(G_o,Y)=\Sigma_p\theta,\quad
@@ -316,9 +304,14 @@ With stable LD and a matched reference (\(\Sigma_p=\Sigma\)) this is a direct mo
 E[\chi_j^2\mid\Sigma]\approx1+N\tau_\theta^2\ell_j=1+\frac{Nh_{\rm assoc}^2}{M}\ell_j,\qquad
 h_{\rm assoc}^2=M\tau_\theta^2. \tag{GN4}
 \]
-The textbook LDSC line and intercept hold while direct SNP heritability is zero; the slope is offspring-tagged association variance. For equal parental effects \(\gamma\), \(V_{\rm nurture}=2\gamma^T\Sigma\gamma\) and \(V_{\rm tagged}=\gamma^T\Sigma\gamma\) (GN5), so a phenotype entirely due to symmetric biparental nurture has \(h_{\rm assoc}^2=1/2\); with one nurturing parent the tagged fraction is \(1/4\). These are thought-experiment scalings, not empirical expectations.
+Direct heritability is zero. For equal parental effects \(\gamma\), \(V_{\rm nurture}=2\gamma^T\Sigma\gamma\) and \(V_{\rm tagged}=\gamma^T\Sigma\gamma\) (GN5). The tagged fraction is one half, or one quarter if only one parent contributes.
 
-With direct effects \(d\) as well, offspring GWAS identifies only \(d+\gamma\), with \(V_{\rm assoc}=(d+\gamma)^T\Sigma(d+\gamma)\) (GN6), whereas the pathways contribute variance with coefficient two on \(\gamma^T\Sigma\gamma\). Neither slope nor intercept separates them; nontransmitted parental alleles supply the anchor (Kong et al.~2018). Within-sibship association removes a shared parental pathway, \(\operatorname{Cov}\{G_{o,i}-\bar G_{o,\rm family},\,Y_i-\bar Y_{\rm family}\}=0\) (GN7), when the centred residual is uncorrelated with genotype, but not sibling effects or differential parenting. Lee et al.~(2018) analysed LDSC under parental effects; DONUTS (Wu et al.~2021) and JODIE (Krätschmer et al.~2026) decompose direct and indirect effects.
+With equal parental effects and a direct effect \(d\), offspring associations depend on \(\Sigma(d+\gamma)\), with \(V_{\rm assoc}=(d+\gamma)^T\Sigma(d+\gamma)\) (GN6). Nontransmitted alleles help separate these pathways (Kong et al.~2018). For sibling \(i\), let \(\Delta\) subtract the family mean. The shared parental term cancels. If \(\operatorname{Cov}(\Delta G_{o,i},\Delta\varepsilon_i)=0\), then
+\[
+\operatorname{Cov}(\Delta G_{o,i},\Delta Y_i)
+=\operatorname{Var}(\Delta G_{o,i})\,d. \tag{GN7}
+\]
+This vanishes for pure nurture. Sibling effects and differential parenting can remain. See Lee et al.~(2018) for LDSC with parental effects, DONUTS (Wu et al.~2021) and JODIE (Krätschmer et al.~2026) for direct and indirect effects.
 
 \subsection{C.15.3 Assortment plus nurture requires cross-generational geometry}\label{153-assortment-plus-nurture-requires-cross-generational-geometry}
 
@@ -327,13 +320,14 @@ Transmission gives \(\Xi_{oP}:=\operatorname{Cov}(G_o,G_m+G_f)=\Xi_p+\frac12(\Xi
 \ell_j^{\rm OP}:=\frac{\sum_k(\Xi_{oP})_{jk}^2}{\operatorname{Var}(G_{o,j})},\qquad
 E[\chi_j^2]\approx1+N\tau_\gamma^2\ell_j^{\rm OP}. \tag{GN9}
 \]
-Random mating, stable LD and componentwise standardization reduce (GN9) to ordinary LDSC. Assortment adds the long-range component of (AM2), and distinct maternal and paternal architectures need separate operators. Offspring genotypes alone do not identify \(\Xi_{oP}\); a matched score needs parent--offspring reference data. In all four cases (direct effects, pure nurture, trait-aligned assortment, assortment plus nurture) a scalar LDSC line holds only under imposed effect assumptions, for assortment only with a matched score, and no case identifies its mechanism without an imposed model or a family or mate anchor. \(P_c\)-weighted LD changes association geometry, not that information. A directional-GPD or cross-generational extension would be a new branch, to be benchmarked against DGREML, DONUTS/JODIE and family GWAS.
+Random mating, stable LD and componentwise standardization reduce (GN9) to ordinary LDSC. Assortment adds (AM2), and distinct maternal and paternal architectures require separate operators. A matched score needs parent--offspring reference data. Adjusting LD for \(P_c\) cannot recover the missing cross-generational covariance.
 
 \section{References for Appendix C}\label{c-references}
+\begingroup\small
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
+\setlength{\itemsep}{0.15em}\setlength{\parskip}{0pt}
 \item Bhatia et al.~(2016), \href{https://doi.org/10.1101/048181}{Subtle stratification confounds estimates of heritability from rare variants}.
 \item Border et al.~(2022a), \href{https://doi.org/10.1038/s41467-022-28294-9}{Assortative mating biases marker-based heritability estimators}.
 \item Bulik-Sullivan et al.~(2015), \href{https://doi.org/10.1038/ng.3211}{LD Score regression distinguishes confounding from polygenicity}.
@@ -352,3 +346,4 @@ Random mating, stable LD and componentwise standardization reduce (GN9) to ordin
 \item Young et al.~(2018), \href{https://doi.org/10.1038/s41588-018-0178-9}{Relatedness disequilibrium regression estimates heritability without environmental bias}.
 \item Zhang et al.~(2025), \href{https://doi.org/10.1038/s41588-025-02192-4}{The contribution of gametic phase disequilibrium to the heritability of complex traits}.
 \end{enumerate}
+\endgroup

@@ -1,18 +1,9 @@
-"""Non-circular robustness test: where does the theory bend?
+"""Mean null chi2 under sparse or directional off-chromosome effects.
 
-Every other experiment generates data under exactly the model Eq (3) assumes
-(epsilon ~ (0, V_c) with V_c = sigma_g^2 K_all + sigma_e^2 I, i.e. an
-INFINITESIMAL off-chromosome background). report Appendix C.6 flags the axis that
-matters most and implements it nowhere: what if the off-chromosome architecture
-is NOT infinitesimal -- sparse, or directional along the structure axis? Then the
-true Cov(epsilon) != V_c, the P2 identity P_c V_c P_c = P_c no longer applies to
-the true covariance, and the null intercept moves off 1.
-
-This measures that bend EXACTLY (no Monte Carlo): the null-target-chromosome
-intercept is mean_j x_j^T P_c V_true P_c x_j / (x_j^T P_c x_j) (= null_inflation),
-where P_c is built from the ASSUMED V_c (all-SNP LOCO GRM) but V_true is the
-covariance implied by a misspecified background. Infinitesimal (f=1.0, alpha=0) is
-the control and must return 1.000.
+We build P_c from an all-SNP LOCO GRM and evaluate the conditional mean
+of null chi2 under V_true for each target SNP (Eq. M15). We average these
+values over SNPs and then over six simulated panels. With the assumed
+covariance (f=1, alpha=0), P_c V_c P_c = P_c gives one for every SNP.
 
 Run:  python experiments/misspecified_background.py
 """
@@ -57,9 +48,9 @@ def simulate(rng):
 
 
 def main():
-    print("Non-circular robustness: null intercept under a MISSPECIFIED off-chr background")
+    print("Mean null chi2 under a misspecified off-chromosome background")
     print(f"seed={SEED} {N_POPS} pops x {N_POP}  fst={FST}  sigma_g2={SG2}  reps=6")
-    print("intercept target = 1.000 exactly under the assumed (infinitesimal) model")
+    print("mean null chi2 target = 1.000 exactly under the assumed (infinitesimal) model")
     reps = 6
 
     sparse_fracs = [1.0, 0.10, 0.02, 0.005]      # 1.0 = infinitesimal control
@@ -98,20 +89,15 @@ def main():
     print("\n  SPARSE off-chr background (fraction of off-chr SNPs causal):")
     print("    " + "  ".join(f"f={f:<6g}" for f in sparse_fracs))
     print("    " + "  ".join(f"{np.mean(sp_rows[f]):<8.3f}" for f in sparse_fracs)
-          + "   <- mean null intercept")
+          + "   <- mean null chi2")
 
     print("\n  DIRECTIONAL off-chr background (extra variance = alpha x polygenic")
     print("  variance along the top structure axis):")
     print("    " + "  ".join(f"a={a:<6g}" for a in dir_alphas))
     print("    " + "  ".join(f"{np.mean(dir_rows[a]):<8.3f}" for a in dir_alphas)
-          + "   <- mean null intercept")
+          + "   <- mean null chi2")
 
-    print("\n" + "=" * 74)
-    print("Read: control (f=1.0, alpha=0) must be 1.000 (P2 identity). If the")
-    print("intercept moves as the background becomes sparse or directional, the")
-    print("oracle calibration is FRAGILE to off-chromosome model misspecification")
-    print("-- the failure axis report Appendix C.6 names. This is the one non-circular")
-    print("result: it violates epsilon ~ (0, V_c) rather than assuming it.")
+    print("The top-axis genetic variance is multiplied by 1 + alpha.")
 
 
 if __name__ == "__main__":

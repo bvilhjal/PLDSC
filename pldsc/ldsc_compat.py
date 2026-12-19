@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._common import _as_n_vector, _finite_control, _integer_at_least
+from ._common import _as_float_array, _as_n_vector, _finite_control, _integer_at_least
 from .ldsc import LDSCResult, _deletion_extrema, _identified_deletions, _varies, _wls
 
 TWOSTEP_CUTOFF = 30.0
@@ -91,16 +91,27 @@ def _jackknife(x, y, w, sep, ok):
     XtX, Xty = xtx.sum(0), xty.sum(0)
     est = np.linalg.solve(XtX, Xty)
     A, B = XtX - xtx, Xty - xty
-    # Compare each remaining determinant to the full one. In centered
-    # coordinates a near-total loss requires a high-leverage deletion.
+    # Bound cancellation on the scale of the centered products. A
+    # coherent tiny slope has both a tiny covariance and a tiny bound.
+    # In step two y already has the first-stage intercept subtracted.
+    tol = 8 * np.finfo(float).eps * np.sqrt(XtX[0, 0]) * np.linalg.norm(yw)
+    if abs(est[0]) * XtX[0, 0] <= tol:
+        est[0] = 0.
     if p == 2:
-        direct = A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1]**2 <= 1e-8 * XtX[0, 0] * XtX[1, 1]
+        # A near-total loss of determinant indicates a high-leverage deletion.
+        det = A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1]**2
+        direct = det <= 1e-8 * XtX[0, 0] * XtX[1, 1]
+        unresolved = np.abs(B[:, 0] * A[:, 1, 1] - B[:, 1] * A[:, 0, 1]) <= tol * A[:, 1, 1]
     else:
         ok = np.ones(nb, dtype=bool)
         direct = A[:, 0, 0] <= 1e-8 * XtX[0, 0]
+        unresolved = np.abs(B[:, 0]) <= tol
+    if est[0] != 0.:
+        direct |= unresolved
     take = ok & ~direct
     dele = np.full((nb, p), np.nan)
     dele[take] = np.linalg.solve(A[take], B[take, :, None])[..., 0]
+    dele[take & unresolved, 0] = 0.
     if p == 2:
         est[1] += y0 - x0 * est[0]
         dele[:, 1] += y0 - x0 * dele[:, 0]
@@ -201,9 +212,16 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
     X1 = X[step1]
     sep1 = _separators(n1, n_blocks)
     ok1 = _free_fit_rows(X1[:, 0], sep1, " below the two-step cutoff")
-    update1 = lambda a: weights(xs[step1], step1, M * a[0] / Nbar, a[1])     # noqa: E731
-    est1, dele1 = _irwls(X1, y[step1], update1, w0[step1], sep1, ok1)
-    int1 = float(est1[1])
+    y1 = y[step1]
+    if y1[0] == y1[-1] and y1.min() == y1.max():
+        # The constant line is exact. At zero its inverse-variance weights diverge.
+        int1 = float(y1[0])
+        deleted_intercepts = np.where(ok1, int1, np.nan)
+    else:
+        update1 = lambda a: weights(X1[:, 0], step1, M * a[0] / Nbar, a[1])     # noqa: E731
+        est1, dele1 = _irwls(X1, y1, update1, w0[step1], sep1, ok1)
+        int1 = float(est1[1])
+        deleted_intercepts = dele1[:, 1]
     # Step two: slope on all rows with that intercept fixed, on blocks whose
     # boundaries are the step-one boundaries mapped back to all rows.
     rows1 = np.flatnonzero(step1)
@@ -211,7 +229,7 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
     update2 = lambda a: weights(ld, None, M * a[0] / Nbar, int1)             # noqa: E731
     est2, dele2 = _irwls(xs[:, None], y - int1, update2, w0, sep2)
     c = np.sum(w0 * xs) / np.sum(w0 * xs * xs)
-    dele = np.column_stack((dele2[:, 0] - c * (dele1[:, 1] - int1), dele1[:, 1]))
+    dele = np.column_stack((dele2[:, 0] - c * (deleted_intercepts - int1), deleted_intercepts))
     est = np.array([est2[0], int1])
     cov = _pseudo_cov(est, dele)
     return (M * est[0] / Nbar, int1, M * dele[:, 0] / Nbar, dele[:, 1],
@@ -219,13 +237,13 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
 
 
 def _check(chisq_or_z, ld_scores, w_ld, name):
-    y = np.asarray(chisq_or_z, dtype=float)
-    ell = np.asarray(ld_scores, dtype=float)
+    y = _as_float_array(name, chisq_or_z)
+    ell = _as_float_array("ld_scores", ld_scores)
     if y.ndim != 1 or ell.shape != y.shape or y.size < 2:
         raise ValueError(f"{name} and ld_scores must be one-dimensional with equal length >= 2")
     if not np.all(np.isfinite(y)) or not np.all(np.isfinite(ell)) or np.any(ell <= 0.0):
         raise ValueError(f"{name} and ld_scores must be finite; ld_scores positive")
-    wl = ell if w_ld is None else np.asarray(w_ld, dtype=float)
+    wl = ell if w_ld is None else _as_float_array("w_ld", w_ld)
     if wl.shape != ell.shape or not np.all(np.isfinite(wl)):
         raise ValueError("w_ld must be finite with one value per row")
     return y, ell, wl
@@ -288,7 +306,7 @@ def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_bl
     from .bivariate import LDSCRgResult, _as_sample_size
 
     z1, ell, wl = _check(z1, ld_scores, w_ld, "z1")
-    z2 = np.asarray(z2, dtype=float)
+    z2 = _as_float_array("z2", z2)
     if z2.shape != z1.shape or not np.all(np.isfinite(z2)):
         raise ValueError("z2 must be finite with one value per row")
     N1, N2 = _as_sample_size(n_eff1, "n_eff1", z1.size), _as_sample_size(n_eff2, "n_eff2", z1.size)

@@ -156,3 +156,55 @@ def test_unequal_intercept_arm_runs_and_reports_both_forms():
     assert out["ZQ3_intercept_form"] == "three" and out["stratum_intercepts"] == [1.08, 1.0]
     for key in ("strata", "ZQ", "ZQ3", "Z"):
         assert np.isfinite(out[key]["g_mean"])
+
+
+def test_tied_deviations_enter_both_covariance_terms():
+    from q_heterogeneity_sim import part2_cell
+    rng = np.random.default_rng(42)
+    xe, xf = panels(rng, blocks=6)
+    panel = dict(XE=xe, XF=xf, scores=ld_scores(xe, xf), N=50000)
+    f, g = np.array([.5, .3, .2]), np.array([.6, .4])
+    s = np.array([1., .8, 1.2])
+    out = part2_cell(panel, .5, f, g, .8, .9, 2, rng, shared_pair=True, scales=s**2)
+    r = .8 + .2 * np.eye(3)
+    r[0, 1] = r[1, 0] = 1
+    v = f * s
+    expected = .9 * .8 * v.sum() / np.sqrt((v @ r @ v) * (g @ (.8 + .2 * np.eye(2)) @ g))
+    np.testing.assert_allclose(out["naive_truth"], expected)
+
+
+def test_pair_correlation_excludes_nonpositive_cohort_variance():
+    import q_model
+    assert hasattr(q_model, "pair_correlation")
+    values = q_model.pair_correlation(np.array([.1, -.2, .2, .2]), np.array([.1, .1, -.2, np.inf]))
+    np.testing.assert_allclose(values, [.5, np.nan, np.nan, np.nan])
+    assert np.isnan(jk_se(values[:2]))
+
+
+def test_three_intercepts_require_identified_covariance_in_points_and_deletions():
+    rng = np.random.default_rng(20261219)
+    u = rng.uniform(1, 4, 400)
+    starts = np.arange(0, u.size, 40)
+    truth = np.array([1., 1., 0., .3, .3, .2])
+    w = rng.uniform(.5, 1., u.size)
+
+    def inputs(delta):
+        v = u / (u + 1) * (1 + delta)
+        a, b = np.sqrt(u / (u + v)), np.sqrt(v / (u + v))
+        X, Y, form = zq_design(a, b, u, v, np.sqrt(u * v))
+        assert form == "three"
+        return [(X, X @ truth, w), (Y, Y @ truth, w)]
+
+    # Shares vary, but the g column equals twice the intercept difference.
+    with np.testing.assert_raises(np.linalg.LinAlgError):
+        fit(inputs(0.), starts)
+    delta = rng.uniform(-.01, .01, u.size)
+    point, deleted = fit(inputs(delta * (np.arange(u.size) < 40)), starts)
+    np.testing.assert_allclose(point[-1], truth[-1], atol=1e-8)
+    np.testing.assert_allclose(deleted[1:, -1], truth[-1], atol=1e-8)
+    assert np.isnan(deleted[0, -1]) and np.isnan(jk_se(deleted[:, -1]))
+
+    # Weak but identifiable even when the normal equations lose precision.
+    point, deleted = fit(inputs(delta * 1e-6), starts)
+    np.testing.assert_allclose(point[-1], truth[-1], atol=1e-6)
+    np.testing.assert_allclose(deleted[:, -1], truth[-1], atol=1e-6)

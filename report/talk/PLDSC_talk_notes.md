@@ -25,18 +25,18 @@ Read these aloud in order. They should be the talk; where two of them only conne
 - Slide 14 · *result* · Yet only 2% of the matched score is new · figure, report
 - Slide 15 · *result* · Genome-wide, the EUR score gives 0.74–0.90 of h² · forest
 - Slide 16 · *result* · Asthma h²: 0.133 with EUR, 0.155 matched · figure, report
-- Slide 17 · *result* · Held-out chromosomes cannot tell them apart · figure, report
-- Slide 18 · *result* · Telling them apart needs a balanced mix · figure
+- Slide 17 · *result* · The held-out comparison was inconclusive · figure, report
+- Slide 18 · *result* · Power rose from 12% to 99% as the mix changed · figure
 - Slide 19 · *method* · Z and Q carry the covariance with opposite signs · equation · addresses: A pooled meta-analysis alone cannot separate shared from ancestry-specific signal
-- Slide 20 · *result* · Z + Q recovers g; asthma under IVW falls short · figure, report
-- Slide 21 · *result* · The EUR adjustment barely changes ρ · figure, report
+- Slide 20 · *result* · Z + Q under IVW falls short in asthma · figure, report
+- Slide 21 · *result* · The EUR adjustment barely moves the ratio · figure, report
 - Slide 22 · *limits* · Four limits, each from our own evidence · text only
 - Slide 23 · *meaning* · Report the LD reference with every h² · diagram, icon
 - Slide 24 · *takehome* · Match the score to the mix, and say which · icon, matrix
 
 ### Slide 1 — Which LD score matches a GWAS? *(Title)*
 
-Say the question once, plainly: LD score regression needs an LD reference, and a multi-ancestry meta-analysis has no single population to take it from. This talk asks how much that choice moves SNP heritability, and whether the data can tell us which choice is right. Speaker prompt: name the venue and the date. 0.30
+Say the question once, plainly: LD score regression needs an LD reference, and a multi-ancestry meta-analysis has no single population to take it from. This talk asks how much that choice moves SNP heritability, and whether the data can tell us which choice is right. 0.30
 
 ## Why
 
@@ -44,9 +44,9 @@ Say the question once, plainly: LD score regression needs an LD reference, and a
 
 Key points to mention
 - The timeline is the commit record.
-- What we expected is still a question for the presenter.
+- The first comparison gave no advantage over PC adjustment.
 
-Speaker prompt: how this started, and what we expected. Do not invent it. The record: PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD score to the mixed-model association test. On 19 July we archived it, because a within-family kill test, run with the variances known, showed no advantage over PC-adjusted local scores. A strategy review on 24 September asked what the code was good for, and the answer was multi-ancestry meta-analysis. Genome-wide kappa and the GBMI asthma reanalysis came on 8 October, Cochran's Q on 20 November. Dry line, said without a smile: the project was archived on 19 July at an honest endpoint; this talk is about what happened after the endpoint. 1.30
+PLDSC began on 17 July as covariate-adjusted LD scores, matching the LD score to the mixed-model association test. On 19 July we archived it, because a within-family kill test, run with the variances known, showed no advantage over PC-adjusted local scores. A strategy review on 24 September asked what the code was good for, and the answer was multi-ancestry meta-analysis. Genome-wide kappa and the GBMI asthma reanalysis came on 8 October, Cochran's Q on 20 November. Dry line, said without a smile: the project was archived on 19 July at an honest endpoint; this talk is about what happened after the endpoint. 1.30
 
 Source: git log of bvilhjal/PLDSC from 17 July 2026; report Chapter 7
 
@@ -85,7 +85,7 @@ Key points to mention
 - Credit first: each green cell is what the method was built for.
 - Our row is the question.
 
-Read across each row. LDSC with one European panel works from the pooled file, but it assumes that panel's LD. cov-LDSC matches LD to one admixed cohort, from in-sample genotypes. Popcorn and S-LDXR estimate the cross-ancestry correlation, but need a GWAS per ancestry. Nobody here builds the score a pooled meta-analysis actually has. The expectation, out loud: our pre-stated rule was that a study with 75% European participants should change the slope by at least 10% against a European reference. Speaker prompt: was that the expectation going in? 5.30
+Read across each row. LDSC with one European panel works from the pooled file, but it assumes that panel's LD. cov-LDSC matches LD to one admixed cohort, from in-sample genotypes. Popcorn and S-LDXR estimate the cross-ancestry correlation, but need a GWAS per ancestry. We wanted a score for the pooled GWAS. We set a threshold of a 10% change in slope against a European reference at 75% European ancestry. 5.30
 
 Source: Bulik-Sullivan et al. 2015; Brown et al. 2016; Shi et al. 2021; Luo et al. 2021; Zhou et al. 2022 (report references)
 
@@ -239,25 +239,25 @@ Key points to mention
 - Same SNPs, weights, blocks and N; only the predictor changes.
 - Ratio 0.86, as κ predicts.
 
-Only the predictor changes: same 953,596 SNPs, weights, blocks and effective N. The European-reference estimate is 0.133, the matched one 0.155. Under the bracket of assumptions for the pairs we cannot estimate, the matched estimate runs from 0.154 to 0.159 (backup). We cannot attribute the difference from GBMI's LDSC estimate 0.0867 (Zhou et al. 2022, Table S9; DOI 10.1016/j.xgen.2022.100192) to ancestry: density, effective-N convention and variant selection also differ. 21.00
+Only the predictor changes: same 953,596 SNPs, weights, blocks and effective N. The European-reference estimate is 0.133, the matched one 0.155. Under the bracket of assumptions for the pairs with weak marginal signals, the matched estimate runs from 0.154 to 0.159 (backup). We cannot attribute the difference from GBMI's LDSC estimate 0.0867 (Zhou et al. 2022, Table S9; DOI 10.1016/j.xgen.2022.100192) to ancestry: we cannot verify the LD subset or effective-N convention. 21.00
 
 Source: report/asthma_score_shape.json (gbmi_asthma_casualty.py); report Figure 2a; 95% chromosome-jackknife intervals
 
-### Slide 17 — Held-out chromosomes cannot tell them apart *(result)*
+### Slide 17 — The held-out comparison was inconclusive *(result)*
 
 Bridge: But a different estimate is not a better one. Does the matched score predict better?
 
 Key points to mention
 - 13 of 22 chromosomes favour the matched score.
-- Even an exact score would gain 0.008%.
+- The interval includes zero and the 0.0082% benchmark.
 
-Each chromosome held out in turn. The matched score predicted better on 13 of 22. Nine preferred the European score, with equal conviction. Pooled, the gain was 0.0007%, with an interval from minus 0.020 to plus 0.022%. The dashed segment is what an exactly right matched score would gain: 0.008%, inside the interval. So the test could not have found the matched score even if it were right: only 0.73% of its variation is new on these SNPs. 22.30
+Each chromosome held out in turn. The matched score predicted better on 13 of 22. Nine preferred the European score, with equal conviction. Pooled, the gain was 0.0007%, with an interval from minus 0.020 to plus 0.022%. The dashed segment marks the advantage over the best affine European prediction under the fitted mean. The interval includes that 0.0082% benchmark and zero. 22.30
 
-Source: report/asthma_score_shape.json; report Figure 2b, Section 6.1; t21 95% intervals; dashed: the gain of an exact score
+Source: report/asthma_score_shape.json; report Figure 2b, Section 6.1; t21 95% intervals; dashed: fitted mean vs best affine EUR prediction
 
 ## Known truth
 
-### Slide 18 — Telling them apart needs a balanced mix *(result)*
+### Slide 18 — Power rose from 12% to 99% as the mix changed *(result)*
 
 Bridge: So how unbalanced is too unbalanced? We simulated a GWAS where we know which score is right.
 
@@ -287,19 +287,19 @@ Source: Report Chapter 11, Equations 8 and 9; Supplementary Method S6
 
 **Take-home:** In words: Q is the disagreement Z discards; together they recover C.
 
-### Slide 20 — Z + Q recovers g; asthma under IVW falls short *(result)*
+### Slide 20 — Z + Q under IVW falls short in asthma *(result)*
 
 Bridge: So does a pooled release with Q recover what the strata know?
 
 Key points to mention
-- Q cuts the SE of g 3.6-fold against Z alone.
+- One intercept per equation gives a 3.6-fold SE reduction against Z alone.
 - Three intercepts fix the leak; the shortfall stays.
 
-Rows one to three, simulation on 1000 Genomes LD: Z and Q together land on the truth, with one or three intercepts, while Z alone, in rust, scatters widely. The third row has unequal stratum intercepts: one intercept per equation is 5.5% low, three intercepts 0.2%. Asthma: under sample-size weights Z and Q match both strata. Under the inverse-variance weights consortia use, they fall 19% short, 1.6 SE, even with three intercepts. We do not know why. We checked the obvious suspect, the intercept leak, and it moved g by 0.003. 27.45
+In the first two rows Z and Q recover the simulated covariance with one or three intercepts, while Z alone, in rust, scatters widely. The third row has unequal stratum intercepts: one intercept per equation is 5.5% low, three intercepts 0.2%. Asthma: under sample-size weights Z and Q match both strata. Under the inverse-variance weights consortia use, they fall 19% short, 1.6 SE, even with three intercepts. We do not know why. We checked the obvious suspect, the intercept leak, and it moved g by 0.003. 27.45
 
 Source: report/q_heterogeneity_simulation.json and asthma_heterogeneity.json; report Figure 4a; bars: SD (simulation), SE (asthma)
 
-### Slide 21 — The EUR adjustment barely changes ρ *(result)*
+### Slide 21 — The EUR adjustment barely moves the ratio *(result)*
 
 Bridge: How much could differences among the European cohorts affect the asthma correlation?
 
@@ -310,7 +310,7 @@ Key points to mention
 
 The 14 European asthma datasets have a pairwise genetic correlation of 0.91 (SE 0.04), assuming each dataset's IVW weight share equals its effective-size share. The released counts cannot verify this at each SNP. Under that assumption, replacing the EUR heritability by τ_E moves the ratio from 0.738 to 0.744. Replacing both sides gives a normalized covariance of 0.793 (SE 0.070), not a correlation of latent shared effects. One of the five East Asian datasets dominates. A difference common to all cohorts of one ancestry survives the normalization. 29.15
 
-Source: Figure 4b and Table 10. Both ancestries adjusted; asthma both-sides value is a normalized covariance. Ticks: simulation truth.
+Source: Figure 4b and Table 10. Ticks mark each simulation target. Adjusting both denominators gives a normalized covariance.
 
 ## So what
 
@@ -322,7 +322,7 @@ Key points to mention
 - Each limit has its evidence.
 - Independent cohort test designed, not run.
 
-Four limits, each from our own data. In our simulation, 400-person panels attenuated absolute heritability to 0.80 to 0.87 of truth in every arm. Held-out chromosomes cannot choose between the scores; even an exact score would gain 0.008%. The Z and Q fit under IVW weights is 19% short on asthma, and we have not found why. And this is one trait, with no independent cohort; the report designs that test with All of Us, but it has not been run. 30.30
+Four limits, each from our own data. In our simulation, 400-person panels attenuated absolute heritability to 0.80 to 0.87 of truth in every arm. The asthma interval includes zero and the fitted benchmark of 0.0082%. The Z and Q fit under IVW weights is 19% short on asthma, and we have not found why. And this is one trait, with no independent cohort; the report designs that test with All of Us, but it has not been run. 30.30
 
 Source: Report Chapters 3, 10 and 11 and Section 6.1; numbers from the slides before
 
@@ -336,7 +336,7 @@ Key points to mention
 - State the reference and the mix.
 - Use Q when the strata are not released.
 
-Two recommendations. First, the LD reference for a mixed-ancestry meta-analysis is an assumption that sets the scale of the reported heritability: report it with the estimate, and the composition with it. Second, a pooled release with Q and the weights carries most of the cross-ancestry information; for inverse-variance releases, fit it with three stratum intercepts. 31.30
+Two recommendations. First, the LD reference for a mixed-ancestry meta-analysis is an assumption that sets the scale of the reported heritability: report it with the estimate, and the composition with it. Second, a pooled release with Q and the weights retains about half the cross-ancestry information at 85:15 near the Gaussian null. For two strata with known IVW shares, check identification before fitting three intercepts. 31.30
 
 Source: Report summary and Chapter 11 recommendations; asthma values from report/asthma_score_shape.json and asthma_heterogeneity.json
 
@@ -355,7 +355,7 @@ Source: Bulik-Sullivan et al. 2015; Brown et al. 2016; Shi et al. 2021; Luo et a
 
 ### Slide 25 — Thank you *(Closing)*
 
-Speaker prompt: who did the work, and who argued with it until it was right. Take questions on the limits slide, not this one.
+Thanks to the 1000 Genomes and GBMI participants and investigators who made these analyses possible.
 
 ## Backup
 

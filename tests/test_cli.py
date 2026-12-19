@@ -206,9 +206,12 @@ assert len(scope['rg'].reference_index) > 3000
     assert run.returncode == 0, run.stderr
 
 
-def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files):
+def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files, tmp_path):
     reference, scores, one, two, ell = gwas_files
-    common = ["--reference", reference, "--ld-scores", scores, "--n-blocks", "8",
+    w = np.linspace(1., 15., ell.size)
+    weights = tmp_path / "weights.npy"
+    np.save(weights, w)
+    common = ["--w-ld-scores", weights, "--reference", reference, "--ld-scores", scores, "--n-blocks", "8",
               "--include-long-range-ld-grch37", "--allow-low-coverage"]
     run = _command("h2", "--sumstats", one, "--column", "n_eff=N_EFF", "--ldsc-compat", *common)
     assert run.returncode == 2 and "--m-snps" in run.stderr
@@ -216,7 +219,7 @@ def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files):
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
     expected = ldsc_h2_sumstats(one, reference, ell, m_snps=120, n_blocks=8,
-                                read_options={"n_eff": "N_EFF"}, ldsc_compat=True)
+                                read_options={"n_eff": "N_EFF"}, ldsc_compat=True, w_ld=w)
     assert out["estimate"]["h2"] == pytest.approx(expected.estimate.h2)
     assert out["estimate"]["h2_se"] == pytest.approx(expected.estimate.h2_se)
     assert out["options"]["ldsc_compat"] is True and out["options"]["chi2_cap"] is False
@@ -225,7 +228,7 @@ def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files):
     run = _command("rg", "--sumstats1", one, "--sumstats2", two, "--ldsc-compat", "--m-snps", "120", *common)
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
-    expected = ldsc_rg_sumstats(one, two, reference, ell, m_snps=120, n_blocks=8, ldsc_compat=True)
+    expected = ldsc_rg_sumstats(one, two, reference, ell, m_snps=120, n_blocks=8, ldsc_compat=True, w_ld=w)
     assert out["estimate"]["rg"] == pytest.approx(expected.estimate.rg)
     assert out["estimate"]["gcov"] == pytest.approx(expected.estimate.gcov)
     assert out["options"]["estimator"].startswith("ldsc-compatible (one-step")
@@ -335,3 +338,15 @@ def test_array_api_warns_when_m_snps_defaults_to_rows():
         ldsc_h2(z * z, ell, 1000.0, n_blocks=10)
     with pytest.warns(UserWarning, match="m_snps"):
         ldsc_rg_z(z, z + rng.normal(size=400), ell, 1000.0, 1000.0, n_blocks=10)
+
+
+@pytest.mark.parametrize("flag", ["--ld-scores", "--w-ld-scores"])
+def test_empty_score_file_names_flag(gwas_files, tmp_path, flag):
+    reference, scores, one, _, _ = gwas_files
+    empty = tmp_path / "empty.npy"
+    empty.touch()
+    args = ["--ld-scores", scores] if flag == "--w-ld-scores" else []
+    run = _command("h2", "--sumstats", one, "--reference", reference, "--ldsc-compat",
+                   "--m-snps", "120", *args, flag, empty)
+    assert run.returncode == 2 and "Traceback" not in run.stderr
+    assert flag in run.stderr and str(empty) in run.stderr

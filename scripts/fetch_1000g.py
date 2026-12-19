@@ -25,7 +25,7 @@ What it fetches, and from where:
                multiancestry_1000g_meta.py used a manual symlink for this).
                The local copies that produced the recorded results are gone;
                the chr22 one was the EBI `v5b` file, hashed into
-               VCF_B_SHA256.
+               VCF_B_SHA256. The chr10 and chr21 releases are unknown.
   panel        integrated_call_samples_v3.20130502.ALL.panel -> samples.panel.
   maps         the SHAPEIT4 GRCh37 genetic map tarball (odelaneau/shapeit4),
                extracted per chromosome to `chrN.b37.gmap.gz` (the format
@@ -253,6 +253,8 @@ def build_cache(chroms):
     import realdata_1000g_benchmarks as B      # noqa: E402
     for c in chroms:
         B.THIN.setdefault(c, 25)                # 1-in-10 only for chr22
+        if not os.path.isfile(B.vcf_path(c)):
+            raise FileNotFoundError(f"fetch chr{c} with --chrom before --build-cache")
         B.parse_and_cache(c)
 
 

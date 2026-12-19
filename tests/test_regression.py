@@ -61,6 +61,13 @@ class LdScoreRegressionTests(unittest.TestCase):
         self.assertIn("two-step", r.weighting)
         self.assertTrue(np.isfinite(r.intercept) and np.isfinite(r.slope))
 
+    def test_requires_an_integer_and_at_least_two_blocks(self):
+        x = np.arange(10.)
+        for count in (1, 0, -1, True, 2.9, np.inf):
+            with self.assertRaisesRegex(ValueError, "n_blocks"):
+                ld_score_regression(x, x, n_blocks=count)
+        self.assertEqual(ld_score_regression(x, x, n_blocks=11).n_blocks, x.size)
+
     def test_rejects_bad_input(self):
         with self.assertRaisesRegex(ValueError, "equal length"):
             ld_score_regression(np.arange(5.0), np.arange(4.0))

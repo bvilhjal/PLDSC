@@ -97,3 +97,11 @@ def test_ld_scores_docstring_documents_bare_dense_matrix():
 
 def test_lowrank_m_property_is_public():
     assert LowRankLD(np.zeros((3, 2))).m == 3
+
+
+def test_float32_symmetry_tolerance_is_layout_independent(monkeypatch):
+    module = importlib.import_module("pldsc.ld_scores")
+    block = np.array([[1., .5288590788841248], [.5288896560668945, 1.]], np.float32)
+    for B in (block, block.T):
+        for compiled in (False, True):
+            assert _outcome(monkeypatch, module, B, compiled)[0] == "error"

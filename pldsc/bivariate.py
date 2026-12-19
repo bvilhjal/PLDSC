@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _pinned_threads
-from ._common import _as_n_vector, _finite_control, _integer_at_least
+from ._common import _as_n_vector, _finite_control, _integer_at_least, reject_masked
 from .ldsc import _identified_deletions, _jackknife_bounds, _varies, _weights, _wls
 from ._ldsc_kernels import _jackknife_fits, _jackknife_fits_par
 
@@ -41,6 +41,7 @@ def _fit_slope(y, x, ell_w, n_iter, constrain, min_norm=True):
 
 def _as_finite_vector(value, name):
     """Return a nonempty, one-dimensional finite float array."""
+    reject_masked(name, value)
     try:
         value = np.asarray(value, dtype=float)
     except (TypeError, ValueError):
@@ -78,15 +79,7 @@ def _as_finite_scalar(value, name, *, positive=False):
 
     ``positive=True`` also requires a value above zero.
     """
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be a finite scalar")
-    try:
-        value = np.asarray(value, dtype=float)
-    except (TypeError, ValueError):
-        raise ValueError(f"{name} must be a finite scalar") from None
-    if value.ndim != 0 or not np.isfinite(value):
-        raise ValueError(f"{name} must be a finite scalar")
-    value = float(value)
+    value = _finite_control(name, value)
     if positive and value <= 0.0:
         raise ValueError(f"{name} must be positive and finite")
     return value
@@ -120,7 +113,8 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     ``beta_hat1`` and ``beta_hat2`` are LDpred3-standardized marginal effects,
     not original per-allele effects. Their exact signed z scores are
     ``sqrt(N) * beta_hat / sqrt(1 - beta_hat**2)``. To provide signed z scores
-    directly, use :func:`ldsc_rg_z`.
+    directly, use :func:`ldsc_rg_z`, which sets the internal ``_input_is_z``
+    switch to bypass the conversion.
 
     Each LD score must be positive and refer to the same full SNP map as
     ``m_snps``. If regression rows are a subset, retain the full score-map
@@ -156,6 +150,8 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     It requires ``m_snps`` and ``n_iter=2``, ignores ``ncores`` and does not take
     ``ld_block_ids``.
     """
+    reject_masked("ldsc_compat", ldsc_compat)
+    reject_masked("_input_is_z", _input_is_z)
     b1 = _as_finite_vector(beta_hat1, "beta_hat1")
     b2 = _as_finite_vector(beta_hat2, "beta_hat2")
     ell = _as_finite_vector(ld_scores, "ld_scores")
@@ -171,8 +167,7 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
             f"ldsc_rg: m_snps not given, so M defaults to the {m} regression rows. h2 and gcov scale "
             "with M (rg does not); pass the number of variants summed into each LD score",
             UserWarning, stacklevel=3 if _input_is_z else 2)
-    M = float(m) if m_snps is None else _as_finite_scalar(
-        m_snps, "m_snps", positive=True)
+    M = float(m) if m_snps is None else _finite_control("m_snps", m_snps, lower=1.)
     n_blocks = _integer_at_least("n_blocks", n_blocks, 1)
     if ldsc_compat and ld_block_ids is not None:
         raise ValueError("ld_block_ids is not used with ldsc_compat=True")
@@ -272,8 +267,8 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
         # repeated jackknife fits enter the compiled, allocation-free loop.
         native = None
         if HAVE_NUMBA:
-            kernel = _jackknife_fits_par if ncores > 1 else _jackknife_fits
-            with _pinned_threads(ncores):
+            with _pinned_threads(min(ncores, nb)) as n_threads:
+                kernel = _jackknife_fits_par if n_threads > 1 else _jackknife_fits
                 native = kernel(
                     x1, x2, xc, chi1, chi2, cross, ell_w, starts, stops,
                     n_iter, constrain_intercept is not None,

@@ -7,6 +7,43 @@ version 1.0.
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-20
+
+### Fixed
+
+- Reject actively masked values before converting LDSC and LD-score
+  inputs. Apply the same validity checks to signed Z and BETA/SE before
+  choosing the sample-size threshold. Coverage counts only rows offered
+  for alignment. Empty LD-score files now give a CLI diagnostic.
+- Centre jackknife fits on retained rows. Handle a zero first-stage
+  response in compatibility mode and leave genetic correlation undefined
+  at zero heritability. Validate sample sizes, block counts and M.
+- Make LD scores invariant to a shift of the covariate origin. A pooled
+  focal test with no variation now returns NaN. A group-fixed causal
+  variant contributes zero in that group. Retain inclusive window endpoints
+  and apply the same dense LD tolerance across layouts and backends.
+- Validate map coordinates, window sizes, group participation and simulated
+  AR(1) correlations. Keep heatmap labels aligned under either image origin.
+- Bind new genotype caches to VCF content, thinning and MAF. Exclude
+  constant columns from panel correlations. The report distinguishes the
+  historical 262-person AMR subset from the full 347-person panel.
+- Check rank in the three-intercept Z and Q regression and require positive
+  variances for correlations. Accounting for shared cohort deviations
+  changes one simulation target from 0.892 to 0.866. Archived runs remain
+  available with their original values.
+
+### Changed
+
+- Skip disjoint LD windows, reuse chromosome labels during validation and
+  select the serial bivariate jackknife when only one worker is available.
+- The Figure 4 CSV renames `correlation` to `estimate`. The numeric
+  `spread` and `spread_relative` fields use `spread_kind` for their labels.
+  `simulation_target` gives each panel b estimate its own benchmark.
+  The report, slides, notebook and guides describe the revised comparisons,
+  cohort assumptions and reproduction steps.
+- CI now tests the NumPy-only core at the dependency floors and exercises
+  the plotting extra on Python 3.13.
+
 ## [0.1.8] - 2026-12-17
 
 ### Changed

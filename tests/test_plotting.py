@@ -25,6 +25,11 @@ class PlottingSmokeTests(unittest.TestCase):
         import matplotlib.pyplot as plt
         plt.close("all")
 
+    def test_heatmap_origin_independent_of_style(self):
+        with matplotlib.rc_context({"image.origin": "lower"}):
+            ax = kappa_heatmap([[.5], [1]], ["a", "b"], ["c"])
+        self.assertEqual(ax.images[0].origin, "upper")
+
     def test_kappa_heatmap_annotates_grid(self):
         rng = np.random.default_rng(1)
         K = rng.uniform(0.6, 1.0, size=(3, 3))

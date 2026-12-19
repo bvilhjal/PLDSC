@@ -93,6 +93,7 @@ sys.path.insert(0, HERE)
 
 import pldsc  # noqa: E402
 from pldsc.genome import interpolate_cm  # noqa: E402
+from pldsc.ld import _check_positions, _window_bounds  # noqa: E402
 from pldsc.multiancestry import (  # noqa: E402
     cross_ancestry_ld_scores,
     meta_ld_scores,
@@ -192,16 +193,20 @@ def chrom_cm(chrom, pos):
 
 # ----------------------------------------------------------------- scoring
 
-def score_chromosome(panels, cm, maf_full, *, segment=SEGMENT):
+def score_chromosome(panels, cm, maf_full, *, segment=SEGMENT, scales=None):
     """cross_ancestry_ld_scores over exact-window segments of one chromosome."""
     reg = np.flatnonzero(maf_full >= MAF_REGRESSION)
+    cm, window = _check_positions(cm, panels[0].shape[1], WINDOW_CM)
     parts = []
     for s in range(0, reg.size, segment):
         chunk = reg[s:s + segment]
-        lo = int(np.searchsorted(cm, cm[chunk[0]] - WINDOW_CM, side="left"))
-        hi = int(np.searchsorted(cm, cm[chunk[-1]] + WINDOW_CM, side="right"))
+        # Test the same inclusive distance here and inside the kernel.
+        left, right = _window_bounds(cm, cm[chunk[[0, -1]]], window)
+        lo, hi = left[0], right[1]
+        sc = None if scales is None else [v[lo:hi] for v in scales]
         parts.append(cross_ancestry_ld_scores([P[:, lo:hi] for P in panels], cm[lo:hi],
-                                              window_cm=WINDOW_CM, regression=chunk - lo))
+                                              window_cm=WINDOW_CM, regression=chunk - lo,
+                                              effect_scales=sc))
     maf = np.stack([np.minimum(P[:, reg].mean(0) / 2.0, 1.0 - P[:, reg].mean(0) / 2.0)
                     for P in panels])
     return dict(scores=np.concatenate([p.scores for p in parts], axis=2),

@@ -10,14 +10,13 @@ estimator on well-identified inputs and is tested against `ldsc`'s own code
 the summary statistics, and optional Numba compilation speeds up the block
 jackknife.
 
-The package also holds our research on LD scores for structured and
-multi-ancestry GWAS. The report
-**[Which LD score matches a GWAS?](report/pldsc-report.pdf)** is the one
-report. Its twelve chapters connect ordinary LDSC to multi-ancestry
-meta-analysis, with simulations, the GBMI asthma application and the earlier
-work on mixed models, relatedness, enrichment, assortative mating and
-parental effects; its appendices hold the derivations, the record of every
-experiment and the directions we dropped. The API may still change before version 1.0.
+**[Which LD score matches a GWAS?](report/pldsc-report.pdf)** examines
+how reference choice affects the estimated heritability and how well the
+scores predict associations on held-out chromosomes. The report connects
+ordinary LDSC to multi-ancestry meta-analysis through simulations, 1000
+Genomes panels and the GBMI asthma study. The [report guide](report/README.md)
+links the derivations, experiment record and data behind each figure.
+The API may still change before version 1.0.
 
 ## Install and run
 
@@ -65,9 +64,10 @@ For real data, check four things before interpreting an estimate:
   the weights. For the published convention use `--ldsc-compat --m-snps 5961159`.
 - The command line refuses runs with fewer than 200,000 regression SNPs
   (`--min-snps`, `--allow-low-coverage`) and, when `--sumstats-build` is
-  given, a build that differs from the reference's. Without that option,
-  allelign 0.3 or later detects a GWAS on the other build during alignment,
-  lifts it over and records this in the alignment log.
+  given, a build that differs from the reference's. When builds are
+  undeclared, allelign 0.3 or later can retry alignment after lifting
+  coordinates to the reference build. Check the alignment log for
+  `liftover` and the match counts.
 - Check the sample-size source in the QC log, especially for case-control
   traits. PLDSC reads signed Z files, including ldsc `munge_sumstats` output,
   and converts COVID-HGI `all_inv_var_meta_effective` to balanced N. Refit
@@ -101,23 +101,31 @@ On 1000 Genomes chromosome 22, a 75% EUR, 25% AFR study with equal
 heritabilities and effect correlation 0.8 gives a predicted EUR-to-matched
 slope ratio of 0.750. This measures sensitivity to the chosen panels and
 assumptions. Only 1.98% of the matched score's variation remains after
-rescaling the European score. In the GBMI asthma prediction analysis we
-fixed all cross-ancestry correlations at 0.8 and assumed equal heritabilities.
-The estimated h² rose from 0.133 to 0.155. On 953,596 SNPs the pooled
-prediction error fell by 0.0007% (95% interval −0.020% to +0.022%), and the
-matched score did better on 13 of 22 chromosomes. In simulations with known
-LD, the power to tell the two scores apart rose from 12% at a 90:10 mix to
-99% at 50:50, holding total sample size fixed
+rescaling the European score.
+
+In GBMI asthma the balanced observed-scale h² rose from 0.133 to 0.156
+with the matched score when we used the estimated EUR–EAS correlation
+of 0.755 and set the others to 0.8 (Table 5). For prediction we fixed
+all correlations at 0.8, giving h² of 0.155 (Figure 2). Both analyses
+assumed equal heritabilities. On 953,596 SNPs, pooled prediction error
+fell by 0.0007% (95% interval −0.020% to +0.022%). The interval includes
+zero and the 0.0082% gain predicted by the fitted model.
+
+How often would a study detect signal beyond the EUR score? In simulations with known
+LD, a test of the matched score after adjusting for the EUR score had 12%
+power at a 90:10 mix and 99% at 50:50, holding total sample size fixed
 (report Section 6.1 and Chapter 10).
 
-A fixed-effect meta-analysis also reports Cochran's Q. In simulations on
-1000 Genomes LD, the pooled statistic and Q together recovered the
-cross-ancestry genetic covariance, at 1.7 times the standard deviation of the
-two-strata estimate for an 85% EUR study (2.0 times with the three stratum
-intercepts that allow for varying inverse-variance weights). In asthma this
-fit was close to the two-strata estimate under sample-size weights. Under
+A fixed-effect meta-analysis can also report Cochran's Q. In eleven
+simulation settings with exact LD scores, standardized effects and equal stratum
+intercepts, the pooled statistic and Q recovered the cross-ancestry genetic
+covariance to within 1.7%. At 85% EUR and genetic correlation 0.74, the SD
+was 1.7 times that of the two-strata estimate, or 2.0 times with three
+intercepts. The latter fit needs a full-rank design. On the 937,544 SNPs
+in the EUR–EAS asthma comparison, the pooled fit was close to the
+two-strata estimate under sample-size weights. Under
 inverse-variance weights it stayed 19% (1.6 SE) below it even with three
-intercepts, and we do not yet know why
+intercepts. The contribution of varying cohort weights remains uncertain
 (report Chapter 11).
 
 The Q analysis fits the two ancestry-specific heritabilities and their

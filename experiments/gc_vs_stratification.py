@@ -8,22 +8,22 @@ deflation divides every chi2 by lambda, while stratification ADDS to chi2.
 When both are present they can cancel in the intercept, and the deflation
 goes undetected.
 
-The PLDSC mechanism (raw_loading_control.py) says stratification along axis
-u_p does not add a constant: it enters E[chi2_j] through the SNP's own raw
-loading a_j = corr(x_j, u_p)^2. So a three-term regression
+We preserve the HWE scaling of this experiment. For a centred, HWE-scaled
+genotype x_j and unit PC u_p, the regressor a_j = (x_j.T @ u_p)^2 / N is
+corr(x_j, u_p)^2 times x_j.T @ x_j / N. We ask whether the regression
 
     chi2_j ~ 1 + ell_j + a_j
 
-should return intercept 1/lambda under GC (which scales all three terms) and
-push stratification into the a_j coefficient, where two-term LDSC
+recovers intercept 1/lambda under GC (which scales all three terms) and
+pushes stratification into the a_j coefficient, where two-term LDSC
 (chi2_j ~ 1 + ell_j) folds it into the intercept.
 
 Design: admixed cohort (pldsc.simulate), N=1200, 5 x 400 variants, 1 cM
 windows, h2=0.5, GWAS without PC adjustment, the cohort's own top axis as the
 loading (an ORACLE: real use would take loadings from an external panel,
 which attenuates them). 2 x 2 factorial: GC lambda in {1, 1.2} x
-stratification in {none, an environmental shift along u1 tuned so it adds
-~0.2 to mean chi2}. Both magnitudes are illustrative, not calibrated to a
+stratification in {none, an environmental shift along u1 tuned on 20 pilot draws
+to target a mean chi2 increase of 0.2}. Both magnitudes are illustrative, not calibrated to a
 real GWAS.
 
 Pre-stated rule: PASS if, in the GC+STRAT arm, the three-term intercept is
@@ -31,22 +31,12 @@ within 0.02 of 1/lambda = 0.833 while the two-term intercept is off by more
 than 0.05. Otherwise the ppb use of the raw loading is dropped from the
 strategy.
 
-Outcome (recorded in report Appendix D): the default run (4 x 100) FAILS
-that rule, -0.044 against a 0.02 tolerance -- but the tolerance was smaller
-than the design's own Monte Carlo SE (~0.023), and the GC arms are exact
-rescalings of the no-GC arms (dividing chi2 by lambda divides every OLS
-coefficient by lambda), so the miss is the no-GC arm's deviation from 1
-divided by lambda. The paired rows below (same phenotype draw with and
-without the shift) are the mechanistic evidence. `--realizations 12 --reps
-500` is the higher-precision DIAGNOSTIC rerun, run after the failure and
-labelled as such; it does not replace the pre-stated verdict.
-
-`--homogeneous-check` runs the post-failure diagnostic that localizes the
-miss: the same LD model with fst -> 0 (no structure at all), where ordinary
-two-term LDSC is the right model. Its intercept is also ~0.95, so the -4% is
-the toy LD model's baseline LDSC intercept bias (AR1 LD, rho = 0.9 per
-0.15 cM, extends well past the 1 cM window), not something the raw-loading
-term introduces.
+The default run (4 panels x 100 phenotypes) missed the three-term target
+by -0.044 (panel MCSE 0.022). Dividing chi2 by lambda divides every OLS
+coefficient by lambda. Report the paired effects before and after GC.
+The larger run (--realizations 12 --reps 500) and the near-homogeneous
+control (--homogeneous-check) are post-failure diagnostics. A similar
+miss in a control would suggest a baseline bias without isolating its cause.
 
 Run:  python experiments/gc_vs_stratification.py [--realizations R --reps K]
       python experiments/gc_vs_stratification.py --homogeneous-check
@@ -73,7 +63,7 @@ REALIZATIONS = 4
 REPS = 100
 H2 = 0.5
 LAMBDA_GC = 1.2
-STRAT_EXCESS = 0.2          # mean-chi2 excess the stratification adds (illustrative)
+STRAT_EXCESS = 0.2          # target increase in mean chi2 before GC
 
 
 def fit(X, y):
@@ -126,10 +116,15 @@ def one_realization(rng, reps):
     return arms, M, s_star, float(np.corrcoef(a, ell)[0, 1]), float(za.std())
 
 
+def panel_mcse(means):
+    """Phenotypes within a panel share genotypes and, in the main study, a tuned shift."""
+    return np.std(means, axis=0, ddof=1) / np.sqrt(len(means))
+
+
 def homogeneous_check(rng, realizations=8, reps=300):
     """Clean phenotypes only; fst ~ 0 vs 0.15; two- vs three-term intercept."""
     for fst in (1e-6, 0.15):
-        i2, i3 = [], []
+        panels = []
         for _ in range(realizations):
             G, chrom, pos = simulate_admixture(rng, CHROMS, N_INDIV, fst=fst, rho=0.9)
             Z = standardize(G)
@@ -142,6 +137,7 @@ def homogeneous_check(rng, realizations=8, reps=300):
             ell = annot_score(Xn, chrom, pos, WINDOW)
             two = np.column_stack([np.ones(M), ell])
             three = np.column_stack([np.ones(M), ell, a])
+            i2, i3 = [], []
             for _ in range(reps):
                 g = Z @ rng.normal(0.0, np.sqrt(H2 / M), M)
                 g -= g.mean()
@@ -153,9 +149,11 @@ def homogeneous_check(rng, realizations=8, reps=300):
                 chi2 = ((Z.T @ y / np.sqrt(N)) / y.std()) ** 2
                 i2.append(fit(two, chi2)[0])
                 i3.append(fit(three, chi2)[0])
-        i2, i3 = np.asarray(i2), np.asarray(i3)
-        print(f"fst={fst:g}: two-term intercept {i2.mean():.3f} (se {i2.std() / np.sqrt(len(i2)):.3f}), "
-              f"three-term intercept {i3.mean():.3f} (se {i3.std() / np.sqrt(len(i3)):.3f})")
+            panels.append((np.mean(i2), np.mean(i3)))
+        i2, i3 = np.mean(panels, axis=0)
+        se2, se3 = panel_mcse(panels)
+        print(f"fst={fst:g}: two-term intercept {i2:.3f} (panel MCSE {se2:.3f}), "
+              f"three-term intercept {i3:.3f} (panel MCSE {se3:.3f})")
 
 
 def main():
@@ -168,6 +166,8 @@ def main():
     if args.homogeneous_check:
         homogeneous_check(rng)
         return
+    if args.realizations < 2 or args.reps < 1:
+        ap.error("panel MCSE requires at least two realizations and one replicate per panel")
     acc = {}
     Ms, shifts, cors = [], [], []
     for _ in range(args.realizations):
@@ -176,12 +176,12 @@ def main():
         shifts.append(s_star)
         cors.append(cor)
         for k, v in arms.items():
-            acc.setdefault(k, []).extend(v)
-    n_tot = args.realizations * args.reps
+            acc.setdefault(k, []).append(np.mean(v, axis=0))
     print(f"N={N_INDIV}, M~{int(np.mean(Ms))}, {args.realizations} realizations x {args.reps} reps, "
           f"lambda_GC={LAMBDA_GC}, strat shift s*={np.mean(shifts):.3f} "
-          f"(adds {STRAT_EXCESS} to mean chi2), corr(a, ell)={np.mean(cors):+.3f}")
+          f"(target mean chi2 increase {STRAT_EXCESS}), corr(a, ell)={np.mean(cors):+.3f}")
     print(f"target intercept: 1.000 without GC, {1 / LAMBDA_GC:.3f} with GC\n")
+    print("Monte Carlo SEs use independent panel means.")
     hdr = (f"{'arm':12s} {'mean chi2':>9s} {'2-term int':>11s} {'(se)':>7s} "
            f"{'3-term int':>11s} {'(se)':>7s} {'b_a*mean(a)':>12s}")
     print(hdr)
@@ -190,17 +190,17 @@ def main():
     for (gc, st), rows in acc.items():
         r = np.asarray(rows)
         name = ("GC" if gc else "--") + "+" + ("STRAT" if st else "--")
-        se = r.std(axis=0) / np.sqrt(n_tot)
+        se = panel_mcse(r)
         print(f"{name:12s} {r[:, 3].mean():9.3f} {r[:, 0].mean():11.3f} {se[0]:7.3f} "
               f"{r[:, 1].mean():11.3f} {se[1]:7.3f} {r[:, 2].mean():12.3f}")
         verdict[(gc, st)] = r[:, :2].mean(axis=0)
     print("\npaired effect of the stratification shift (same draws; want 0 for a clean readout)")
     for gc in (False, True):
         d = np.asarray(acc[(gc, True)]) - np.asarray(acc[(gc, False)])
-        se = d.std(axis=0) / np.sqrt(n_tot)
+        se = panel_mcse(d)
         print(f"  {'GC' if gc else 'no GC'}: two-term intercept {d[:, 0].mean():+.3f} (se {se[0]:.3f}), "
               f"three-term intercept {d[:, 1].mean():+.4f} (se {se[1]:.4f}), "
-              f"loading term {d[:, 2].mean():+.3f}")
+              f"loading term {d[:, 2].mean():+.3f}, mean chi2 {d[:, 3].mean():+.3f} (se {se[3]:.3f})")
     two_int, three_int = verdict[(True, True)]
     target = 1 / LAMBDA_GC
     ok = abs(three_int - target) <= 0.02 and abs(two_int - target) > 0.05

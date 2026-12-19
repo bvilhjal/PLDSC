@@ -246,5 +246,24 @@ class ReadPlinkMapTests(unittest.TestCase):
         np.testing.assert_allclose(map_cm, [0.0, 0.010291])
 
 
+def test_map_and_window_domains():
+    import pytest
+    np.testing.assert_array_equal(windowed_scores(np.eye(2), [1, 1], 0), [1, 1])
+    for coord, width in [([1, np.nan], 0), ([1, 2], np.inf), ([1, 2], -1)]:
+        with pytest.raises(ValueError):
+            windowed_scores(np.eye(2), coord, width)
+    for bp, anchors, cm in [([np.inf], [1, 2], [0, 1]), ([1], [1, np.nan], [0, 1]),
+                            ([1], [1, 2], [np.nan, 1]), ([1], [1, 2], [1, 0])]:
+        with pytest.raises(ValueError):
+            interpolate_cm(bp, anchors, cm)
+
+
+def test_brute_requires_positive_integral_block():
+    import pytest
+    for block in (-1, 0, True, 1.5):
+        with pytest.raises(ValueError, match="block"):
+            brute_full_scores(np.eye(3), block)
+
+
 if __name__ == "__main__":
     unittest.main()

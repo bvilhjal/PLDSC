@@ -37,3 +37,14 @@ class AdmixtureFamilyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_ar1_checks_correlation_before_sampling():
+    rng = np.random.default_rng(1)
+    state = rng.bit_generator.state
+    for rho in [np.nan, np.inf, -1.01, 1.01]:
+        with np.testing.assert_raises_regex(ValueError, "rho"):
+            ar1_haps(rng, [.3, .7], rho)
+    assert rng.bit_generator.state == state
+    for rho in (-1., 1.):
+        assert ar1_haps(rng, [.3, .7], rho).shape == (1, 2)

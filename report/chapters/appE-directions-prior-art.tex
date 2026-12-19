@@ -1,10 +1,10 @@
 \chapter{Directions considered and their prior art}\label{app:directions}
 
-This appendix records the directions considered, what decided each and the prior art that bounded them (live plan: \href{../docs/STRATEGY.md}{\texttt{docs/STRATEGY.md}}).
+See the \href{../docs/STRATEGY.md}{current plan} for ongoing work.
 
 \section{E.1 Why the estimator line was archived}\label{e-estimator-line}
 
-We asked whether matching the LD score to the mixed model improves estimation of \(h^2\) under structure. In the simulation of Section D.5, scores within \(\pm2\) cM adjusted for two LOCO PCs recovered the baseline slope at \(F_{ST}=0.15\). The real-panel comparison in Section D.15 (B3) measures a different quantity. With the chromosome 22 GRM in the full panel, projecting two PCs reproduced 93.0\% of the reduction in mean score under \(P_c\) over all chromosome 22 pairs, but only 43.8\% within \(\pm250\) kb. These comparisons alone cannot establish how the fitted slopes change. Chapters 2--6 examine the choice of LD reference.
+In simulation, adjusting LD for two LOCO PCs recovered the baseline slope at \(F_{ST}=0.15\) within \(\pm2\) cM (Section D.5). In the full chromosome 22 panel with a same-chromosome GRM, projecting out two PCs reproduced 93.0\% of the mean score reduction under \(P_c\) over all pairs but only 43.8\% within \(\pm250\) kb (B3, Section D.15). Those reductions alone cannot establish a slope change.
 
 \section{E.2 Four directions and their gates}\label{e-four-directions}
 
@@ -16,8 +16,8 @@ Direction & Outcome \\
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-D1. (a) Whether stratification leaks into the S-LDSC enrichment \(\tau_C\) of ancestry-correlated annotations, and (b) whether adding the raw loading fixes it & Survives, narrowed: with squared PC correlations, only background selection (0.281) and MAF-adjusted LLD\_AFR (0.104) of 96 baseline-LD v2.2 annotations exceeded 0.10; predicted allele age reached 0.066 (Section D.21). Test (b) was not run at scale. \\
-D2. Can LD-panel relatedness shift the intercept? & The 14 December 2026 rerun gave PC-adjusted dimension ratios of 0.80 (EUR), 0.86 (AFR), 0.88 (AMR) and 0.55 (full). On chr22 the absolute intercept shift was 0.005--0.007 at an imposed slope of 0.05 and 0.033--0.044 at 0.3 (Sections D.19--D.20). We retained the intercept caveat. \\
+D1. Do ancestry-correlated annotations show false enrichment? Does adjusting for the raw loading help? & Two of 96 annotations had loading correlations above 0.10 (Table 7). Testing false enrichment at scale remains open (Section D.21). \\
+D2. Can LD-panel relatedness shift the intercept? & PC-adjusted dimension ratios were 0.80 (EUR), 0.86 (AFR), 0.88 (AMR subset of 262 from CLM, MXL and PUR) and 0.55 (full). Imposed slopes of 0.05 and 0.3 gave absolute shifts of 0.005--0.007 and 0.033--0.044 (Sections D.19--D.20). \\
 D3. Auditing EUR-panel LD scores on multi-ancestry data & Became Chapters 2--6. \\
 D4. The minimal anchor identifying mate choice or nurture (Appendix C.15) & Not pursued: high prior-art risk (Border 2022, Kong 2018, Young 2018, DONUTS, DGREML). \\
 \end{longtable}
@@ -27,9 +27,9 @@ D4. The minimal anchor identifying mate choice or nurture (Appendix C.15) & Not 
 The note \emph{When does population structure actually break LDSC?} was stopped on 25 September 2026; its pooled-analysis case became Section B.5.
 
 \begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
-\caption{\textbf{Table E.2. The note's answer: two nuisances acting on two moments.}}\tabularnewline
+\caption{\textbf{Table E.2. Panel properties and their potential effects on LDSC.}}\tabularnewline
 \toprule\noalign{}
-Nuisance & Magnitude & Moment & Remedy \\
+Nuisance & Magnitude & At risk & Remedy \\
 \midrule\noalign{}
 \endhead
 \bottomrule\noalign{}
@@ -38,13 +38,13 @@ Panel relatedness & Up to 18.9 LD-score units at 2,000 SNPs (16-sibling design) 
 Population structure & Rotating LOCO, \(\pm1\) cM, chromosomes 10, 21 and 22. Share of mean score \(-0.1\)\% in EUR and 31.1\% in the full panel & Slope & Check PC adjustment in the study design (Section D.5) \\
 \end{longtable}
 
-For the full panel, the LOCO arm of B2 used chromosomes 21 and 10 to build the GRM and gave a 19.5\% share on chromosome 22 within \(\pm250\) kb. The rotating analysis in Table E.2 also changed the target set and thinned the GRM variants further (Section D.17). We cannot attribute the difference to window width alone.
+The LOCO arm of B2 gave a 19.5\% reduction on chr22 within \(\pm250\) kb. The rotating analysis changed target SNPs and GRM thinning as well as window width (D.17).
 
-The survey measured changes in LD scores. It did not estimate how much GWAS inflation they explain or whether they change a published conclusion. The pilot (Section D.14) and B1, B3--B6 (Section D.15) used the target chromosome for the GRM. B2 compared this choice with LOCO. Only B2's LOCO arm and the rotating analysis excluded the target chromosome from the GRM.
+Only these two analyses excluded the target chromosome from the GRM. The survey measured scores. How far they explain GWAS inflation remains open.
 
 \section{E.4 Prior art for the estimator line}\label{e-prior-art}
 
-A prior-art sweep on 19 July 2026 found all four claims of the theory note overclaimed as novel contributions (Table E.3). As an organizing map with two thin technical results, the note cleared the bar for a clarifying note, which was not written.
+Our review on 19 July 2026 found precedents for all four proposals.
 
 \begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.53\linewidth}@{}}
 \caption{\textbf{Table E.3. The theory note's claims against prior art.}}\tabularnewline
@@ -55,9 +55,9 @@ Claim & Verdict & Closest prior art \\
 \bottomrule\noalign{}
 \endlastfoot
 Spectral LD-score identity as an organizing device (Appendix C.14) & Partial & \href{https://doi.org/10.1101/211821}{de Vlaming et al. 2017} (GRM-PC view); \href{https://doi.org/10.1016/j.ajhg.2022.03.013}{LDER} (spectral LDSC) \\
-Cov-LDSC, WhiLD, the PC score and \(P_c\) as one ladder & Partial; premise falsified & \href{https://doi.org/10.1038/hdy.2011.73}{Mangin et al. 2012} (already GLS-whitened); \href{https://doi.org/10.1214/17-AOAS1052}{MQS} (unified estimators) \\
+Cov-LDSC, WhiLD, the PC score and \(P_c\) as nested adjustments & Distinct targets & \href{https://doi.org/10.1038/hdy.2011.73}{Mangin et al. 2012} (already GLS-whitened); \href{https://doi.org/10.1214/17-AOAS1052}{MQS} (unified estimators) \\
 LD corrections co-attenuate real ancestry-aligned \(h^2\) & Occupied & \href{https://doi.org/10.1093/genetics/iyaf100}{Huang et al. 2025} (cov-LDSC, GREML, HE); \href{https://doi.org/10.1073/pnas.2525790123}{Sotoudeh et al. 2026} (first moment) \\
-LD in the \(P_c\) metric of a LOCO mixed model & Partial & Not in print, but Mangin 2012 pre-empts the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} generic GLS-LDSC \\
+LD in the \(P_c\) metric of a LOCO mixed model & Partial & Mangin 2012 for the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} for GLS regression \\
 \end{longtable}
 
-We applied Mangin's GLS operator to LD scores with a LOCO covariance. In the \(\pm2\) cM simulation of Section D.5, the matched score and two-PC adjustment gave similar slope ratios at \(F_{ST}=0.15\). The single-regressor aliasing identity for the marginal second moment has Huang 2025's result as a corollary. The sweep also credited \href{https://doi.org/10.1038/s41437-017-0023-4}{Mathew et al.\ 2018} and Ma and Dicker 2019; \href{https://doi.org/10.1093/genetics/iyaf009}{Bercovich et al.\ 2025} did not change the verdict. Multi-ancestry prior art is in Section B.8.
+We applied Mangin's GLS operator to LD scores with a LOCO covariance. The review also considered \href{https://doi.org/10.1038/s41437-017-0023-4}{Mathew et al.\ 2018} and \href{https://arxiv.org/abs/1901.02936}{Ma and Dicker 2019}. See also \href{https://doi.org/10.1093/genetics/iyaf009}{Bercovich et al.\ 2025} and Section B.8 for multi-ancestry work.

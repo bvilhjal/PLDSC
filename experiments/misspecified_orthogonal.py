@@ -1,28 +1,14 @@
-"""Orthogonal misspecification: a true-covariance axis ABSENT from the GRM.
+"""Mean null chi2 under batch effects, GRM thinning and a shared environment.
 
-misspecified_background.py tested sparse and directional off-chromosome
-backgrounds and found the oracle intercept robust (<1% movement) -- but both
-misspecifications live mostly in the low-rank structure subspace P_c already
-whitens. The harder case it explicitly flagged as untested: a true-covariance
-axis that is ABSENT from (orthogonal to) the GRM used to build V_c. That is the
-case where V_c^{-1} does not down-weight the offending direction and the P2
-identity has nothing to say.
-
-Three arms (exact, no Monte Carlo; null-target-chromosome intercept =
-mean_j null_inflation(P_assumed, X, V_true); 6 realizations):
-
-  (a) BATCH axis orthogonal to ancestry: V_true = V_c + v u u^T with u a
-      centered within-population batch indicator (shared microenvironment).
-      By construction u has ~zero loading on K's structure axes -- verified
-      numerically (projection onto the top-10 eigenvectors of K is printed).
-  (b) PRUNED-GRM estimation error: P_c built from sigma_g2 K_pruned + sigma_e2 I
-      with K_pruned from every 10th off-chromosome SNP (standard LD-thinning
-      practice); truth uses K_full. This is not an exotic axis but the
-      realistic way a covariance component ends up "absent from the GRM".
-  (c) FAMILY-SHARED ENVIRONMENT + pruned GRM: on an admixed sibship cohort,
-      V_true = sigma_g2 K_full + sigma_e2 I + v E_fam (block-diagonal sibship
-      covariance); P_c built from the pruned GRM, which captures the family
-      axes only weakly. Within-arm oracle (P_c from V_true) must return 1.000.
+For six panels per setting, average the SNP-specific null means from M15.
+(a) Add variance along a unit batch indicator balanced within populations.
+    Its squared projection on the first ten GRM PCs measures how much of
+    the batch direction those PCs capture.
+(b) Build P_c using every tenth off-chromosome SNP. The true covariance
+    uses the full GRM.
+(c) In admixed sibships, add a family-shared environmental covariance
+    v E_fam to the true covariance. Compare the full and thinned GRMs
+    with the oracle based on the true covariance.
 
 Run:  python experiments/misspecified_orthogonal.py
 """
@@ -69,12 +55,12 @@ def simulate(rng):
     return G[:, keep], chrom[keep]
 
 
-def intercept(P, Xc, V_true):
+def mean_null_chi2(P, Xc, V_true):
     return float(np.mean(null_inflation(P, Xc, V_true)))
 
 
 def main():
-    print("Orthogonal misspecification: axes absent from the GRM")
+    print("Mean null chi2 under covariance misspecification")
     print(f"seed={SEED} bitgen=PCG64  reps={REPS}  sigma_g2={SG2} sigma_e2={SE2}")
 
     # ---- arms (a) and (b): discrete multipop cohort -------------------------
@@ -92,7 +78,7 @@ def main():
         Vc = SG2 * K_full + SE2 * np.eye(n)
         one = np.ones((n, 1))
 
-        # (a) batch axis: random half within each population, centered
+        # (a) batch axis: first half within each population, centered
         batch = np.zeros(n)
         for g in range(N_POPS):
             lo = g * N_POP
@@ -100,29 +86,28 @@ def main():
         u = batch - batch.mean()
         u = u / np.linalg.norm(u)
         w, U = np.linalg.eigh(K_full)
-        proj = float(np.sum((U[:, -10:].T @ u) ** 2))   # ||proj of u onto top10||
+        proj = float(np.sum((U[:, -10:].T @ u) ** 2))
         proj_report.append(proj)
         P = residual_precision(Vc, one)
         for v in V_SWING:
             V_true = Vc + v * SE2 * np.outer(u, u)
-            a_rows[v].append(intercept(P, Xc, V_true))
+            a_rows[v].append(mean_null_chi2(P, Xc, V_true))
 
         # (b) pruned GRM
         Zpr = Zoff[:, ::PRUNE]
         K_pr = (Zpr @ Zpr.T) / Zpr.shape[1]
         P_pr = residual_precision(SG2 * K_pr + SE2 * np.eye(n), one)
-        b_rows.append(intercept(P_pr, Xc, Vc))
+        b_rows.append(mean_null_chi2(P_pr, Xc, Vc))
 
-    print("\n(a) BATCH axis (shared microenvironment), projection of u onto the")
-    print(f"    top-10 GRM eigenvectors = {np.mean(proj_report):.4f} "
-          "(~0 => axis absent from the GRM)")
+    print("\n(a) BATCH axis (shared microenvironment), squared projection of u onto the")
+    print(f"    top-10 GRM eigenvectors = {np.mean(proj_report):.4f}")
     print("    v/sigma_e2:      " + "  ".join(f"{v:<8g}" for v in V_SWING))
-    print("    mean intercept:  " + "  ".join(f"{np.mean(a_rows[v]):<8.3f}"
+    print("    mean null chi2:  " + "  ".join(f"{np.mean(a_rows[v]):<8.3f}"
                                                for v in V_SWING))
 
     print("\n(b) PRUNED-GRM estimation error (K from every "
           f"{PRUNE}th off-chr SNP; truth uses the full GRM):")
-    print(f"    mean intercept:  {np.mean(b_rows):.3f}   (control with full GRM"
+    print(f"    mean null chi2:  {np.mean(b_rows):.3f}   (control with full GRM"
           " would be 1.000)")
 
     # ---- arm (c): admixed sibships + family-shared environment --------------
@@ -152,9 +137,9 @@ def main():
         P_full = residual_precision(Vc, one)
         for v in V_SWING:
             V_true = Vc + v * SE2 * E_fam
-            c_oracle.append(intercept(residual_precision(V_true, one), Xc, V_true))
-            c_full[v].append(intercept(P_full, Xc, V_true))
-            c_pruned[v].append(intercept(P_pr, Xc, V_true))
+            c_oracle.append(mean_null_chi2(residual_precision(V_true, one), Xc, V_true))
+            c_full[v].append(mean_null_chi2(P_full, Xc, V_true))
+            c_pruned[v].append(mean_null_chi2(P_pr, Xc, V_true))
 
     print("\n(c) FAMILY-SHARED environment on admixed sibships (100 sibships x4):")
     print(f"    oracle (P_c from V_true):            {np.mean(c_oracle):.3f}"
@@ -165,11 +150,7 @@ def main():
     print("    pruned GRM:      " + "  ".join(f"{np.mean(c_pruned[v]):<8.3f}"
                                                for v in V_SWING))
 
-    print("\n" + "=" * 74)
-    print("Read: (a) tests an axis orthogonal to the ancestry subspace; (b),(c)")
-    print("test the realistic route to 'absent from the GRM' -- thinning the SNPs")
-    print("the GRM is built from. Compare with misspecified_background.py, where")
-    print("in-subspace misspecification moved the intercept <1%.")
+    print("Equation M15 depends on covariance errors along tested score directions.")
 
 
 if __name__ == "__main__":

@@ -8,12 +8,9 @@ and D2 collapses to a one-paragraph caveat; if a standard panel shows a
 materially inflated unlinked-pair r^2 noise floor, the "LDSC intercept is not a
 clean confounding barometer on related in-sample panels" claim is alive.
 
-Panels: 1000G EUR, AFR, AMR, FULL (real, this script), plus simulated full-sib
-panels as positive controls (calibrated against
-experiments/relatedness_effective_df.py, which reported N_eff 399 -> 84 for a
-16-sib design). UKB-unrelated is omitted: it is unrelated *by construction*
-(KING kinship < 0.0442), so its ratio is ~1 by definition of the panel, not by
-measurement.
+Panels: 1000G EUR, AFR, the historical AMR subset (CLM, MXL and PUR,
+262 people) and all 2,504 people. Simulated full siblings serve as a
+positive control (seed 20260811). We did not measure UK Biobank panels.
 
 Two estimation notes, learned from a first pass of this script:
 
@@ -87,7 +84,7 @@ def panel_report(name: str, G: np.ndarray) -> dict:
         naive = n - Q.shape[1]  # residual dimension, one above the correction denominator
         ratio = n_eff / naive
         # Excess unlinked-pair noise floor accumulated over a window of
-        # S_WINDOW SNPs, in LD-score units (typical LDSC intercepts ~1.0-1.1).
+        # S_WINDOW SNPs, in LD-score units. See D.20 for intercept shifts.
         excess = (S_WINDOW - 1) * (naive / n_eff - 1) / (naive - 1)
         Am = 0.5 * (Aa + Ab)
         off = Am[np.triu_indices(n, k=1)]
@@ -113,6 +110,7 @@ def main():
     pop, superpop = bench.load_panel()
     masks = bench.cohort_masks(samples, pop, superpop)
     verdicts = {}
+    print("  AMR subset includes CLM, MXL and PUR only.")
     for cname in ("EUR", "AFR", "AMR", "FULL"):
         verdicts[cname] = panel_report(cname, G[masks[cname]])
 
@@ -143,9 +141,8 @@ def main():
         worst = min(real, key=real.get)
         excess = verdicts[worst][f"{K_PC} PCs"][1]
         print(f"VERDICT: {worst} departs from 1 (PC-adjusted ratio "
-              f"{real[worst]:.4f}, window excess {excess:.3f} LD-score units); "
-              "judge against typical intercepts (~1.0-1.1) and their SEs "
-              "before declaring D2 alive.")
+              f"{real[worst]:.4f}, window excess {excess:.3f} LD-score units). "
+              "The intercept shift depends on the slope (report Section D.20).")
     print(f"\nTotal runtime {time.time() - t0:.0f}s")
 
 

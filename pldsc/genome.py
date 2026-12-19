@@ -34,7 +34,8 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .ld import _windowed_squared_scores
+from ._common import _as_float_array, _integer_at_least, reject_masked
+from .ld import _check_positions, _windowed_squared_scores
 
 FloatMatrix = NDArray[np.float64]
 FloatVector = NDArray[np.float64]
@@ -49,7 +50,7 @@ def standardize(genotypes: ArrayLike) -> FloatMatrix:
     ``p_j = mean(g_j) / 2``. Monomorphic columns (zero variance) are left
     centered-only to avoid division by zero; callers should mask them out.
     """
-    G = np.asarray(genotypes, dtype=np.float64)
+    G = _as_float_array("genotypes", genotypes)
     if G.ndim != 2:
         raise ValueError("genotypes must be a 2-D samples-by-variants matrix")
     p = G.mean(axis=0) / 2.0
@@ -65,7 +66,7 @@ def unit_columns(X: ArrayLike) -> tuple[FloatMatrix, NDArray[np.bool_]]:
     unchanged (norm forced to 1) so downstream code can exclude them. Squared
     correlations are then plain column dot products.
     """
-    X = np.asarray(X, dtype=np.float64)
+    X = _as_float_array("X", X)
     norms = np.linalg.norm(X, axis=0)
     tol = np.finfo(np.float64).eps * max(X.shape) * max(float(norms.max()), 1.0)
     dead = norms <= tol
@@ -81,7 +82,7 @@ def grm_eigh(X: ArrayLike) -> tuple[FloatVector, FloatMatrix]:
     ``numpy.linalg.eigh`` (eigenvalues ascending, so the leading structure axes
     are the last columns of ``U``).
     """
-    X = np.asarray(X, dtype=np.float64)
+    X = _as_float_array("X", X)
     K = (X @ X.T) / X.shape[1]
     return np.linalg.eigh(K)
 
@@ -94,8 +95,9 @@ def pc_operator(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
     intercept-only design). To compute correlations, use :func:`pc_whitener` on
     the genotypes before normalizing their columns.
     """
-    w = np.asarray(w, dtype=np.float64)
-    U = np.asarray(U, dtype=np.float64)
+    w = _as_float_array("w", w)
+    U = _as_float_array("U", U)
+    reject_masked("h2", h2)
     if not 0.0 < h2 < 1.0:
         raise ValueError("h2 must lie strictly between 0 and 1")
     d = 1.0 / (h2 * w + (1.0 - h2))
@@ -107,11 +109,15 @@ def pc_operator(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
 def pc_whitener(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
     """Return a factor A with A.T @ A = P_c for the intercept-only model.
 
-    Whiten in the GRM eigenbasis, then project out the whitened intercept.
+    For GRM eigenvalues ``w`` and eigenvectors ``U`` from :func:`grm_eigh`,
+    use ``V = h2 K + (1 - h2) I``, with ``0 < h2 < 1``. The returned N by N
+    factor whitens in the eigenbasis and projects out the whitened intercept.
+    See :func:`pc_operator` for the corresponding residual precision.
     Unit columns of A @ X give the D1 correlations by ordinary dot products.
     """
-    w = np.asarray(w, dtype=np.float64)
-    U = np.asarray(U, dtype=np.float64)
+    w = _as_float_array("w", w)
+    U = _as_float_array("U", U)
+    reject_masked("h2", h2)
     if not 0.0 < h2 < 1.0:
         raise ValueError("h2 must lie strictly between 0 and 1")
     A = U.T / np.sqrt(h2 * w[:, None] + (1.0 - h2))
@@ -122,8 +128,9 @@ def pc_whitener(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
 
 def hard_projection(X: ArrayLike, U: ArrayLike, k: int) -> FloatMatrix:
     """cov-LDSC-style residualization off the top-``k`` GRM eigenvectors."""
-    X = np.asarray(X, dtype=np.float64)
-    U = np.asarray(U, dtype=np.float64)
+    X = _as_float_array("X", X)
+    U = _as_float_array("U", U)
+    reject_masked("k", k)
     if k <= 0:
         return X.copy()
     Uk = U[:, ::-1][:, :k]
@@ -139,7 +146,8 @@ def brute_full_scores(Xn: ArrayLike, block: int = 1000) -> FloatVector:
     used only to *validate* :func:`spectral_full_scores` on small inputs, and as
     the definition the spectral form must reproduce.
     """
-    Xn = np.asarray(Xn, dtype=np.float64)
+    Xn = _as_float_array("Xn", Xn)
+    block = _integer_at_least("block", block, 1)
     M = Xn.shape[1]
     out = np.empty(M)
     for lo in range(0, M, block):
@@ -160,7 +168,7 @@ def spectral_full_scores(Xn: ArrayLike) -> FloatVector:
     scales to millions of SNPs where :func:`brute_full_scores` cannot. The two
     agree to floating-point tolerance (see ``tests/test_genome.py``).
     """
-    Xn = np.asarray(Xn, dtype=np.float64)
+    Xn = _as_float_array("Xn", Xn)
     # score_j = ||Xtilde^T xtilde_j||^2 = xtilde_j^T (Xn Xn^T) xtilde_j.
     # The sample Gram and its product with Xn take O(N^2 + N M) scratch
     # space. Computing all column-wise quadratic forms takes O(M N^2) time.
@@ -187,13 +195,9 @@ def windowed_scores(
     both effects are roundoff-level, and the spectral identity validation
     depends on this staying the raw quadratic form.
     """
-    Xn = np.asarray(Xn, dtype=np.float64)
-    coord = np.asarray(coord, dtype=np.float64)
-    M = Xn.shape[1]
-    if coord.shape != (M,):
-        raise ValueError("coord must have one value per variant")
-    if np.any(np.diff(coord) < 0):
-        raise ValueError("coord must be nondecreasing")
+    Xn = _as_float_array("Xn", Xn)
+    reject_masked("include_self", include_self)
+    coord, window = _check_positions(coord, Xn.shape[1], window)
     return _windowed_squared_scores(Xn, coord, window, include_self=include_self)
 
 
@@ -206,8 +210,8 @@ def structure_share(ordinary: ArrayLike, whitened: ArrayLike) -> float:
     a fraction (not a percent). Both inputs are per-SNP LD scores on the same
     variant set (ordinary standardized vs operator-whitened).
     """
-    ordinary = np.asarray(ordinary, dtype=np.float64)
-    whitened = np.asarray(whitened, dtype=np.float64)
+    ordinary = _as_float_array("ordinary", ordinary)
+    whitened = _as_float_array("whitened", whitened)
     if ordinary.shape != whitened.shape:
         raise ValueError("ordinary and whitened must have the same length")
     fo = ordinary.mean()
@@ -237,9 +241,13 @@ def read_plink_genetic_map(path: str) -> tuple[FloatVector, FloatVector]:
             bp_list.append(float(parts[3]))
     bp = np.asarray(bp_list, dtype=np.float64)
     cm = np.asarray(cm_list, dtype=np.float64)
+    if bp.size == 0 or not np.all(np.isfinite(bp)) or not np.all(np.isfinite(cm)):
+        raise ValueError("genetic map needs finite bp and cM coordinates")
     order = np.argsort(bp, kind="stable")
     bp, cm = bp[order], cm[order]
     keep = np.concatenate(([True], np.diff(bp) > 0))
+    if np.any(np.diff(cm[keep]) < 0):
+        raise ValueError("genetic map cM positions must be nondecreasing")
     return bp[keep], cm[keep]
 
 
@@ -254,13 +262,17 @@ def interpolate_cm(
     extrapolated (constant-rate shoulders), never clamped flat, so distinct SNPs
     beyond the last map marker keep distinct cM and windows stay well defined.
     """
-    bp = np.asarray(bp, dtype=np.float64)
-    map_bp = np.asarray(map_bp, dtype=np.float64)
-    map_cm = np.asarray(map_cm, dtype=np.float64)
+    bp = _as_float_array("bp", bp)
+    map_bp = _as_float_array("map_bp", map_bp)
+    map_cm = _as_float_array("map_cm", map_cm)
     if map_bp.ndim != 1 or map_bp.shape != map_cm.shape:
         raise ValueError("map_bp and map_cm must be 1-D and the same length")
     if map_bp.size < 2:
         raise ValueError("genetic map needs at least two markers")
+    if not all(np.all(np.isfinite(v)) for v in (bp, map_bp, map_cm)):
+        raise ValueError("physical and genetic coordinates must be finite")
+    if np.any(np.diff(map_cm) < 0):
+        raise ValueError("map_cm must be nondecreasing")
     if np.any(np.diff(map_bp) <= 0):
         raise ValueError("map_bp must be strictly increasing")
 

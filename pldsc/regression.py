@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._common import _as_float_array, _integer_at_least, reject_masked
 from .ldsc import _wls
 
 Float = NDArray[np.float64]
@@ -77,7 +78,7 @@ def ld_score_regression(
         if both are given. The preliminary weights are not recomputed inside
         delete-block replicates.
     n_blocks
-        Number of contiguous array-order jackknife blocks (capped at the number
+        Number of contiguous array-order jackknife blocks (at least two, capped at the number
         of points). Input genomic order is assumed and is not checked.
 
     Returns
@@ -85,8 +86,10 @@ def ld_score_regression(
     RegressionResult
         Point estimates and delete-a-block jackknife standard errors.
     """
-    chi2 = np.asarray(chi2, dtype=np.float64)
-    ld = np.asarray(ldscore, dtype=np.float64)
+    reject_masked("two_step", two_step)
+    n_blocks = _integer_at_least("n_blocks", n_blocks, 2)
+    chi2 = _as_float_array("chi2", chi2)
+    ld = _as_float_array("ldscore", ldscore)
     if chi2.ndim != 1 or chi2.shape != ld.shape:
         raise ValueError("chi2 and ldscore must be 1-D arrays of equal length")
     if not np.all(np.isfinite(chi2)) or not np.all(np.isfinite(ld)):
@@ -99,7 +102,7 @@ def ld_score_regression(
         w = np.ones(n)
         tag = "ols"
     else:
-        w = np.asarray(weights, dtype=np.float64)
+        w = _as_float_array("weights", weights)
         if w.shape != chi2.shape:
             raise ValueError("weights must match chi2 shape")
         if not np.all(np.isfinite(w)):
@@ -115,7 +118,7 @@ def ld_score_regression(
 
     beta = _wls_beta(ld, chi2, w)
 
-    nb = int(min(n_blocks, n))
+    nb = min(n_blocks, n)
     blocks = np.array_split(np.arange(n), nb)
     ests = np.empty((nb, 2))
     for i, blk in enumerate(blocks):

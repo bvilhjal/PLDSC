@@ -164,7 +164,8 @@ class TheoremTests(unittest.TestCase):
         self.N = np.array([150.0, 60.0])
 
     def test_meta_moment_equals_brute_force_covariance(self):
-        tau = np.array([[1.0, 0.7], [0.7, 1.0]]) * 0.5 / self.m     # rho = 0.7, h2 = 0.5
+        # Unequal heritabilities test the geometric-mean covariance factor.
+        tau = np.array([[.5, .7 * np.sqrt(.5 * .3)], [.7 * np.sqrt(.5 * .3), .3]]) / self.m
         Xs = [_std(g) for g in self.G]
         # Cov(z_aj, z_bj) for genotype-fixed GWAS in each ancestry (independent samples).
         cov = np.zeros((2, 2, self.m))
@@ -184,7 +185,7 @@ class TheoremTests(unittest.TestCase):
                 w = self.N[:, None] * np.stack([g.var(0) for g in self.G])
                 c = np.sqrt(w / w.sum(0))
             brute = np.einsum("aj,bj,abj->j", c, c, cov)
-            L = meta_ld_scores(s, om, rho=[[1, 0.7], [0.7, 1]])
+            L = meta_ld_scores(s, om, rho=[[1, 0.7], [0.7, 1]], h2_ratio=[1., .3 / .5])
             np.testing.assert_allclose(n_tot * 0.5 / self.m * L, brute, rtol=1e-10)
 
     def test_pooled_with_group_indicators_equals_ivw_meta(self):
@@ -217,6 +218,15 @@ class ReferenceBiasTests(unittest.TestCase):
         b = single_reference_bias(R, R, weights=np.linspace(1, 2, 50))
         self.assertAlmostEqual(b.kappa, 1.0)
         self.assertAlmostEqual(b.offset, 0.0)
+
+    def test_unequal_weights_match_direct_solve(self):
+        ref = np.array([1., 2., 4., 8.])
+        true = np.array([.7, 1., 2., 6.])
+        w = np.array([1., 2., 7., .1])
+        design = np.column_stack((ref, np.ones_like(ref)))
+        expected = np.linalg.lstsq(design * np.sqrt(w[:, None]), true * np.sqrt(w), rcond=None)[0]
+        fit = single_reference_bias(true, ref, weights=w)
+        np.testing.assert_allclose([fit.kappa, fit.offset], expected, atol=1e-14)
 
     def test_sample_sizes_scale_both_regressors(self):
         R = np.linspace(1, 9, 50)

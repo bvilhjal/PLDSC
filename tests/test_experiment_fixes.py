@@ -1,4 +1,4 @@
-"""Regressions for the experiment-driver fixes of the 2026-12-17 review (X3-X7, X10, X12, L3, R8-R10)."""
+"""Regressions for the experiment-driver fixes of 17 and 19 December 2026."""
 from pathlib import Path
 import sys
 import inspect
@@ -171,3 +171,54 @@ def test_R10_not_necessary():
     O = np.eye(2)+np.linalg.inv(S)@D@np.linalg.inv(S)
     assert np.linalg.eigvalsh(O).min()>0 and not np.allclose(O,np.eye(2))
     np.testing.assert_allclose(np.diag(S@O@S),np.diag(S@S))
+
+
+def test_pc_magnitude_is_invariant_to_panel_signs(monkeypatch, capsys):
+    import detect_pc_inflation as scan
+
+    def summary(signs):
+        it = iter(signs * 3)
+        monkeypatch.setattr(scan, "run", lambda rng, key: (np.full(6, next(it)), np.ones(6)))
+        scan.main()
+        return capsys.readouterr().out
+
+    assert summary([3, -3, 3] * 5) == summary([3] * 15)
+
+
+def test_cohort_targets_require_sample_variation():
+    from realdata_genome_loco import cohort_common
+
+    # The first column has MAF 0.5 but zero variance within this cohort.
+    G = np.array([[1, 0, 0], [1, 1, 0], [1, 2, 0], [0, 1, 1]])
+    x, pos = cohort_common(G, np.arange(4) < 3, np.arange(3))
+    np.testing.assert_array_equal(pos, [1])
+    np.testing.assert_array_equal(x, G[:3, 1:2])
+
+
+def test_gc_paired_mcse_uses_independent_panels(monkeypatch, capsys):
+    import gc_vs_stratification as gc
+
+    panels = iter([1., 5.])
+    def realization(rng, reps):
+        shift = next(panels)
+        arms = {(g, s): [(shift * s, -shift * s, 0., 0.)] * reps
+                for g in (False, True) for s in (False, True)}
+        return arms, 100, 1., 0., 0.
+
+    monkeypatch.setattr(gc, "one_realization", realization)
+    monkeypatch.setattr(sys, "argv", ["gc", "--realizations", "2", "--reps", "4"])
+    gc.main()
+    # Panel differences 1 and 5 give mean 3 and MCSE 2, regardless of rep count.
+    assert "two-term intercept +3.000 (se 2.000)" in capsys.readouterr().out
+
+
+def test_loco_reports_both_amr_panels():
+    from realdata_1000g_benchmarks import cohort_masks
+    from realdata_genome_loco import COHORTS
+
+    pop = dict(a="CLM", b="MXL", c="PEL", d="PUR", e="FIN")
+    groups = {i: "EUR" if i == "e" else "AMR" for i in pop}
+    masks = cohort_masks(list(pop), pop, groups)
+    assert {"AMR", "AMRall"} <= set(COHORTS)
+    np.testing.assert_array_equal(masks["AMR"], [True, True, False, True, False])
+    np.testing.assert_array_equal(masks["AMRall"], [True, True, True, True, False])

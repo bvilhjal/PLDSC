@@ -1,5 +1,5 @@
 \chapter{From one chromosome to 22 autosomes}\label{5-from-one-chromosome-to-22-autosomes}
-A second protocol used the bigsnpr set of 2,490 people, with roughly 1.66 million common reference variants, and retained 1,190,723 EUR-common regression SNPs outside the MHC on the 22 autosomes. Table 3 compares the protocols at the original rule cell. The weighted columns use simplified LDSC weights, which downweight high-LD and high-expected-\(\chi^2\) SNPs; standard errors describe variation across 200 genomic blocks, conditional on the panel.
+The bigsnpr panel included 2,490 people and roughly 1.66 million common reference variants. We regressed on 1,190,723 EUR-common SNPs outside the MHC. Table 3 compares this protocol with the original chr22 analysis. Simplified LDSC weights downweight high LD and high expected \(\chi^2\). SEs reflect variation across 200 genomic blocks, conditional on the panel.
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
@@ -44,15 +44,15 @@ SAS & 0.868 & 0.870 & 0.877 (0.005) & 0.866 \\
 AMR & 0.907 & 0.896 & 0.896 (0.004) & 0.891 \\
 \end{longtable}
 
-The genome-wide AFR criterion (\(\kappa\leq0.90\) under both fits) passed. The bridge between the protocols did not: on the same chromosomes the largest OLS discrepancy was 0.039 (chromosome 10, AFR), above the prespecified 0.03 tolerance. Each column therefore describes its own variant set; close genome-wide values do not make the protocols interchangeable. Fixing the regression set alone at HapMap3 changed the genome-wide ratios by at most 0.002; changing which variants enter the tagging sum is a different intervention (\href{../experiments/multiancestry_genome_kappa.py}{genome-wide protocol}).
+Both genome-wide AFR fits met the \(\kappa\leq0.90\) criterion. But on chromosome 10 the two protocols differed by 0.039 for AFR (OLS), exceeding the prespecified 0.03 tolerance. We therefore interpret each column for its own variant set. Restricting regression to HapMap3 while keeping the tagging sum fixed changed genome-wide ratios by at most 0.002 (\href{../experiments/multiancestry_genome_kappa.py}{protocol}).
 
-\textbf{Effect-scale sensitivity.} Common standardized-effect variance implies larger per-allele effects at low frequencies. In the alternative, per-allele effect variance is proportional to \([\bar p_k(1-\bar p_k)]^\alpha\), with \(\bar p_k\) the pooled reference frequency, each population scales the effect by its own genotype SD, and \(\rho\) is a per-allele parameter. We report \(\pi=\kappa_{\rm meta}/\kappa_{\rm EUR}\) under the same architecture, which removes the shift the architecture alone causes in a EUR-only study, and use the empirical \(\alpha=-0.38\) (\href{https://doi.org/10.1038/s41467-019-08424-6}{Schoech et al.}) as a sensitivity analysis, not a value for every trait (Table 4).
+\textbf{Effect-scale sensitivity.} Equal standardized-effect variance implies larger per-allele effects at low frequencies. We instead let per-allele variance scale as \([\bar p_k(1-\bar p_k)]^\alpha\) for pooled frequency \(\bar p_k\). The empirical \(\alpha=-0.38\) from \href{https://doi.org/10.1038/s41467-019-08424-6}{Schoech et al.} provides one sensitivity analysis. Dividing by the EUR-only slope ratio under the same model gives \(\pi=\kappa_{\rm meta}/\kappa_{\rm EUR}\).
 
 \begin{longtable}[]{@{}
   >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
   >{\raggedleft\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
   >{\raggedleft\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
-\caption{\textbf{Table 4. Effect-model sensitivity for 75\% EUR and 25\% AFR.} Both columns use bigsnpr variants, so the chromosome 22 baseline differs from Table 3. Each entry gives OLS / weighted \(\pi\).}\tabularnewline
+\caption{\textbf{Table 4. Joint sensitivity to effect scale and relative heritability, 75\% EUR and 25\% AFR.} Entries give OLS / weighted \(\pi\) for sample-size meta-analysis with \(\rho=0.8\) on each row's effect scale. Both columns use bigsnpr variants. For per-allele models we use Hardy--Weinberg SDs \(\sqrt{2p_{ak}(1-p_{ak})}\) and normalize all groups together so that the mean squared EUR effect scale equals one.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 Effect model
@@ -80,4 +80,4 @@ Per-allele variance, \(\alpha=-1\) & 0.693 / 0.700 & 0.707 / 0.703 \\
 Per-allele variance, \(\alpha=-0.38\) & 0.699 / 0.709 & 0.716 / 0.711 \\
 \end{longtable}
 
-On chromosome 22, the rule covering both \(\alpha\) values and both fits missed its tolerance (largest difference 0.039); the genome-wide rule for \(\alpha=-0.38\), specified afterwards, passed its 0.03 tolerance. Every frequency-dependent architecture gave a slightly lower ratio, so if anything the constant-variance model understates the mismatch. Relative heritability matters about as much: \(\eta_{\rm AFR}=0.8\) or 1.25 in the baseline model gives genome-wide OLS values of 0.716 or 0.761. Ancestry-specific maps and other architectures remain untested (\href{../experiments/multiancestry_alpha_kappa.py}{effect-model protocol}).
+For \(\alpha=-1,-0.38\), respectively, the implied AFR/EUR heritability ratios were 1.059 and 1.009 on chr22, 1.093 and 1.042 genome-wide. Both models lowered \(\pi\) in Table 4. The largest chr22 change (0.039) exceeded 0.03. The subsequent genome-wide check at \(\alpha=-0.38\) passed (0.020). Varying only \(\eta_{\rm AFR}\) to 0.8 or 1.25 in the baseline gave genome-wide OLS ratios of 0.716 or 0.761. Ancestry-specific maps remain untested (\href{../experiments/multiancestry_alpha_kappa.py}{protocol}).

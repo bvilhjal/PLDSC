@@ -23,7 +23,7 @@ run therefore needs one refactor, noted here rather than silently shipped:
 
 The download is ~15 GB of phase-3 VCFs (chr1 1.1 GB ... chr22 0.2 GB); the
 parser/cacher in `realdata_1000g_benchmarks.py` already streams and thins them.
-The genetic maps are the 22.8 MB Beagle GRCh37 set already in
+The genetic maps are the SHAPEIT4 GRCh37 maps converted to PLINK format already in
 `.scratch_1000g/maps/`. See `download_plan()` for the concrete manifest.
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ from pldsc.genome import (  # noqa: E402
 import realdata_1000g_benchmarks as B  # noqa: E402
 
 MAPS = os.path.join(HERE, "..", ".scratch_1000g", "maps")
-COHORTS = ("EUR", "AMR", "AFR", "FULL")
+COHORTS = ("EUR", "AMR", "AMRall", "AFR", "FULL")
 WINDOW_CM = 1.0            # LD-score window in genetic distance
 GRM_H2 = 0.5              # assumed h2 in the P_c operator
 GRM_THIN = 4              # extra thinning of fodder SNPs for the LOCO GRM
@@ -99,6 +99,8 @@ def run(chroms):
         mbp, mcm = read_plink_genetic_map(map_path(c))
         cmpos[c] = interpolate_cm(p.astype(float), mbp, mcm)
     masks = B.cohort_masks(samples, pop, superpop)
+    print(f"  AMR = CLM, MXL and PUR (N={masks['AMR'].sum()}). "
+          f"AMRall includes PEL (N={masks['AMRall'].sum()}).")
     print(f"  loaded {len(chroms)} chromosomes, {len(samples)} samples "
           f"({time.time() - t0:.0f}s)\n")
 
@@ -150,26 +152,12 @@ def run(chroms):
 
 
 def download_plan():
-    base = ("https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/"
-            "ALL.chr{c}.phase3_shapeit2_mvncall_integrated_v5b."
-            "20130502.genotypes.vcf.gz")
-    print("Manifest for the full 22-autosome run:")
-    print("  Everything below is fetched by scripts/fetch_1000g.py (S3 `v5a`")
-    print("  primary, sha256-verified, maps converted to the plink format this")
-    print("  driver reads). One command:")
-    print("    python scripts/fetch_1000g.py --chrom 1 ... 22 --maps all \\")
-    print("        --panel --build-cache 1 ... 22")
-    print("  The per-file EBI `v5b` URLs the plan used to print (a mirror that")
-    print("  was unreachable from this environment and serves a different")
-    print("  re-release than the recorded results used):")
-    for c in range(1, 23):
-        print(f"    chr{c}: {base.format(c=c)}")
-    print("  genetic maps: .scratch_1000g/maps/, both formats, from the same")
-    print("  script (the historical Beagle plink.GRCh37 host is gone; the")
-    print("  script converts the SHAPEIT4 b37 map marker-for-marker)")
-    print("  panel: .scratch_1000g/samples.panel, from the same script")
-    print("  GRM fodder: thin each chromosome to a common-SNP subset; ~50-100k")
-    print("  SNPs genome-wide is ample. Per-target LD scores hold one chromosome.")
+    print("Fetch inputs for the thinned cache with")
+    print("    python scripts/fetch_1000g.py --chrom {1..22} --maps all --panel --build-cache {1..22}")
+    print("S3 v5a VCFs are checked by MD5. EBI v5b uses byte sizes and SHA-256 where recorded.")
+    print("The original chr22 VCF was v5b. The chr10 and chr21 releases are unknown.")
+    print("The script converts SHAPEIT4 b37 maps to PLINK format.")
+    print("The full-density run still needs target streaming. See the module docstring.")
 
 
 if __name__ == "__main__":

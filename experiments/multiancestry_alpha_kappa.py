@@ -97,7 +97,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from pldsc.multiancestry import cross_ancestry_ld_scores, meta_ld_scores, meta_weights  # noqa: E402
+from pldsc.multiancestry import meta_ld_scores, meta_weights  # noqa: E402
 import multiancestry_genome_kappa as GK  # noqa: E402
 
 ANC = GK.ANCESTRIES
@@ -121,22 +121,7 @@ def effect_scales(panels, p_full, alpha):
 
 def score(panels, cm, maf_full, scales=None, segment=GK.SEGMENT):
     """GK.score_chromosome with optional effect scales sliced per segment."""
-    reg = np.flatnonzero(maf_full >= GK.MAF_REGRESSION)
-    parts = []
-    for s in range(0, reg.size, segment):
-        chunk = reg[s:s + segment]
-        lo = int(np.searchsorted(cm, cm[chunk[0]] - GK.WINDOW_CM, side="left"))
-        hi = int(np.searchsorted(cm, cm[chunk[-1]] + GK.WINDOW_CM, side="right"))
-        sc = None if scales is None else [v[lo:hi] for v in scales]
-        parts.append(cross_ancestry_ld_scores([P[:, lo:hi] for P in panels], cm[lo:hi],
-                                              window_cm=GK.WINDOW_CM, regression=chunk - lo,
-                                              effect_scales=sc))
-    maf = np.stack([np.minimum(P[:, reg].mean(0) / 2.0, 1.0 - P[:, reg].mean(0) / 2.0)
-                    for P in panels])
-    return dict(scores=np.concatenate([p.scores for p in parts], axis=2),
-                available=np.concatenate([p.available for p in parts], axis=1),
-                variances=np.concatenate([p.variances for p in parts], axis=1),
-                maf=maf, reg=reg)
+    return GK.score_chromosome(panels, cm, maf_full, segment=segment, scales=scales)
 
 
 def chromosome(c, bim, sp):

@@ -11,7 +11,7 @@ is the vector master that the LaTeX build includes unscaled; ``figures/<name>.pn
 plotted number.  On the same plotting stack, unchanged inputs rewrite identical files.
 
 Colour carries one meaning in every figure: teal is the matched score and the analyses
-that keep its information (Z and Q, the corrected correlation), rust is the European
+that keep its information (Z and Q, the normalized covariance), rust is the European
 reference and the analyses that lose information (Z alone, the uncorrected correlation),
 ink is the standard they are compared with (both strata, population LD, the truth), and
 shades of slate are panel sizes.
@@ -165,7 +165,7 @@ def reference_figure():
     scatter.spines["bottom"].set_bounds(0, 64)
     panel(matrix, "b", "Matched-score variation beyond the EUR score (%)")
     cmap = LinearSegmentedColormap.from_list("residual", ["#EEF5F3", "#8CC3B7", TEAL])
-    matrix.pcolormesh(np.arange(4) - 0.5, np.arange(5) - 0.5, residuals, cmap=cmap, vmin=0, vmax=9,
+    mesh = matrix.pcolormesh(np.arange(4) - 0.5, np.arange(5) - 0.5, residuals, cmap=cmap, vmin=0, vmax=9,
                       edgecolors="white", linewidth=0.5)
     matrix.set(xticks=range(3), xticklabels=["10%", "25%", "50%"], yticks=range(4),
                yticklabels=GROUPS, xlabel="Other group's share of the sample")
@@ -175,8 +175,11 @@ def reference_figure():
     for i in range(len(GROUPS)):
         for j in range(len(shares)):
             value = residuals[i, j]
+            rgb = np.asarray(cmap(mesh.norm(value))[:3])
+            linear = np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4)
+            luminance = linear @ [.2126, .7152, .0722]
             matrix.text(j, i, f"{value:.2f}", ha="center", va="center", fontsize=LABEL,
-                        color="white" if value > 5 else INK,
+                        color="white" if luminance < .179 else "black",
                         fontweight="bold" if (i, j) == (0, 1) else "normal")
     matrix.add_patch(Rectangle((0.53, -0.47), 0.94, 0.94, fill=False, edgecolor=RUST, lw=1.0))
     save(fig, "reference_composition", rows)
@@ -218,7 +221,7 @@ def asthma_figure():
     kappa = (cross[1, 2] / w - mean_e * mean_m) / var_e
     exact = 100 * stats["matched_h2"]["estimate"]**2 * (var_m - kappa**2 * var_e) * w / sum(r["eur_sse"] for r in chromosomes)
     risk.hlines(exact, 23.9, 26.1, color=TEAL, lw=0.75, ls=(0, (2, 1.5)))
-    risk.text(25, 0.029, f"Exact\nmatched score\n+{exact:.4f}", color=TEAL, fontsize=SMALL, ha="center", va="bottom",
+    risk.text(25, 0.029, f"Fitted mean\nbenchmark\n+{exact:.4f}", color=TEAL, fontsize=SMALL, ha="center", va="bottom",
               linespacing=1.1)
     risk.text(0.6, 0.118, "Matched score predicts better", color=TEAL, fontsize=SMALL, va="center")
     risk.text(0.6, -0.105, "EUR score predicts better", color=RUST, fontsize=SMALL, va="center")
@@ -229,7 +232,7 @@ def asthma_figure():
     rows += [{"panel": "b", "chromosome": int(c), "reduction_percent": float(v)} for c, v in zip(chrom, values)]
     rows.append({"panel": "b", "chromosome": "pooled", "reduction_percent": gain["estimate"], "se": gain["se"],
                  "ci95_low": gain["estimate"] - T21 * gain["se"], "ci95_high": gain["estimate"] + T21 * gain["se"]})
-    rows.append({"panel": "b", "chromosome": "exact matched score (expected)", "reduction_percent": exact})
+    rows.append({"panel": "b", "chromosome": "fitted mean vs best affine EUR", "reduction_percent": exact})
     save(fig, "asthma_prediction", rows)
 
 
@@ -260,8 +263,14 @@ def simulation_figure():
             hits = np.array([r["rejected_zero"] for r in cells])
             p = 100 * hits / n
             lo, hi = wilson_interval(hits, n)
-            ax.errorbar(p, np.array([2, 1, 0]) + offset, xerr=[p - lo, hi - p], color=color, fmt=marker,
-                        ms=3.2, **BAR)
+            y = np.array([2, 1, 0]) + offset
+            ax.errorbar(p, y, xerr=[p - lo, hi - p], color=color, fmt="none", **BAR)
+            # At 50:50 the Wilson intervals span only about 3 pt on the power axis.
+            ax.scatter(p, y, s=[8, 8, 1.2 if model == "matched" else 8],
+                       color=color, marker=marker, linewidths=0, zorder=3)
+            if model == "matched":
+                ax.text(lo[-1] - 2, y[-1], f"{lo[-1]:.1f}–{hi[-1]:.1f}",
+                        ha="right", va="center", color=GREY, fontsize=SMALL)
             if model == "EUR":
                 ax.text(hi[0] + 0.15, 2 + offset, label, color=color if color != PALE else GREY,
                         fontsize=SMALL, va="center")
@@ -271,9 +280,9 @@ def simulation_figure():
         ax.set(ylim=(-0.5, 2.5), xlim=limit)
         category_axis(ax, [2, 1, 0], ["90 : 10", "75 : 25", "50 : 50"] if model == "EUR" else [])
         ax.grid(axis="x")
-    axes[0].set(xlabel="EUR-only null rejected (%)", ylabel="Simulated E : F mixture",
+    axes[0].set(xlabel="Zero residual slope rejected (%)", ylabel="Simulated E : F mixture",
                 xticks=[0, 2.5, 5, 7.5, 10], xticklabels=["0", "2.5", "5", "7.5", "10"])
-    axes[1].set(xlabel="Matched pattern detected (%)", xticks=[0, 20, 40, 60, 80, 100])
+    axes[1].set(xlabel="Zero residual slope rejected (%)", xticks=[0, 20, 40, 60, 80, 100])
     save(fig, "score_shape_power", rows)
 
 
@@ -309,9 +318,11 @@ def heterogeneity_figure():
             err.append(est["se"] / g["estimate"])
         ax.errorbar(x, positions + offset, xerr=err, fmt=marker, color=color, mfc=face, mec=color,
                     mew=0.75, ms=3.2, **BAR)
-        ax.text(1.52, positions[0] + offset, label, color=color, fontsize=SMALL, va="center")
+        key_y = positions[0] + 0.35 - 0.32 * k
+        ax.plot(1.47, key_y, marker, color=color, mfc=face, mec=color, mew=0.75, ms=3.2)
+        ax.text(1.52, key_y, label, color=color, fontsize=SMALL, va="center")
         rows += [{"panel": "a", "row": r.replace("\n", " "), "input": label, "g_relative": float(v),
-                  "spread_relative": float(e), "spread": "SD across replicates" if i < len(cells) else "jackknife SE"}
+                  "spread_relative": float(e), "spread_kind": "SD across replicates" if i < len(cells) else "jackknife SE"}
                  for i, (r, v, e) in enumerate(zip(labels, x, err))]
     category_axis(ax, positions, labels)
     ax.set(xlim=(-0.45, 2.45), ylim=(-0.6, len(labels) - 0.4), xticks=[0, 0.5, 1, 1.5],
@@ -319,11 +330,11 @@ def heterogeneity_figure():
     ax.spines["bottom"].set_bounds(-0.45, 1.75)
     ax.grid(axis="x")
 
-    # b: correlation between ancestries, before and after the within-ancestry ceiling
-    panel(cor, "b", "Cross-ancestry correlation")
+    # b: correlation between ancestries; after the within-ancestry correction the ratio is a normalized covariance
+    panel(cor, "b", "Cross-ancestry estimates")
     one, two = sim["P2 share 0.5 within 0.8 ancestry 1.0"], sim["P2 share 0.5 within 0.8 ancestry 0.85"]
     corr = asthma["correlation"]
-    labels_b = ["Simulation\ntruth 1.00", "Simulation\ntruth 0.85", "Asthma\nEUR and EAS"]
+    labels_b = [f"Shared effects\nρ = {cell['corrected_truth']:.2f}" for cell in (one, two)] + ["Asthma\nEUR and EAS"]
     rows_b = np.array([2.0, 1.0, 0.0])
     for key, real_key, label, color, marker, offset in (("naive", "naive", "Uncorrected", RUST, "s", 0.16),
                                                          ("corrected", "corrected_both_ceilings", "Corrected", TEAL, "o", -0.16)):
@@ -331,13 +342,17 @@ def heterogeneity_figure():
         err = [one[f"{key}_robust_sd"], two[f"{key}_robust_sd"], corr[real_key]["se"]]
         cor.errorbar(x, rows_b + offset, xerr=err, fmt=marker, color=color, ms=3.2, **BAR)
         cor.text(x[2] + err[2] + 0.012, offset, label, color=color, fontsize=SMALL, va="center")
-        rows += [{"panel": "b", "row": r.replace("\n", " "), "input": label, "correlation": float(v),
+        targets = [cell[f"{key}_truth"] for cell in (one, two)]
+        cor.plot(targets, rows_b[:2] + offset, "|", color=INK, ms=7, mew=1.0)
+        rows += [{"panel": "b", "row": r.replace("\n", " "), "input": label, "estimate": float(v),
+                  "simulation_target": targets[i] if i < 2 else "",
                   "spread": float(e), "spread_kind": "robust SD across replicates" if i < 2 else "jackknife SE"}
                  for i, (r, v, e) in enumerate(zip(labels_b, x, err))]
-    cor.plot([1.0, 0.85], rows_b[:2], "|", color=INK, ms=11, mew=1.0)
-    cor.text(1.0, 2.38, "Truth", color=INK, fontsize=SMALL, ha="center", va="bottom")
+    cor.plot(.708, 2.43, "|", color=INK, ms=7, mew=1.0)
+    cor.text(.728, 2.43, "Target for each estimate", color=INK, fontsize=SMALL, va="center",
+             bbox=dict(facecolor="white", edgecolor="none", pad=0.3))
     category_axis(cor, rows_b, labels_b)
-    cor.set(xlim=(0.6, 1.12), ylim=(-0.5, 2.62), xlabel="Genetic correlation")
+    cor.set(xlim=(0.6, 1.12), ylim=(-0.5, 2.62), xlabel="Marginal ratio or normalized covariance")
     cor.grid(axis="x")
     save(fig, "heterogeneity", rows)
 

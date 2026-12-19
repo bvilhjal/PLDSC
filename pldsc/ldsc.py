@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _jit, _jit_parallel, _pinned_threads, prange
-from ._common import _as_n_vector, _integer_at_least, _finite_control
+from ._common import _as_float_array, _as_n_vector, _integer_at_least, _finite_control, reject_masked
 
 @dataclass
 class LDSCResult:
@@ -32,7 +32,7 @@ class LDSCResult:
 
     @property
     def h2_ci(self):
-        """Approximate 95% CI from the jackknife SE."""
+        """Approximate 95% interval. Coverage can fall below 95% with few independent regions."""
         return (self.h2 - 1.96 * self.h2_se, self.h2 + 1.96 * self.h2_se)
 
     def __repr__(self):
@@ -63,7 +63,16 @@ def _wls(x, y, w, constrain_intercept, min_norm=True):
                 return float("nan"), float("nan")
             intercept = (y0 + my) / (1.0 + x0 * x0)
             return float(x0 * intercept), float(intercept)
-        slope = np.dot(wx, dy) / variance
+        numerator = np.dot(wx, dy)
+        # A balanced marginal can leave only summation noise and hence a
+        # spurious positive denominator for r_g. For nonnegative x and y,
+        # sum |w dx dy| <= |numerator| + 4 sum(w) mean(x) mean(y).
+        tol = 8 * np.finfo(float).eps
+        if 0 < abs(numerator) <= 5 * tol * sw * abs(x0 + mx) * abs(y0 + my):
+            np.multiply(wx, dy, out=wx)
+            if abs(numerator) <= tol * np.abs(wx, out=wx).sum():
+                numerator = 0.
+        slope = numerator / variance
         return float(slope), float(y0 + my - slope * (x0 + mx))
     c = float(constrain_intercept)
     slope = np.sum(w * x * (y - c)) / np.sum(w * x * x)
@@ -92,6 +101,7 @@ def _jackknife_bounds(m, n_blocks, ld_block_ids=None):
         sizes[:m % nb] += 1
         stops = np.cumsum(sizes)
         return stops - sizes, stops
+    reject_masked("ld_block_ids", ld_block_ids)
     ids = np.asarray(ld_block_ids)
     if ids.shape != (m,):
         raise ValueError("ld_block_ids must have one label per row")
@@ -110,15 +120,17 @@ def _varies(lo, hi):
     return hi - lo > 8 * np.finfo(np.float64).eps * np.maximum(np.abs(lo), np.abs(hi))
 
 
+def _deletion_extremum(x, starts, op, initial):
+    """Reduce the blocks before and after each deletion in O(m + B)."""
+    blocks = op.reduceat(x, starts)
+    return op(np.r_[initial, op.accumulate(blocks)[:-1]],
+              np.r_[op.accumulate(blocks[::-1])[::-1][1:], initial])
+
+
 def _deletion_extrema(x, starts):
-    """Minimum and maximum after each block deletion in O(m + B)."""
-    lo = np.minimum.reduceat(x, starts)
-    hi = np.maximum.reduceat(x, starts)
-    kept_lo = np.minimum(np.r_[np.inf, np.minimum.accumulate(lo)[:-1]],
-                         np.r_[np.minimum.accumulate(lo[::-1])[::-1][1:], np.inf])
-    kept_hi = np.maximum(np.r_[-np.inf, np.maximum.accumulate(hi)[:-1]],
-                         np.r_[np.maximum.accumulate(hi[::-1])[::-1][1:], -np.inf])
-    return kept_lo, kept_hi
+    """Minimum and maximum after each block deletion."""
+    return (_deletion_extremum(x, starts, np.minimum, np.inf),
+            _deletion_extremum(x, starts, np.maximum, -np.inf))
 
 
 def _identified_deletions(x, starts):
@@ -126,7 +138,7 @@ def _identified_deletions(x, starts):
     return _varies(*_deletion_extrema(x, starts))
 
 
-def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
+def _jackknife_fits(x, y, ell_w, starts, stops, x_min, y_min, n_iter, constrained, c,
                     h2_out, int_out, n_chunks):
     """Every delete-a-block IRLS fit of :func:`ldsc_h2`, without masked copies.
 
@@ -136,7 +148,6 @@ def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
     """
     m = x.shape[0]
     nb = starts.size
-    x0, y0 = np.min(x), np.min(y)       # both are non-negative in ldsc_h2
     for chunk in prange(n_chunks):
         chunk = np.int64(chunk)
         first = chunk * nb // n_chunks
@@ -145,6 +156,8 @@ def _jackknife_fits(x, y, ell_w, starts, stops, n_iter, constrained, c,
         for b in range(first, last):
             lo = starts[b]
             hi = stops[b]
+            # A deleted outlier can be far from all retained observations.
+            x0, y0 = x_min[b], y_min[b]
             slope = 0.0
             intercept = 0.0
             for it in range(n_iter + 1):
@@ -228,9 +241,9 @@ def ldsc_chi2_keep(chisq, n_eff):
     vector. A caller that regresses every row is free to ignore this, but
     should say so: it is the largest single lever on the point estimate.
     """
-    chisq = np.asarray(chisq, dtype=float)
+    chisq = _as_float_array("chisq", chisq)
     cap = np.maximum(LDSC_CHI2_CAP,
-                     LDSC_CHI2_N_SCALE * np.asarray(n_eff, dtype=float))
+                     LDSC_CHI2_N_SCALE * _as_float_array("n_eff", n_eff))
     return np.isfinite(chisq) & (chisq <= cap), cap
 
 
@@ -307,9 +320,11 @@ def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
     NaN SEs. With fewer than two jackknife groups the slope SE is
     unavailable. A constrained intercept has SE zero by definition.
     """
+    reject_masked("ldsc_compat", ldsc_compat)
     ncores = _integer_at_least("ncores", ncores, 1)
     if ldsc_compat:
         from .ldsc_compat import ldsc_h2_compat
+        reject_masked("n_iter", n_iter)
         if ld_block_ids is not None:
             raise ValueError("ld_block_ids is not used with ldsc_compat=True")
         if n_iter != 2:
@@ -333,8 +348,8 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
     defaults to the row count.
     """
     # Validate before a malformed N or control can resemble a valid null fit.
-    chisq = np.asarray(chisq, dtype=float)
-    ell = np.asarray(ld_scores, dtype=float)
+    chisq = _as_float_array("chisq", chisq)
+    ell = _as_float_array("ld_scores", ld_scores)
     if chisq.ndim != 1 or ell.ndim != 1:
         raise ValueError("chisq and ld_scores must be one-dimensional")
     m = chisq.shape[0]
@@ -388,7 +403,10 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
 
     starts, stops = _jackknife_bounds(m, n_blocks, ld_block_ids)
     nb = int(starts.size)
-    if nb < 2 or (constrain_intercept is None and not _identified_deletions(x, starts).all()):
+    constrained = constrain_intercept is not None
+    if not constrained and nb >= 2:
+        x_min, x_max = _deletion_extrema(x, starts)
+    if nb < 2 or (not constrained and not _varies(x_min, x_max).all()):
         # Every deletion must identify the slope for a jackknife SE.
         h2_se = float("nan")
         int_se = 0.0 if constrain_intercept is not None else float("nan")
@@ -396,8 +414,11 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
         h2_jk = np.empty(nb)
         int_jk = np.empty(nb)
         if HAVE_NUMBA:
-            constrained = constrain_intercept is not None
-            args = (x, chisq, ell_w, starts, stops, n_iter, constrained,
+            if constrained:
+                x_min = y_min = x  # unused, no centering
+            else:
+                y_min = _deletion_extremum(chisq, starts, np.minimum, np.inf)
+            args = (x, chisq, ell_w, starts, stops, x_min, y_min, n_iter, constrained,
                     float(constrain_intercept) if constrained else 0.0,
                     h2_jk, int_jk)
             with _pinned_threads(min(ncores, nb)) as n_threads:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._common import _as_float_array, _finite_control, reject_masked
+
 
 FloatMatrix = NDArray[np.float64]
 FloatVector = NDArray[np.float64]
@@ -12,8 +14,7 @@ IntVector = NDArray[np.intp]
 
 
 def _as_genotype_matrix(genotypes: ArrayLike, *, copy: bool = False) -> FloatMatrix:
-    if np.ma.is_masked(genotypes):
-        raise ValueError("genotypes contain masked calls. Impute or remove them first")
+    reject_masked("genotypes", genotypes)
     values = (np.array if copy else np.asarray)(genotypes, dtype=np.float64)
     if values.ndim != 2:
         raise ValueError("genotypes must have shape (samples, variants)")
@@ -29,24 +30,48 @@ def _design_matrix(n_samples: int, covariates: ArrayLike | None) -> FloatMatrix:
     if covariates is None:
         return intercept
 
-    values = np.asarray(covariates, dtype=np.float64)
+    values = _as_float_array("covariates", covariates)
     if values.ndim == 1:
         values = values[:, None]
     if values.ndim != 2 or values.shape[0] != n_samples:
         raise ValueError("covariates must have shape (samples, covariates)")
     if not np.all(np.isfinite(values)):
         raise ValueError("covariates must contain only finite values")
-    return np.column_stack((intercept, values))
+    # The intercept absorbs offsets. Fit each remaining direction in its
+    # own units so a date-coded batch has the same rank as a day number.
+    design = np.column_stack((intercept, values))
+    x = design[:, 1:]
+    x -= x[0].copy()
+    scale = np.max(np.abs(x), axis=0)
+    x /= np.where(scale > 0, scale, 1.)
+    return design
 
 
-def _residualize(
-    genotypes: ArrayLike, covariates: ArrayLike | None
+def _center_columns(x: FloatMatrix) -> FloatMatrix:
+    """Centre private columns after shifting the origin near the data."""
+    x -= x[0].copy()
+    x -= x.mean(axis=0)
+    return x
+
+
+def _project(x: FloatMatrix, design: FloatMatrix) -> int:
+    """Remove a design from already centred private columns, returning its rank."""
+    norm = np.sqrt(np.einsum("ij,ij->j", x, x))
+    coefficients, _, rank, _ = np.linalg.lstsq(design, x, rcond=None)
+    x -= design @ coefficients
+    # Test resolution against the variation before projection. A raw norm
+    # would make an allele flip change support at a nearly fixed site.
+    tol = np.finfo(float).eps * max(design.shape) * norm
+    x[:, np.einsum("ij,ij->j", x, x) <= tol * tol] = 0.
+    return rank
+
+
+def _residualize_in_place(
+    genotypes: FloatMatrix, covariates: ArrayLike | None
 ) -> tuple[FloatMatrix, int]:
-    values = _as_genotype_matrix(genotypes)
-    design = _design_matrix(values.shape[0], covariates)
-    coefficients, _, rank, _ = np.linalg.lstsq(design, values, rcond=None)
-    residuals = values - design @ coefficients
-    residual_df = values.shape[0] - rank
+    residuals = _center_columns(genotypes)
+    rank = 1 if covariates is None else _project(residuals, _design_matrix(len(genotypes), covariates))
+    residual_df = len(genotypes) - rank
     if residual_df <= 1:
         raise ValueError("covariates leave fewer than 2 residual degrees of freedom")
     return residuals, residual_df
@@ -71,7 +96,7 @@ def residualize_genotypes(
         Residual genotypes with the same shape as ``genotypes``.
     """
 
-    residuals, _ = _residualize(genotypes, covariates)
+    residuals, _ = _residualize_in_place(_as_genotype_matrix(genotypes, copy=True), covariates)
     return residuals
 
 
@@ -108,7 +133,7 @@ def effective_pair_df(
         must have effective dimension greater than one.
     """
 
-    A = np.asarray(relationship, dtype=np.float64)
+    A = _as_float_array("relationship", relationship)
     if A.ndim != 2 or A.shape[0] != A.shape[1]:
         raise ValueError("relationship must be a square matrix")
     if A.shape[0] < 3:
@@ -137,6 +162,17 @@ def effective_pair_df(
     if norm <= tol or trace <= norm + tol:
         raise ValueError("projected relationship matrix needs effective dimension greater than one")
     return float((trace / norm) ** 2 - 1.0)
+
+
+def _check_positions(positions_cm: ArrayLike, m: int, window_cm: float) -> tuple[FloatVector, float]:
+    positions = _as_float_array("positions", positions_cm)
+    if positions.shape != (m,):
+        raise ValueError("positions must contain one value per variant")
+    if not np.all(np.isfinite(positions)):
+        raise ValueError("positions must contain only finite values")
+    if np.any(np.diff(positions) < 0):
+        raise ValueError("positions must be nondecreasing")
+    return positions, _finite_control("window", window_cm, lower=0.)
 
 
 def _window_bounds(
@@ -261,41 +297,17 @@ def local_ld_scores(
         One LD score per input variant.
     """
 
-    values = _as_genotype_matrix(genotypes, copy=covariates is None)
-    positions = np.asarray(positions_cm, dtype=np.float64)
-    if positions.ndim != 1 or positions.shape[0] != values.shape[1]:
-        raise ValueError("positions_cm must contain one value per variant")
-    if not np.all(np.isfinite(positions)):
-        raise ValueError("positions_cm must contain only finite values")
-    if np.any(np.diff(positions) < 0):
-        raise ValueError("positions_cm must be nondecreasing")
-    if not np.isfinite(window_cm) or window_cm < 0:
-        raise ValueError("window_cm must be finite and nonnegative")
-    if pair_df is not None and (not np.isfinite(pair_df) or pair_df <= 0.0):
+    values = _as_genotype_matrix(genotypes, copy=True)
+    positions, window_cm = _check_positions(positions_cm, values.shape[1], window_cm)
+    reject_masked("finite_sample_correction", finite_sample_correction)
+    reject_masked("include_self", include_self)
+    if pair_df is not None and _finite_control("pair_df", pair_df) <= 0.0:
         raise ValueError("pair_df must be finite and positive")
 
-    # Column norms via a contraction avoid a panel-sized array of squares.
-    input_norms = np.sqrt(np.einsum("ij,ij->j", values, values))
-    if covariates is None:
-        # Retain the least-squares intercept arithmetic for near-constant
-        # variants, using bounded RHS batches and subtracting into our copy.
-        design = _design_matrix(values.shape[0], None)
-        block_size = 512
-        for start in range(0, values.shape[1], block_size):
-            block = values[:, start:start + block_size]
-            coefficients, _, _, _ = np.linalg.lstsq(design, block, rcond=None)
-            block -= coefficients[0]
-        residuals, residual_df = values, values.shape[0] - 1
-    else:
-        residuals, residual_df = _residualize(values, covariates)
+    residuals, residual_df = _residualize_in_place(values, covariates)
     denominator = float(residual_df - 1) if pair_df is None else float(pair_df)
     norms = np.sqrt(np.einsum("ij,ij->j", residuals, residuals))
-    tolerance = (
-        np.finfo(np.float64).eps
-        * max(values.shape)
-        * np.maximum(input_norms, 1.0)
-    )
-    invalid = np.flatnonzero(norms <= tolerance)
+    invalid = np.flatnonzero(norms == 0.)
     if invalid.size:
         indices = ", ".join(map(str, invalid.tolist()))
         raise ValueError(f"variants have zero residual variance at indices: {indices}")

@@ -32,12 +32,67 @@ import numpy as np
 INTERCEPT_FORMS = ("three", "shared")
 
 
+def fit(groups, starts):
+    """Stacked WLS over equations with the same SNP order.
+
+    Require an identified three-intercept fit. A singular deletion
+    invalidates the jackknife SE but leaves the full estimate intact.
+    """
+    p = groups[0][0].shape[1]
+    A, b = np.zeros((starts.size, p, p)), np.zeros((starts.size, p))
+    for X, y, w in groups:
+        Xw = X * w[:, None]
+        A += np.add.reduceat(np.einsum("ni,nj->nij", Xw, X), starts, axis=0)
+        b += np.add.reduceat(Xw * y[:, None], starts, axis=0)
+    At, bt = A.sum(0), b.sum(0)
+    Ad, bd = At - A, bt - b
+    if p == 6:
+        # Gram matrices square the condition number. Use their smallest
+        # eigenvalues only to screen for cancellation, never to declare rank.
+        gram = np.concatenate((At[None], Ad))
+        bound = 2 * len(X) * np.finfo(float).eps * np.trace(At)
+        if np.any(np.linalg.eigvalsh(gram)[:, 0] <= bound):
+            return _direct_fits(groups, starts)
+    return np.linalg.solve(At, bt), np.linalg.solve(Ad, bd[..., None])[..., 0]
+
+
+def _direct_fits(groups, starts):
+    """Check suspect fits on the weighted design without squaring it.
+
+    A QR per block preserves the least-squares objective and singular
+    values, so deletions need only stack small triangular factors.
+    """
+    n = len(groups[0][0])
+    factors = []
+    for lo, hi in zip(starts, np.r_[starts[1:], n]):
+        rows = [np.column_stack((X[lo:hi], y[lo:hi])) * np.sqrt(w[lo:hi, None])
+                for X, y, w in groups]
+        factors.append(np.linalg.qr(np.vstack(rows), mode="r"))
+
+    def solve(parts):
+        R = np.vstack(parts)
+        coef, _, rank, _ = np.linalg.lstsq(R[:, :-1], R[:, -1], rcond=None)
+        return coef if rank == coef.size else np.full_like(coef, np.nan)
+
+    full = solve(factors)
+    if np.isnan(full).any():
+        raise np.linalg.LinAlgError("three-intercept Z and Q design is rank deficient")
+    return full, np.stack([solve(factors[:i] + factors[i + 1:]) for i in range(len(factors))])
+
+
 def correlation(g, hE, hF):
     """Scale a covariance by two positive variances, for points or deletions."""
     hE, hF = np.asarray(hE), np.asarray(hF)
     valid = (hE > 0) & (hF > 0) & np.isfinite(hE) & np.isfinite(hF) & np.isfinite(g)
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(valid, g / np.sqrt(hE * hF), np.nan)
+
+
+def pair_correlation(tau, residual):
+    """Within-ancestry covariance divided by positive cohort heritability."""
+    h2 = np.asarray(tau) + residual
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(np.isfinite(h2) & (h2 > 0) & np.isfinite(tau), tau / h2, np.nan)
 
 
 def weights_vary(cE, rtol=1e-10):

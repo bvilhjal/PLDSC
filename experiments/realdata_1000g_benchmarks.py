@@ -14,8 +14,9 @@ suite is designed to close. Three chromosomes (22, 21, 10), a caching parser
       claimed insensitivity without checking.
   B5  MAF GRADIENT (chr22) -- per-SNP structure share in MAF bins
       [0.01-0.05, 0.05-0.2, 0.2-0.5], EUR and FULL.
-  B6  ANCESTRY GRADIENT (chr22) -- EUR, AMR (CLM/MXL/PUR), AFR and FULL,
-      each with an additional within-cohort MAF filter.
+  B6  ANCESTRY GRADIENT (chr22) -- EUR, AMR subset (CLM/MXL/PUR,
+      N=262), AFR and FULL,
+      each requiring within-cohort variation and MAF >= 0.01.
 
 Caveats carried from the pilot: phase-3 calls are essentially complete, so any
 non-0/1 genotype is treated as homozygous reference; SNP sets are thinned
@@ -27,6 +28,10 @@ Run:  python experiments/realdata_1000g_benchmarks.py
 from __future__ import annotations
 
 import gzip
+import hashlib
+import re
+from pathlib import Path
+import warnings
 import os
 import sys
 import time
@@ -63,7 +68,23 @@ def cache_paths(chrom):
 
 def parse_and_cache(chrom):
     gp, pp, sp = cache_paths(chrom)
-    if all(os.path.exists(p) for p in (gp, pp, sp)):
+    source = Path(vcf_path(chrom))
+    key = Path(gp + ".source")
+    complete = all(os.path.isfile(p) for p in (gp, pp, sp))
+    previous = key.read_text() if key.exists() else None
+    settings = f"thin={THIN[chrom]} maf={MAF_CACHE}"
+    if complete and not source.exists():
+        if previous is None:
+            warnings.warn(f"chr{chrom}: historical cache without a source VCF digest", stacklevel=2)
+        elif not re.fullmatch(r"sha256=[0-9a-f]{64} " + re.escape(settings), previous):
+            raise ValueError(f"chr{chrom}: incomplete or incompatible cache. Restore {source} to rebuild it.")
+        return
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    identity = f"sha256={digest.hexdigest()} {settings}"
+    if complete and previous == identity:
         return
     os.makedirs(CACHE, exist_ok=True)
     t0 = time.time()
@@ -105,10 +126,13 @@ def parse_and_cache(chrom):
     maf = np.minimum(p, 1 - p)
     keep = maf >= MAF_CACHE
     G, pos = G[:, keep], np.array(pos, dtype=np.int64)[keep]
+    # Invalidate the old identity before replacing any member of the trio.
+    key.write_text("building")
     np.save(gp, G)
     np.save(pp, pos)
     with open(sp, "w") as fh:
         fh.write("\n".join(samples))
+    key.write_text(identity)
     print(f"  [cache] chr{chrom}: {n_seen} SNP lines, kept {G.shape[1]} "
           f"(1-in-{thin_every}, MAF>={MAF_CACHE}), {time.time()-t0:.0f}s")
 
@@ -178,7 +202,8 @@ def _cmask(Gc, min_maf=0.01):
     """Boolean mask of cohort-polymorphic variants (guards zero-variance cols)."""
     p = Gc.mean(0) / 2.0
     maf = np.minimum(p, 1 - p)
-    return maf >= min_maf
+    # An all-heterozygote column has MAF 0.5 but no defined correlation.
+    return (maf >= min_maf) & (Gc.min(0) < Gc.max(0))
 
 
 def pc_score(X, w, U, k=10):
@@ -199,11 +224,13 @@ def shares(scores_o, scores_w, key):
 
 
 def cohort_masks(samples, pop, superpop):
+    """AMR is the historical CLM/MXL/PUR subset. AMRall includes PEL as well."""
     pops = np.array([pop[s] for s in samples])
     sps = np.array([superpop[s] for s in samples])
     return {
         "EUR": sps == "EUR",
         "AMR": np.isin(pops, ["CLM", "MXL", "PUR"]),
+        "AMRall": sps == "AMR",
         "AFR": sps == "AFR",
         "FULL": np.ones(len(samples), bool),
     }
@@ -222,7 +249,7 @@ def sparse_subset(pos, min_gap_bp=13000):
 
 def bench_B1(G, pos, masks):
     print("\n== B1  DENSITY x PHYSICAL WINDOW (chr22; SNP set MAF>=0.05 FULL) ==")
-    keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
+    keep = np.flatnonzero(_cmask(G, MAF_COMMON))
     sparse = keep[sparse_subset(pos[keep])]
     print(f"  dense: {len(keep)} SNPs (~{int(np.median(np.diff(pos[keep]))/1000)} kb); "
           f"sparse: {len(sparse)} SNPs (~{int(np.median(np.diff(pos[sparse]))/1000)} kb)")
@@ -243,7 +270,7 @@ def bench_B1(G, pos, masks):
 
 def bench_B2(G, pos, masks, loco_grm):
     print("\n== B2  LOCO (chr21+10 GRM) vs IN-CHROMOSOME GRM (chr22 target) ==")
-    keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
+    keep = np.flatnonzero(_cmask(G, MAF_COMMON))
     print(f"  {'cohort':6s} {'GRM':12s} {'full_wht':>9s} {'struct%full':>11s} "
           f"{'struct%250kb':>12s}")
     for cname in ("EUR", "FULL"):
@@ -260,7 +287,7 @@ def bench_B2(G, pos, masks, loco_grm):
 
 def bench_B3(G, pos, masks):
     print("\n== B3  PC PROJECTION vs P_c (FULL, chr22, same-chromosome GRM) ==")
-    keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
+    keep = np.flatnonzero(_cmask(G, MAF_COMMON))
     Gc, pc = G[masks["FULL"]][:, keep], pos[keep]
     X = std(Gc)
     w, U = eigh_grm(X)
@@ -286,7 +313,7 @@ def bench_B3(G, pos, masks):
 
 def bench_B4(G, pos, masks):
     print("\n== B4  METRIC SENSITIVITY: P_c at h2 in {0.1, 0.5, 0.9} (chr22) ==")
-    keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
+    keep = np.flatnonzero(_cmask(G, MAF_COMMON))
     for cname in ("EUR", "FULL"):
         Gsub = G[masks[cname]][:, keep]
         cm = _cmask(Gsub)
@@ -309,7 +336,7 @@ def bench_B5(G, pos, masks):
         Gc = G[masks[cname]]
         p = Gc.mean(0) / 2.0
         maf = np.minimum(p, 1 - p)
-        keep = maf >= MAF_CACHE
+        keep = _cmask(Gc, MAF_CACHE)
         Gk, mafk = Gc[:, keep], maf[keep]
         X = std(Gk)
         w, U = eigh_grm(X)
@@ -325,9 +352,10 @@ def bench_B5(G, pos, masks):
 
 def bench_B6(G, pos, masks):
     print("\n== B6  ANCESTRY GRADIENT (chr22, MAF>=0.05 FULL, >=0.01 in cohort) ==")
-    keep = np.flatnonzero(np.minimum(G.mean(0) / 2, 1 - G.mean(0) / 2) >= MAF_COMMON)
+    keep = np.flatnonzero(_cmask(G, MAF_COMMON))
     print(f"  {'cohort':6s} {'N':>5s} {'lambda1':>8s} {'struct%full':>11s} "
           f"{'struct%250kb':>12s} {'corr(struct,PC10)':>17s}")
+    print("  AMR subset includes CLM, MXL and PUR only.")
     for cname in ("EUR", "AMR", "AFR", "FULL"):
         Gsub = G[masks[cname]][:, keep]
         cm = _cmask(Gsub)

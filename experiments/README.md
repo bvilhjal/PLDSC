@@ -10,9 +10,10 @@ and its limitations. Run commands from the repository root with PLDSC installed.
 
 - [Monte Carlo validation](multiancestry_meta_sim.py):
   `python experiments/multiancestry_meta_sim.py --n-ref 6000`. The default
-  400-person reference-panel run failed its original calibration gate; the
-  larger-panel rerun and its separately stated gates are documented in
-  report Section B.6.
+  400-person reference-panel run failed its original calibration checks.
+  The 6,000-person rerun met the revised tolerances of 5% for absolute
+  recovery and 0.03 for the slope ratio (report Chapter 3, Table 2 and
+  Section D.23).
 - [Chromosome 22 panel analysis](multiancestry_1000g_meta.py): requires the
   1000 Genomes scratch data described below. The aggregate bundle reproduces
   selected tables without a download: `python examples/reproduce_chr22_tables.py`.
@@ -51,9 +52,14 @@ them (see [report/README.md](../report/README.md)).
 
 For the chromosome 22 genotype-based analysis, fetch the sources using
 `python scripts/fetch_1000g.py --maps 22 --chrom 22 --panel --build-cache 22`.
-The data and caches live in gitignored scratch directories. See
-[CONTRIBUTING.md](../CONTRIBUTING.md) and each script for prerequisites;
-the committed aggregate bundle's provenance is in [examples/mini](../examples/mini).
+The data and caches live in gitignored scratch directories. The
+`--build-cache` step requires the source VCF. With that file present,
+the parser rebuilds a cache if its recorded VCF SHA-256, thinning interval
+or MAF cutoff is missing or differs. Preserve historical caches separately
+before rerunning. Without the VCF, analyses can read a complete cache and
+warn if it lacks a source digest. See [CONTRIBUTING.md](../CONTRIBUTING.md)
+and each script for prerequisites. The committed aggregate bundle's
+provenance is in [examples/mini](../examples/mini).
 
 ## Other investigations
 
@@ -61,6 +67,15 @@ Report Appendix D describes the structure decomposition, annotation
 and relatedness studies and the concluded mixed-model estimator line, and
 Chapters 7–9 summarize them. The scripts remain here so that the recorded
 configurations can be inspected and rerun.
+
+To repeat the three-chromosome comparison in Section D.17, run
+`python experiments/realdata_genome_loco.py` with thinned caches and
+GRCh37 maps for chromosomes 10, 21 and 22. Check that the output lists
+all three chromosomes. The driver uses each as the target in turn and
+builds the relationship matrix from the other two. The historical AMR
+subset (CLM, MXL and PUR) appears as `AMR`. The `AMRall` row also
+includes PEL. The same filters give different SNP sets in the two
+panels. The source releases for chromosomes 10 and 21 remain unknown.
 
 For the overhead of the LDpred3 and bipred wrappers over pldsc's regression,
 and a check that they pass its results through unchanged, see [ldsc_provider_parity_bench.py](ldsc_provider_parity_bench.py)

@@ -57,8 +57,8 @@ before the full run but were not committed separately first.
      and equal stratum intercepts.
   R2 PASS. At rho = 1 the test rejects in 4.5% (85% EUR) and 4.0% (50%);
      the SE ratio is 0.96 and 1.01.
-  R3 PASS. Corrected medians are within 0.042 of truth and naive medians
-     within 0.021 of their expectation.
+  R3 PASS. In the exchangeable cells the largest absolute errors were
+     0.042 for corrected medians and 0.021 for naive medians (rounded).
 At 85% EUR the SD of g from Z+Q is 1.7 times that from both strata, and Z^2
 alone 6.7 times; at 50% EUR Z+Q equals the strata. A mean-Q test rejects in
 98-100% of replicates with identical effects. Shared per-allele effects bias
@@ -90,7 +90,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import multiancestry_genome_kappa as GK  # noqa: E402
-from q_model import correlation, zq_design  # noqa: E402
+from q_model import correlation, fit, pair_correlation, zq_design  # noqa: E402
 
 BLOCK, N_JK, H2, SEED, PI_SPARSE = 250, 200, 0.3, 20261120, 0.02
 CRIT = 1.6448536269514722
@@ -162,18 +162,6 @@ def jackknife_starts(B):
         raise ValueError("the jackknife requires at least two LD blocks")
     k = min(N_JK, B)
     return (np.arange(k) * B // k) * BLOCK
-
-
-def fit(groups, starts):
-    """Stacked WLS over row groups that share SNP order; full and delete-group fits."""
-    p = groups[0][0].shape[1]
-    A, b = np.zeros((starts.size, p, p)), np.zeros((starts.size, p))
-    for X, y, w in groups:
-        Xw = X * w[:, None]
-        A += np.add.reduceat(np.einsum("ni,nj->nij", Xw, X), starts, axis=0)
-        b += np.add.reduceat(Xw * y[:, None], starts, axis=0)
-    At, bt = A.sum(0), b.sum(0)
-    return np.linalg.solve(At, bt), np.linalg.solve(At[None] - A, (bt[None] - b)[..., None])[..., 0]
 
 
 def jk_se(dele):
@@ -341,8 +329,8 @@ def part2_cell(P, shareE, fE, fF, rw, ranc, reps, rng, *, shared_pair=False, sca
 
         def combine(mE, mF, HE, HF, G):
             tE, tF = mE - HE * S2E / (1.0 - S2E), mF - HF * S2F / (1.0 - S2F)
-            with np.errstate(invalid="ignore", divide="ignore"):
-                ceilE, ceilF = tE / (tE + HE / (1.0 - S2E)), tF / (tF + HF / (1.0 - S2F))
+            ceilE = pair_correlation(tE, HE / (1.0 - S2E))
+            ceilF = pair_correlation(tF, HF / (1.0 - S2F))
             return correlation(G, mE, mF), correlation(G, tE, tF), ceilE, ceilF
 
         full = combine(fmE[1], fmF[1], fHE[1], fHF[1], fG[1])
@@ -352,6 +340,9 @@ def part2_cell(P, shareE, fE, fF, rw, ranc, reps, rng, *, shared_pair=False, sca
     tau = rw * H2
     fs = float(np.dot(fE, sE))
     hmE = tau * fs ** 2 + (H2 - tau) * float(np.dot(np.square(fE), sE ** 2))
+    if shared_pair:
+        # The first two cohorts draw the same deviation, adding both cross terms.
+        hmE += 2 * (H2 - tau) * fE[0] * fE[1] * sE[0] * sE[1]
     naive_truth = fs * tau * ranc / np.sqrt(hmE * (tau + (H2 - tau) * S2F))
     med = lambda x: float(np.nanmedian(x))
     rsd = lambda x: float(np.subtract(*np.nanpercentile(x, [75, 25])) / 1.349)
@@ -361,6 +352,8 @@ def part2_cell(P, shareE, fE, fF, rw, ranc, reps, rng, *, shared_pair=False, sca
             "corrected_median": med(e[:, 1]), "corrected_truth": float(ranc), "corrected_robust_sd": rsd(e[:, 1]),
             "corrected_jk_se_median": med(e[:, 4]), "corrected_invalid": int(np.isnan(e[:, 1]).sum()),
             "ceiling_E_median": med(e[:, 2]), "ceiling_F_median": med(e[:, 3]), "ceiling_truth": float(rw),
+            "ceiling_E_invalid": int(np.isnan(e[:, 2]).sum()), "ceiling_F_invalid": int(np.isnan(e[:, 3]).sum()),
+            "shared_pair": shared_pair,
             "corrected_test_invalid": c_invalid, "reject_corrected_lt_1": c_rate, "yield_corrected_lt_1": c_yield,
             "naive_test_invalid": n_invalid, "reject_naive_lt_1": n_rate, "yield_naive_lt_1": n_yield, "reps": reps}
 

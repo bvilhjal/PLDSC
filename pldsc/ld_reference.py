@@ -27,6 +27,8 @@ from importlib.resources import files
 import allelign
 import numpy as np
 
+from ._common import reject_masked
+
 #: Bundled references by name, as (scores bundle, provenance) file names.
 _REFERENCES = {"hm3-eur": ("hm3_eur.npz", "hm3_eur.json")}
 
@@ -67,7 +69,9 @@ def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_ap
     with ``variants``. ``m_snps`` counts every variant summed into them;
     ``m_snps_5_50`` counts the MAF 5-50% subset that the original LDSC
     software uses by default. Either can be passed as ``m_snps`` to the
-    fits; it sets which variants h2 refers to. Loading reads only package
+    fits. At fixed regression weights, changing this count rescales h2.
+    It does not change the variants summed into the LD scores or isolate
+    the contribution of a causal subset. Loading reads only package
     data, checks the recorded checksum and needs no network.
 
     By default, variants in allelign's long-range LD regions for the
@@ -76,6 +80,8 @@ def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_ap
     counts are unchanged. ``include_long_range_ld=True`` keeps them.
     ``include_apoe=True`` adds the APOE region to the regions left out.
     """
+    reject_masked("include_long_range_ld", include_long_range_ld)
+    reject_masked("include_apoe", include_apoe)
     if include_long_range_ld and include_apoe:
         raise ValueError("include_apoe has no effect when long-range LD regions are kept")
     if name not in _REFERENCES:

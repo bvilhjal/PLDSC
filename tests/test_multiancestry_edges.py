@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from pldsc import LowRankLD, genome, ld_scores
 from pldsc import (cross_ancestry_ld_scores, local_ld_scores, meta_ld_scores,
                    meta_weights, pooled_ld_scores, residualize_genotypes,
                    single_reference_bias)
@@ -131,7 +132,7 @@ def test_normalization_reuses_only_private_residuals():
     idx = np.array([0, 1, 3])
     expected = (resid[:, idx] ** 2).sum(axis=0) / len(X)
     expected[1] = 0.
-    unit, _ = _unit_columns(resid, X)
+    unit, _ = _unit_columns(resid)
     assert np.shares_memory(unit, resid)
     np.testing.assert_array_equal(unit[:, 1], 0.)
     s = cross_ancestry_ld_scores([X], np.arange(5), regression=idx)
@@ -148,3 +149,115 @@ def test_pooled_tiles_match_one_tile():
     expected = pooled_ld_scores(X, groups, pos, window_cm=.25, regression=idx)
     got = pooled_ld_scores(X, groups, pos, window_cm=.25, regression=idx, block_size=2)
     np.testing.assert_allclose(got, expected, rtol=1e-13, atol=1e-13)
+
+
+def test_covariate_origin_and_units_preserve_projection():
+    from pldsc import effective_pair_df
+    batch = np.repeat(np.arange(7), 12)
+    G = np.random.default_rng(216).binomial(2, .2 + .09 * batch[:, None], size=(84, 5))
+    pos = np.zeros(5)
+    groups = np.arange(84) % 4
+    q, _ = np.linalg.qr(np.column_stack((np.ones(84), batch)))
+    R = G - q @ (q.T @ G)
+    r2 = np.corrcoef(R.T) ** 2
+    expected = (r2 - (1 - r2) / 81).sum(0)
+    pooled = pooled_ld_scores(G, groups, pos, covariates=batch)
+    for c in (20261201 + batch, 1.e-14 * batch):
+        assert effective_pair_df(np.eye(84), c) == pytest.approx(81)
+        np.testing.assert_allclose(local_ld_scores(G, pos, covariates=c), expected)
+        s = cross_ancestry_ld_scores([G], pos, covariates=[c])
+        np.testing.assert_allclose(s.scores[0, 0], expected)
+        np.testing.assert_allclose(pooled_ld_scores(G, groups, pos, covariates=c), pooled)
+
+
+def test_pooled_partial_adjustment_has_no_phantom_group_means():
+    n = 500
+    groups = np.repeat(np.arange(3), n)
+    X = np.full((3 * n, 1), 2., np.float32)
+    X[::n] = np.nextafter(np.float32(2), np.float32(0))
+    rho = np.eye(3) * .35 + .65
+    eta = np.array([1., 1.4, .6])
+    # Identical distributions give zero residual mean in every group.
+    expected = np.sqrt(eta) @ rho @ np.sqrt(eta) / 9
+    for C in (None, groups == 0):
+        for G in (X, 2 - X):
+            got = pooled_ld_scores(G, groups, [0], covariates=C, rho=rho, h2_ratio=eta)
+            np.testing.assert_allclose(got, expected, rtol=1e-12)
+
+
+def test_pooled_support_uses_within_group_variation():
+    g = np.repeat([0, 1], 500)
+    X = np.column_stack((np.full(len(g), 2.), g))
+    X[0, 0] -= 1.e-11
+    for G in (X, 2 - X):
+        s = cross_ancestry_ld_scores(np.split(G, 2), [0, 1], finite_sample_correction=False)
+        np.testing.assert_array_equal(s.available, [[True, False], [False, False]])
+        pooled = pooled_ld_scores(G, g, [0, 1], covariates=g)
+        assert pooled[0] == pytest.approx(.5)
+        assert np.isnan(pooled[1])  # zero focal information, no normalized test
+
+
+@pytest.mark.parametrize("flag", [np.nan, -1, 2, .5, "False"])
+def test_availability_is_binary(flag):
+    with pytest.raises(ValueError, match="available"):
+        meta_weights([100], [[1, flag]])
+    np.testing.assert_array_equal(meta_weights([100], [[1, 0]])[1], [100, 0])
+
+
+@pytest.mark.parametrize("sizes", [[True, 300], [np.array(True), 300], np.array([True, False])])
+def test_sample_sizes_are_not_flags(sizes):
+    with pytest.raises(ValueError, match="n_samples"):
+        meta_weights(sizes, [[True], [False]])
+    with pytest.raises(ValueError, match="sample_sizes"):
+        single_reference_bias([1, 2], [2, 1], sample_sizes=sizes)
+
+
+def test_segment_edges_use_the_same_distance_as_the_kernel(monkeypatch):
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "experiments"))
+    import multiancestry_genome_kappa as genome
+    import multiancestry_alpha_kappa as alpha
+
+    # 1.1 - 0.1 == 1, but 1.1 - 1 > 0.1.
+    G = np.tile(np.arange(12)[:, None] % 3, (1, 2))
+    cm, maf = np.array([.1, 1.1]), np.full(2, .5)
+    for driver, kwargs in [(genome.score_chromosome, {}), (alpha.score, {"scales": [np.array([2., 3.])]})]:
+        got = driver([G], cm, maf, segment=1, **kwargs)
+        np.testing.assert_allclose(got["scores"], 13 if kwargs else 2)
+
+
+def test_sparse_tiles_skip_gaps_and_keep_touching_windows():
+    import pldsc.multiancestry as ma
+    assert hasattr(ma, "_window_tiles")
+    lo = np.array([0, 1, 3, 10, 11, 25])
+    hi = np.array([1, 4, 5, 11, 15, 26])
+    assert list(ma._window_tiles(lo, hi, 3)) == [(0, 3), (3, 5), (5, 6)]
+    assert list(ma._window_tiles(lo, hi, 2)) == [(0, 2), (2, 3), (3, 5), (5, 6)]
+
+
+@pytest.mark.parametrize("call", [
+    lambda a: local_ld_scores(list(a), [0, 1]),
+    lambda a: local_ld_scores(a.data, [0, 1], covariates=a[:, 0]),
+    lambda a: pooled_ld_scores(a.data, np.arange(6) % 2, a[0]),
+    lambda a: cross_ancestry_ld_scores([a.data], [0, 1], effect_scales=[a[0]]),
+    lambda a: meta_weights(a[0], np.ones((2, 1), bool)),
+    lambda a: meta_weights([100], a[:1]),
+    lambda a: meta_ld_scores(a[None, :1], np.ones((1, 1, 2))),
+    lambda a: single_reference_bias(np.arange(6), a[:, 0]),
+    lambda a: genome.standardize(a),
+    lambda a: ld_scores(a[:2].astype(float)),
+    lambda a: LowRankLD(a),
+    lambda a: ld_scores([(np.eye(2), a[0])]),
+])
+def test_masked_score_inputs(call):
+    a = np.ma.array(np.tile(np.eye(2, dtype=int), (3, 1)), mask=False)
+    a.mask[0, 0] = True
+    with pytest.raises(ValueError, match="masked"):
+        call(a)
+
+
+def test_masked_dosage_in_nested_sequence():
+    from collections import deque
+    rows = deque([np.ma.array([1., 1.], mask=[True, False]), [1., 0.], [2., 2.], [0., 1.], [0., 1.]])
+    with pytest.raises(ValueError, match="mask"):
+        local_ld_scores(rows, np.zeros(2))

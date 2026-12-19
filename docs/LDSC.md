@@ -120,14 +120,14 @@ LD score per reference row, in the same order; and one or two GWAS files
 (delimited text, gzipped or not). The scores must suit the GWAS populations
 and variant set; PLDSC cannot check this.
 
-GWAS and reference must share a genome build. We recommend declaring both,
-with `--sumstats-build` (e.g. `GRCh38`, `hg19`) and, for an explicit
-reference, `--reference-build`; a declared mismatch is an error. Undeclared
-builds are left to allelign: from version 0.3 it detects a file on the other
-build when it matches less than half of the reference, lifts it over
-(downloading a UCSC chain file once) and records this under `liftover` in
-the alignment log. With older allelign such a file fails the `--min-snps`
-check.
+Check the genome builds before fitting. Declare the GWAS build with
+`--sumstats-build` (e.g. `GRCh38`, `hg19`) and an explicit reference's
+build with `--reference-build`. The CLI rejects a declared mismatch.
+When builds are undeclared, allelign 0.3+ can retry alignment across
+builds if fewer than half the reference variants match and the coordinates
+suggest a mismatch. This can download a UCSC chain file. Check each
+trait's alignment log for `liftover` and the match counts before and
+after conversion.
 
 For a meta-analysis combining ancestries, the matched LD score incorporates
 study weights, relative heritabilities and cross-ancestry effect correlations.
@@ -223,10 +223,14 @@ models on synthetic files and explains how to substitute real paths and `M`.
 
 ## Fit GWAS files in Python
 
-Suppose `reference.bim` is a sorted variant table, `reference.ldscores.npy`
-holds one LD score per row in the same order, and the GWAS files are on the
-same build (these functions do not check builds). Here the scores were
-summed over exactly the variants in the table:
+The Python wrappers have no equivalent of `--sumstats-build`. Check the
+builds yourself. As in the CLI, allelign 0.3+ can automatically lift GWAS
+coordinates to the reference build. It records a successful conversion
+under `liftover` in the trait's `alignment` log.
+
+Here `reference.bim` is sorted, `reference.ldscores.npy` holds one score
+per row in the same order, and the GWAS files use the reference build.
+The scores sum over exactly the variants in the table.
 
 ```python
 import allelign
@@ -286,10 +290,12 @@ analysis that used the raw column as N. The χ² filter may also change.
 
 ## QC and variant selection
 
-The file wrappers use allelign to remove non-finite effects, non-positive
-standard errors or sample sizes and duplicated identifiers, and to filter N
+The wrappers first require a finite effect, a finite positive standard
+error and a finite positive N. For signed Z they use a unit standard error.
+On the remaining rows, allelign checks duplicate identifiers and filters N
 below 70% of the median and, when available, MAF below 0.01 and INFO below
-0.7. They then align alleles to the reference, flip effects as needed and
+0.7. The coverage diagnostic uses the rows offered for alignment after QC.
+The wrappers then align alleles to the reference, flip effects as needed and
 drop ambiguous A/T and C/G sites. Overrides go in `qc_options`, or
 `qc_options1` and `qc_options2` (see `allelign.qc_sumstats`). We recommend
 reading the alignment logs (one per trait in the `alignment` tuple) for
@@ -298,11 +304,13 @@ When both files have coordinates, allelign checks them even for matching
 rsIDs, which catches some build mismatches. Use `drop_ambiguous=False` only
 when the orientation of palindromic alleles is known independently.
 
-After alignment, the wrappers keep variants with chi-square at most
-`max(80, 0.001 * N)` per trait, using each variant's own effective `N`; set
-`chi2_cap=False` only when a justified selection has already been made. The
-wrappers do not exclude long-range LD regions (a `load_ld_reference` bundle
-already lacks them). For your own GRCh37 reference:
+After alignment, the default estimator keeps variants with chi-square at
+most `max(80, 0.001 * N)` per trait, using each variant's own effective
+`N`. Compatibility mode leaves the cap off. Set `chi2_cap=True` or
+`chi2_cap=False` to override either default. The Python wrappers leave
+long-range LD regions in place unless the reference already excludes
+them, as the bundled reference does. For your own GRCh37 reference,
+filter the summary statistics before fitting.
 
 ```python
 ss = allelign.read_sumstats("trait1.tsv.gz")
@@ -345,9 +353,11 @@ a time.
 
 ## Use arrays directly
 
-For arrays that are already QC'd, allele-aligned and in genomic order, the
-low-level functions skip file processing. Here `z1`, `z2` and `ell` are
-aligned one-dimensional arrays and `M` is the count used to construct `ell`:
+The low-level functions expect arrays that have passed QC, share allele
+orientation and follow genomic order. They reject masked values. If a
+row is unavailable, remove it from all aligned arrays together and keep
+`M` fixed at the count used to construct `ell`. Here `z1`, `z2` and
+`ell` are one-dimensional.
 
 ```python
 # z1, z2, ell: aligned arrays in the same row order; M: variants summed into ell
@@ -459,7 +469,8 @@ For h² check N times the LD score, and for covariance use the geometric
 mean of the two sample sizes. Compat mode also requires at least one
 first-step row per block. An unidentified full fit raises an error. If
 only a deletion loses rank, the point estimate remains and affected SEs
-are NaN.
+are NaN. The normal interval returned by `h2_ci` is approximate.
+With few independent regions its coverage can fall below 95%.
 
 Reported estimates are unconstrained. A noisy h² can be negative and r_g can
 fall outside [−1, 1]. Each marginal h² must be positive for r_g, including

@@ -86,7 +86,7 @@ def fit_intercept_slope(x, y):
 
 
 # --------------------------------------------------------------------------- #
-# genotype simulation: one or two populations, AR(1) local LD, optional sib relatedness
+# genotype simulation: one or two populations, AR(1) local LD, optional offspring of sampled founders
 # --------------------------------------------------------------------------- #
 def hudson_fst(G, pop):
     """Realized Hudson F_ST between pops 0 and 1 (ratio of averages, Bhatia 2013)."""
@@ -109,7 +109,7 @@ def ar1_haps(rng, freqs, rho, n_hap):
     return (z < thr).astype(np.float64)  # allele=1 w.p. freqs
 
 
-def simulate(rng, chrom_sizes, n_found_per_pop, n_sib_per_pop, fst, rho, npop=2):
+def simulate(rng, chrom_sizes, n_found_per_pop, n_offspring_per_pop, fst, rho, npop=2):
     """Return genotype matrix (N x M), chrom id per SNP, cM positions, pop labels."""
     # one ancestral draw per chromosome, shared by the populations (fst apart);
     # separate bn_freqs calls per population would give unrelated spectra
@@ -125,17 +125,17 @@ def simulate(rng, chrom_sizes, n_found_per_pop, n_sib_per_pop, fst, rho, npop=2)
         found = [hap_by_chr[c][0::2] + hap_by_chr[c][1::2]
                  for c in range(len(chrom_sizes))]  # genotype per chr
         found_geno = np.hstack(found)
-        # sib pairs: children of two random founders, independent chromosome assortment
-        sib_rows = []
-        for _ in range(n_sib_per_pop):
+        # Each child has two randomly chosen founders as parents.
+        offspring = []
+        for _ in range(n_offspring_per_pop):
             pa, pb = rng.choice(n_found, size=2, replace=False)
             child = []
             for c in range(len(chrom_sizes)):
                 ha = hap_by_chr[c][2 * pa + rng.integers(2)]
                 hb = hap_by_chr[c][2 * pb + rng.integers(2)]
                 child.append(ha + hb)
-            sib_rows.append(np.concatenate(child))
-        block = found_geno if not sib_rows else np.vstack([found_geno, np.array(sib_rows)])
+            offspring.append(np.concatenate(child))
+        block = found_geno if not offspring else np.vstack([found_geno, np.array(offspring)])
         genos.append(block)
         pops.append(np.full(block.shape[0], g))
     G = np.vstack(genos)
@@ -150,9 +150,9 @@ def simulate(rng, chrom_sizes, n_found_per_pop, n_sib_per_pop, fst, rho, npop=2)
 # --------------------------------------------------------------------------- #
 # the experiment for one scenario
 # --------------------------------------------------------------------------- #
-def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
+def run_scenario(name, rng, chrom_sizes, n_found, n_offspring, fst, rho,
                  sigma_g2, sigma_e2, target_h2_infl, window, n_rep, n_pc=2, npop=2):
-    G, chrom, pos, pop = simulate(rng, chrom_sizes, n_found, n_sib, fst, rho, npop)
+    G, chrom, pos, pop = simulate(rng, chrom_sizes, n_found, n_offspring, fst, rho, npop)
     N, M = G.shape
     tgt = (chrom == 0)
     off = ~tgt
@@ -250,7 +250,7 @@ def run_scenario(name, rng, chrom_sizes, n_found, n_sib, fst, rho,
     fst_real = f"{hudson_fst(G, pop):.4f}" if npop == 2 else "n/a (one pop)"
     print(f"\n{'='*74}\nSCENARIO: {name}")
     print(f"  N={N}  M={M}  target-chr SNPs={Mc}  fst={fst}  rho={rho}  "
-          f"sib/pop={n_sib}  reps={n_rep}")
+          f"offspring/pop={n_offspring}  reps={n_rep}")
     print(f"  realized Hudson F_ST={fst_real}")
     print(f"  sigma_g2={sigma_g2} sigma_e2={sigma_e2}  tau2={tau2:.4g}  "
           f"mean full L={np.mean(L_pldsc_full):.3f}")
@@ -283,13 +283,13 @@ def main():
     chrom_sizes = [80, 80, 80]
     print("PLDSC M-spike  (kill-or-continue)  seed=%d  bitgen=PCG64" % SEED)
 
-    run_scenario("STRUCTURED + RELATED (two pops, fst=0.08, sib pairs)", rng,
-                 chrom_sizes, n_found=150, n_sib=50, fst=0.08, rho=0.6,
+    run_scenario("STRUCTURED + RELATED (two pops, fst=0.08, offspring of sampled founders)", rng,
+                 chrom_sizes, n_found=150, n_offspring=50, fst=0.08, rho=0.6,
                  sigma_g2=0.5, sigma_e2=0.5, target_h2_infl=0.5,
                  window=1.5, n_rep=6000)
 
     run_scenario("HOMOGENEOUS control (single pop, fst~0, no relatives)", rng,
-                 chrom_sizes, n_found=400, n_sib=0, fst=1e-4, rho=0.6,
+                 chrom_sizes, n_found=400, n_offspring=0, fst=1e-4, rho=0.6,
                  sigma_g2=0.5, sigma_e2=0.5, target_h2_infl=0.5,
                  window=1.5, n_rep=6000, npop=1)
 

@@ -1,7 +1,7 @@
 # PLDSC strategy: LD Score regression on multi-ancestry data
 
-Date: 2026-09-25; §2, §4 and §7 updated 2026-12-04. This file keeps the
-research question, the order of work and the pre-stated gates; the
+Started 2026-09-25. Updated through 2026-12-20. This file keeps the
+research question, the order of work and the pre-stated gates. The
 [report](../report/pldsc-report.pdf) holds the results, with the
 derivations in its Appendix B. The 2026-09-24 version is in git history, and
 the GC-versus-stratification probe it ran is recorded in report Section D.22.
@@ -11,11 +11,10 @@ the GC-versus-stratification probe it ran is recorded in report Section D.22.
 PLDSC asks what goes wrong when LDSC-based tools run on multi-ancestry data,
 how large the error is, and what the fix is. We chose this for four reasons.
 
-1. It is the only regime where our own measurements are material: the
-   windowed structure share is about 0% in EUR and 29% in the 1000G
-   multi-ancestry panel (report Chapter 8).
-2. Multi-ancestry meta-analyses routinely run LDSC with European LD scores;
-   GBMI did so with a heuristic justification.
+1. In 1000 Genomes, adjusting for structure with a LOCO relationship matrix
+   reduced the mean LD score within ±1 cM by 31.1% in the full panel.
+   In EUR it rose by 0.1% (chromosomes 10, 21 and 22, report Chapter 8).
+2. The GBMI multi-ancestry meta-analysis used UK Biobank LD scores.
 3. The sibling family is going there: LDpred3-atw is cross-ancestry,
    SMARTpred gates on the LDSC intercept with UKB-EUR references, and LDpred3
    initializes h² from LDSC.
@@ -24,19 +23,21 @@ how large the error is, and what the fix is. We chose this for four reasons.
 
 ## 2. Where it stands
 
-Table 1. Built and measured (2026-12-04).
+Table 1. Results through 2026-12-20.
 
 | piece | status |
 |---|---|
-| Math: MA2, MA6, MA8, MA12 (report Appendix B) | derived; 17 unit tests, two exact in-sample identities |
+| Math: MA2, MA6, MA8, MA12 (report Appendix B) | Derived and checked against two exact in-sample identities and direct covariance calculations. |
 | Simulation (report Table 2) | default run FAILED its calibration rule; the larger-panel rerun passed, predicted κ within 0.004 |
 | 1000G chr22 (report §4) | kill rule: KEEP |
 | Step 1, genome-wide κ, 2026-10-08 (report §5) | gate PASS (AFR κ 0.737 / 0.726); bridge FAILED (0.039 > 0.03), so the headline stays chr22's |
 | Effect model, 2026-11-17 (report Table 4) | genome-wide rule PASS (α = −0.38 moves AFR κ by −0.020 / −0.015, tolerance 0.03); A1 is conservative |
 | Step 3, GBMI asthma, 2026-10-08 (report §6) | gate missed: 0.133 to 0.156 is 1.9 EUR-fit SEs (1.8–2.2 across the ρ bracket); EUR–EAS ρ 0.755 (SE 0.046) |
-| Held-out chromosomes, 2026-11-19 (report §6.1) | no improvement: error fell by 0.0007% (95% interval −0.020% to +0.022%) |
-| Power, 2026-11-19 (report §10) | 57.8% at a 25% second group; only a balanced mixture reached 80% |
-| Cochran's Q, 2026-11-23 (report §11) | simulation rules passed. Asthma (no prior rule): Z and Q matched the two-strata covariance under sample-size weights but fell 22% below it under IVW, 19% (1.6 SE) with three stratum intercepts; cause unknown |
+| Held-out chromosomes, 2026-11-19 (report §6.1) | With all correlations fixed at 0.8, h² rose from 0.133 to 0.155. The error reduction interval (−0.020% to +0.022%) includes zero and the predicted 0.0082% gain. |
+| Power, 2026-11-19 (report §10) | At fixed sample size with exact LD, power was 11.8%, 57.8% and 99.0% at second-group shares of 10%, 25% and 50%. |
+| Cochran's Q, 2026-11-23 (report §11) | In 11 exact-LD settings with equal intercepts the largest deviation of mean covariance from truth was 1.7%. On 937,544 asthma SNPs the IVW estimate fell 22% below the two-strata estimate, or 19% (1.6 SE) with three intercepts. The cause remains open. |
+| Earlier-line drivers corrected and rerun, 2026-12-17 (report §7–8, App. C–E) | local-adaptation power 7.7% for one phenotype (target 80%: FAILED); annotation screen led by background selection (0.281) and MAF-adjusted LLD_AFR (0.104); 1000G LOCO mean score −31.1% within ±1 cM; the 37% spectral-capture claim withdrawn |
+| Reference composition (report §8 and D.17) | On chromosomes 10, 21 and 22 the mean score within ±1 cM fell by 1.7% in the historical AMR subset (262 people) and 7.1% in all 347 AMR participants. The chromosome 22 κ grid uses all 347. |
 
 The headline so far. For a meta-analysis of 75% EUR and 25% from one other
 1000G superpopulation, with ρ = 0.8, the chr22 panel plug-in κ is
@@ -46,13 +47,14 @@ weights, and persist at ρ = 1 (κ = 0.79 for EUR + AFR). The reference choice
 therefore rescales reported h² predictably; as a panel plug-in value, κ does
 not calibrate absolute bias (report Section B.7).
 
-Choosing between the scores is much harder. Only 1.98% of the matched
-predictor's chr22 variation remains after rescaling the EUR predictor, and
-even an exact matched score would gain only 0.0082% in asthma prediction. In
-other words, a study dominated by one group can show a large slope change yet
-not tell the scores apart. That needs a balanced cohort (report §10.1) or
-Cochran's Q (report §11), because the pooled statistic alone barely
-identifies ρ (report Table B.5).
+Only 1.98% of the matched predictor's chr22 variation remains after
+rescaling the EUR predictor. If the fitted matched model gave the exact
+mean in GBMI asthma, its expected advantage over the best affine EUR
+prediction would be 0.0082% of the observed EUR prediction error (report
+§6.1). A study dominated by one group can therefore show a large slope
+change with little power to distinguish the scores. Section 10.1 proposes
+a more balanced design. To estimate ρ, the pooled statistic alone carries
+little information here (Table B.5). Chapter 11 tests what Cochran's Q adds.
 
 ## 3. The project
 
@@ -81,7 +83,7 @@ Table 3. Order of work; steps 7–8 come from report §10–11.
 
 ## 5. Landscape (single-agent check, 2026-09-24; snippet-level unless noted)
 
-- **LD mismatch in meta-analyses: partial.** GBMI used UKB-EUR LD scores on
+- **LD mismatch in meta-analyses: partial.** GBMI used UK Biobank LD scores on
   its multi-ancestry meta. A 2026 bioRxiv preprint is now citable:
   *"LDSC regression-based heritability estimates can be biased when summary
   statistics are obtained from meta-analysis or imputed variants"*
@@ -112,11 +114,13 @@ standalone structure note (report Section E.3), which folds into Part 1's pooled
 
 ## 7. Risks
 
+Table 4. Limits of the evidence and proposed follow-up.
+
 | risk | status and mitigation |
 |---|---|
-| chr22 is unrepresentative | genome-wide κ is within 0.025 of chr22 (report Table B.6); bridge open |
+| chr22 is unrepresentative | Genome-wide κ was within 0.025 of chr22 in all eight fits at 75% EUR and ρ = 0.8. The largest difference across all 72 fits was 0.056 (report Table B.6). The thinned-VCF comparison remains open. |
 | MA2 or κ is already in print | the phenomenon is (Xue & Zhao 2025); step 2 |
 | No published meta moves by > 2 SE | realized for asthma: a practice note with the κ table and a `pldsc` function, unless step 3 changes it |
-| One group dominates, so the scores cannot be told apart | confirmed (report §6.1, §10); step 7 |
+| One group dominates, reducing power to distinguish the scores | The asthma comparison was inconclusive. Only the balanced mixture reached 80% power in the simulation (report §6.1, §10). See step 7. |
 | ρ is unknown for most traits | stratified estimates or positive-semidefinite brackets; Q for pooled releases (step 8) |
-| Model assumptions (A1, η = 1, one map) | effect model within 0.03; η = 0.8 / 1.25 gives AFR 0.716 / 0.761; the map remains |
+| Model assumptions (A1, η = 1, one map) | The genome-wide α = −0.38 comparison met the 0.03 tolerance. The chr22 comparison across two exponents missed at 0.039 (Table 4 of the report). At η = 0.8 / 1.25, AFR κ was 0.716 / 0.761. Map sensitivity remains open. |

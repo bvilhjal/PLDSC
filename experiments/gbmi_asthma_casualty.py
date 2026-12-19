@@ -1,7 +1,7 @@
 """The GBMI asthma casualty: rho from the ancestry metas, then h2 on two scores (STRATEGY step 3)
 
 GBMI estimated SNP-heritability from its all-biobank meta-analyses with LDSC
-and UK Biobank (European) LD scores. Asthma: h2_SNP = 0.0867 on the liability
+and UK Biobank LD scores. Asthma: h2_SNP = 0.0867 on the liability
 scale, on 153,763 cases and 1,647,022 controls (Zhou et al. 2022, Table S9,
 doi 10.1016/j.xgen.2022.100192). The 0.085 quoted by Tsuo et al. 2022
 (doi 10.1016/j.xgen.2022.100212, reference 56) is the SBayesS estimate of
@@ -83,7 +83,8 @@ Outcome (2026-10-08, 110 s; report Table B.7). 953,596
 regression SNPs. Strata N sum to the ALL N (median ratio 1.011).
 
   Per stratum, h2 z is 10.7 for EUR and 9.4 for EAS. AFR (2.1), SAS (3.4)
-  and AMR (0.4) are too small, so only EUR-EAS is estimated: rho = 0.755
+  and AMR (0.4) fall below four, so only EUR-EAS enters the score at its
+  estimated rho = 0.755
   (SE 0.046). The other pairs are bracketed. Their point estimates
   (EUR-AFR 0.73, EUR-SAS 0.83) fall inside the bracket.
   C1 NOT MET ROBUSTLY. h2_EUR is 0.133 (SE 0.012). h2_meta is 0.159 / 0.156 /
@@ -96,9 +97,9 @@ regression SNPs. Strata N sum to the ALL N (median ratio 1.011).
 
 Post hoc (Table C4): the composition-weighted mean of the per-stratum h2,
 each on its own ancestry's score, is 0.154 (SE 0.012). That matches h2_meta
-(0.156) and is 14% above GBMI's method on the same scores (0.133). GBMI's
-0.0867 is not comparable to 0.133: the LD scores differ (UKB, denser) and
-GBMI's N convention is unstated. These results do not establish calibration
+(0.156) and is about 16% above our 1000 Genomes EUR fit (0.133).
+GBMI used UK Biobank LD scores for its estimate of 0.0867. We could
+not verify the precise LD subset or sample-size convention. These results do not establish calibration
 of either score against the true heritability.
 """
 from __future__ import annotations
