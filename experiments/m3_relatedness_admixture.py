@@ -34,9 +34,10 @@ def build_admixture(rng, chrom_sizes, n_indiv, rho, fst, families=False, sibs=4)
 
 
 def mean_relatedness_offdiag(K, thresh=0.35):
-    """Count/mean of clearly-related pairs (GRM off-diag above the marker-noise
-    floor). thresh=0.35 catches true sibs/parent-offspring (~0.5) while ignoring
-    the ~1/sqrt(m) finite-marker noise in a small GRM."""
+    """Mean and count of GRM off-diagonals above ``thresh``.
+
+    Sib pairs (~0.5) exceed 0.35, but so can unrelated pairs through ancestry
+    and finite-marker noise, so the count is not a count of relatives."""
     n = K.shape[0]
     upper = K[np.triu_indices(n, 1)]
     hits = upper > thresh
@@ -67,7 +68,7 @@ def _analyze_impl(name, G, chrom, pos, sigma_g2, sigma_e2, target_h2_infl,
     rel_mean, n_rel = mean_relatedness_offdiag(Kloco)
     print(f"\n{'='*74}\nSCENARIO: {name}")
     print(f"  N={N}  target-chr SNPs={Mc}  sigma_g2={sigma_g2} sigma_e2={sigma_e2}")
-    print(f"  clearly-related pairs (GRM off-diag>0.35): {n_rel}  mean={rel_mean:.2f}")
+    print(f"  GRM off-diagonals > 0.35 (not all relatives): {n_rel}  mean={rel_mean:.2f}")
     print("\n  mean null chi^2 (association tests, target 1.000):")
     print(f"    intercept-only OLS     : {null_chi2(residual_precision(identity, one)):.3f}")
     for k in pc_list:

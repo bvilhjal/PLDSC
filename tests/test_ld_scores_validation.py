@@ -99,6 +99,28 @@ def test_lowrank_m_property_is_public():
     assert LowRankLD(np.zeros((3, 2))).m == 3
 
 
+def test_int8_lowrank_direct_path_applies_the_scale():
+    module = importlib.import_module("pldsc.ld_scores")
+    Q = np.random.default_rng(4).integers(-60, 60, (8, 5)).astype(np.int8)
+    assert 8 * (2 * Q.size + Q.shape[1] ** 2) <= module._LD_SCORE_WORK_BYTES
+    U = Q.astype(float)
+    scale = .9 / np.sqrt((U ** 2).sum(axis=1).max())
+    R = scale ** 2 * U @ U.T
+    np.fill_diagonal(R, 1.)
+    np.testing.assert_allclose(ld_scores([(LowRankLD(Q, scale), np.arange(8))]), (R ** 2).sum(axis=1))
+
+
+def test_block_scores_return_to_unsorted_indices():
+    rng = np.random.default_rng(4)
+    R = np.zeros((8, 8))
+    blocks = []
+    for index in ([5, 0, 7, 2, 3], [6, 1, 4]):
+        block = np.corrcoef(rng.standard_normal((len(index), 12)))
+        R[np.ix_(index, index)] = block
+        blocks.append((block, index))
+    np.testing.assert_allclose(ld_scores(blocks), (R ** 2).sum(axis=1))
+
+
 def test_float32_symmetry_tolerance_is_layout_independent(monkeypatch):
     module = importlib.import_module("pldsc.ld_scores")
     block = np.array([[1., .5288590788841248], [.5288896560668945, 1.]], np.float32)

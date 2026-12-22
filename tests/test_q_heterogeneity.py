@@ -208,3 +208,24 @@ def test_three_intercepts_require_identified_covariance_in_points_and_deletions(
     point, deleted = fit(inputs(delta * 1e-6), starts)
     np.testing.assert_allclose(point[-1], truth[-1], atol=1e-6)
     np.testing.assert_allclose(deleted[:, -1], truth[-1], atol=1e-6)
+
+
+def test_shared_intercepts_require_identified_covariance():
+    rng = np.random.default_rng(20261222)
+    u = rng.uniform(1, 4, 400)
+    starts = np.arange(0, u.size, 40)
+    truth = np.array([1., 1., .3, .3, .2])
+    w = rng.uniform(.5, 1., u.size)
+
+    def inputs(v):
+        X, Y, form = zq_design(np.sqrt(.85), np.sqrt(.15), u, v, np.sqrt(u * v))
+        assert form == "shared"
+        return [(X, X @ truth, w), (Y, Y @ truth, w)]
+
+    # Constant weights and proportional scores leave rank 4 of 5.
+    with np.testing.assert_raises(np.linalg.LinAlgError):
+        fit(inputs(2 * u), starts)
+    point, deleted = fit(inputs(2 * u * (1 + rng.uniform(-.1, .1, u.size) * (np.arange(u.size) < 40))), starts)
+    np.testing.assert_allclose(point[-1], truth[-1], atol=1e-8)
+    np.testing.assert_allclose(deleted[1:, -1], truth[-1], atol=1e-8)
+    assert np.isnan(deleted[0, -1])

@@ -59,10 +59,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import gzip
 import hashlib
 import os
+import shutil
 import sys
 import tarfile
+import tempfile
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -150,6 +154,21 @@ def digest(path, kind):
     return h.hexdigest()
 
 
+@contextlib.contextmanager
+def staged(dest):
+    """Yield a private sibling of dest; publish it on success, remove it otherwise."""
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(dest), prefix=os.path.basename(dest) + ".",
+                                     delete=False) as fh:
+        tmp = fh.name
+    try:
+        yield tmp
+        os.chmod(tmp, 0o644)        # temporary files start owner-only
+        os.replace(tmp, dest)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def fetch(url, dest, expect, label=""):
     """Stream url to dest (resumable at file granularity, not byte ranges).
 
@@ -162,20 +181,18 @@ def fetch(url, dest, expect, label=""):
         print(f"  [ok] {os.path.basename(dest)} already present")
         return dest
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    tmp = dest + ".part"
     print(f"  [get] {label or os.path.basename(dest)} <- {url}")
-    with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as out:
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
-    for kind, value in expect:
-        got = digest(tmp, kind)
-        if got != value:
-            os.remove(tmp)
-            raise SystemExit(f"{kind} mismatch for {dest}: {got} != {value}")
-    os.replace(tmp, dest)
+    with staged(dest) as tmp:
+        with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as out:
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                out.write(chunk)
+        for kind, value in expect:
+            got = digest(tmp, kind)
+            if got != value:
+                raise SystemExit(f"{kind} mismatch for {dest}: {got} != {value}")
     print(f"  [done] {dest} ({os.path.getsize(dest) / 1e6:.0f} MB)")
     return dest
 
@@ -212,27 +229,27 @@ def fetch_maps(chroms):
                      expect=[("sha256", CHECKSUMS["genetic_maps.b37.tar.gz"])],
                      label="SHAPEIT4 b37 maps")
     os.makedirs(MAPS, exist_ok=True)
-    with tarfile.open(tar_path) as tf:
-        for c in chroms:
-            member = f"chr{c}.b37.gmap.gz"
-            tf.extract(member, MAPS, filter="data")
     # plink-format maps for realdata_genome_loco.py: `chrom . cM bp` per line.
     # The Beagle host for these died (404, 2026-09-25), so reformat the same
     # SHAPEIT4 markers; read_plink_genetic_map skips short/header lines.
-    import gzip
-    for c in chroms:
-        src = os.path.join(MAPS, f"chr{c}.b37.gmap.gz")
-        dst = os.path.join(MAPS, f"plink.chr{c}.GRCh37.map")
-        with gzip.open(src, "rt") as inp, open(dst, "w") as out:
-            # keep the header to <= 3 whitespace fields; the reader skips
-            # short lines and '#'-leading lines
-            out.write("# SHAPEIT4-GRCh37-derived (scripts/fetch_1000g.py)\n")
-            for i, line in enumerate(inp):
-                if i == 0:                       # `pos chr cM` header
-                    continue
-                pos, _, cm = line.split()
-                out.write(f"{c}\t.\t{cm}\t{pos}\n")
-        print(f"  [ok] plink.chr{c}.GRCh37.map (converted from SHAPEIT4)")
+    with tarfile.open(tar_path) as tf:
+        for c in chroms:
+            member = f"chr{c}.b37.gmap.gz"
+            # Neither map is replaced until the whole member has converted.
+            with staged(os.path.join(MAPS, member)) as src, \
+                    staged(os.path.join(MAPS, f"plink.chr{c}.GRCh37.map")) as dst:
+                with tf.extractfile(member) as packed, open(src, "wb") as out:
+                    shutil.copyfileobj(packed, out)
+                with gzip.open(src, "rt") as inp, open(dst, "w") as out:
+                    # keep the header to <= 3 whitespace fields; the reader skips
+                    # short lines and '#'-leading lines
+                    out.write("# SHAPEIT4-GRCh37-derived (scripts/fetch_1000g.py)\n")
+                    for i, line in enumerate(inp):
+                        if i == 0:                       # `pos chr cM` header
+                            continue
+                        pos, _, cm = line.split()
+                        out.write(f"{c}\t.\t{cm}\t{pos}\n")
+            print(f"  [ok] plink.chr{c}.GRCh37.map (converted from SHAPEIT4)")
 
 
 def fetch_baselineld():

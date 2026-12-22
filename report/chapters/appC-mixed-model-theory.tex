@@ -86,7 +86,7 @@ Under homoscedastic effects, \(\tau_k^2\equiv\tau^2\), the complete effect set g
 E[z_j^2\mid X,V_c]=1+\tau^2\,L_j^{(P_c)},\qquad
 L_j^{(P_c)}=\sum_{k\in S_c}q_k\bigl\{r_{jk}^{(P_c)}\bigr\}^2. \tag{M7}
 \]
-Windowing approximates the sum (Section C.10). Only a common \(q_k\) can be absorbed into the slope under this prior (Section C.8). For annotations with \(\tau_k^2=\sum_a\theta_a a_{ka}\geq0\),
+Windowing approximates the sum (Section C.10). A common \(q_k\) can be absorbed into the slope under this prior (Section C.8). No other pattern of \(q_k\) can if the matrix of squared correlations has full column rank. Rank-deficient LD allows exceptions. For annotations, as in S-LDSC (Finucane et al.~2015), with \(\tau_k^2=\sum_a\theta_a a_{ka}\geq0\),
 \[
 E[z_j^2\mid X,V_c]=1+\sum_{a}\theta_aL_{ja}^{(P_c)},\qquad
 L_{ja}^{(P_c)}=\sum_{k\in S_c}a_{ka}q_k\{r_{jk}^{(P_c)}\}^2. \tag{M7a}
@@ -105,7 +105,7 @@ Let \(s_{C,k}^2=N^{-1}x_k^TM_Cx_k\). If \(V_c=\sigma^2I\), then \(P_c=\sigma^{-2
 E[z_j^2\mid X,V_c]
 =1+\frac{N}{\sigma^2}\sum_{k\in S_c}\tau_k^2s_{C,k}^2\{r_{jk}^{(C)}\}^2. \tag{M8}
 \]
-This gives the correlations in cov-LDSC (Luo et al.~2021). Its one-slope model also needs constant \(\tau_k^2s_{C,k}^2\) and the same test normalization. With an intercept alone, \(M_Cx_k=x_k\) and \(s_{C,k}^2=d_k\). For common \(\tau^2\),
+This gives the correlations in cov-LDSC (Luo et al.~2021). Its one-slope model also needs the same test normalization and, when the squared correlations have full column rank, constant \(\tau_k^2s_{C,k}^2\). With an intercept alone, \(M_Cx_k=x_k\) and \(s_{C,k}^2=d_k\). For common \(\tau^2\),
 \[
 E[z_j^2\mid X,V_c]
 =1+\frac{N\tau^2}{\sigma^2}\sum_{k\in S_c}d_k r_{jk}^2
@@ -174,7 +174,7 @@ No extra \(q_j^{-1}\) weight is needed, since (M5) already has null variance one
 w_j^{\mathrm{diag}}=\{2\widehat\mu_j^2\}^{-1},\qquad
 \widehat\mu_j=\widehat\alpha+\widehat\tau^2L_j, \tag{M20}
 \]
-is approximated by \texttt{two\_step=True} in \texttt{pldsc/regression.py}. It ignores off-diagonal overlap (M18). The conventional LD-overlap weight (Bulik-Sullivan et al.~2015) needs validation for a new score. The g-LDSC method uses the full covariance (Xiong et al.~2024).
+is approximated by \texttt{two\_step=True} in \texttt{pldsc/regression.py}. It ignores off-diagonal overlap (M18). The conventional LD-overlap weight (Bulik-Sullivan et al.~2015) needs validation for a new score. The g-LDSC method approximates (M19) by feasible GLS, with the error covariance estimated within LD blocks (Xiong et al.~2024).
 
 Genomic inference requires position-sorted blocks spanning LD, checks across block sizes (Künsch 1989) and refitting preliminary estimates and weights within deletions. A variant jackknife holding \(\widehat P_c\) fixed misses its dependence on the phenotype. An outer refit or joint sandwich could address this. Pooling chromosomes also requires modelling dependence through their shared phenotype and different LOCO operators. Finite-reference corrections remain open.
 
@@ -185,8 +185,6 @@ The theorem assumes no locality. For a predeclared window \(W_j\) the omitted si
 \Delta_j(W_j)=\sum_{k\in S_c\setminus W_j}\tau_k^2q_k\{r_{jk}^{(P_c)}\}^2\geq0. \tag{M21}
 \]
 Many small correlations can accumulate. Check truncation against the dense oracle or a valid bound. Cross-autosome GPD enters through the LOCO background (Section C.15.1), outside \(S_c\).
-
-The panel comparisons in \hyperref[realdata_1000g_benchmarkspy--thorough-decomposition-benchmarks-b1b6]{Section D.15} and \hyperref[realdata_genome_locopy--genome-wide-loco-run-the-2-engine-end-to-end]{Section D.17} change the target SNPs and GRM thinning as well as window width.
 
 \subsection{C.10.1 Relatedness in the LD panel: the residual-df correction}\label{101-relatedness-in-the-ld-panel-the-residual-df-correction}
 
@@ -208,7 +206,7 @@ E\!\left[\widehat r_{jk}^2-\frac{1-\widehat r_{jk}^2}{D}\right]
 \]
 Thus \texttt{pldsc.effective\_pair\_df} returns \(N_{\mathrm{eff}}-1\) for use as \texttt{pair\_df} in \texttt{local\_ld\_scores}. This requires \(N_{\mathrm{eff}}>1\). With only an intercept and independent rows, the denominator is \(N-2\).
 
-Using the default \(D=\nu-1\) leaves about \((S-1)(\nu/N_{\mathrm{eff}}-1)/(\nu-1)\) LD-score units in a window of \(S\) unlinked variants, since the self term stays one. This reaches 18.9 at \(S=2000\) in the 16-sib design. A common offset moves the intercept, while variation in window density can also affect the slope. A GRM or PCs fitted on the scored variants add dependence beyond the fixed-covariate calculation.
+Using the default \(D=\nu-1\) leaves about \((S-1)(\nu/N_{\mathrm{eff}}-1)/(\nu-1)\) LD-score units in a window of \(S\) unlinked variants, since the self term stays one. This reaches 18.9 at \(S=2000\) in the 16-sib design. A common offset moves the intercept, while variation in window density can also affect the slope. A GRM or PCs fitted on the scored variants add dependence beyond the fixed-covariate calculation. Using a GRM from few SNPs as \(A\) also inflates the trace ratio (Section D.20).
 
 \section{C.11 Numerical confirmation}\label{11-numerical-confirmation}
 
@@ -281,7 +279,7 @@ For an analysed trait with effects \(\beta\), equal to \(b\) only for the mating
 \[
 V_{\rm GPD}^{\times}=2\sum_{\substack{j<k\\ \operatorname{chr}(j)\ne\operatorname{chr}(k)}}\beta_j\beta_k r_{jk}. \tag{AM5}
 \]
-Positive assortment increases it for the mating trait, and can for a trait aligned with its loadings, but not for an arbitrary \(\beta\). Squared LD scores discard the sign, and a local window omits these pairs. If \(r_{jk}=r^0_{jk}+\kappa a_ja_k\) on a declared long-range set \(\mathcal F_j\),
+If the chromosomes start out independent, or every chromosome's \(b_c^Ta_c\) is nonnegative, positive assortment increases it for the mating trait relative to random mating (on a fixed genotype scale). Initial LD between chromosomes can otherwise reverse the sign. Positive assortment can also increase it for a trait aligned with its loadings, but not for an arbitrary \(\beta\). Squared LD scores discard the sign, and a local window omits these pairs. If \(r_{jk}=r^0_{jk}+\kappa a_ja_k\) on a declared long-range set \(\mathcal F_j\),
 \[
 \Delta\ell_{j,\mathcal F}^{\rm AM}
 =2\kappa a_j\sum_{k\in\mathcal F_j}r^0_{jk}a_k
@@ -331,6 +329,7 @@ Random mating, stable LD and componentwise standardization reduce (GN9) to ordin
 \item Bhatia et al.~(2016), \href{https://doi.org/10.1101/048181}{Subtle stratification confounds estimates of heritability from rare variants}.
 \item Border et al.~(2022a), \href{https://doi.org/10.1038/s41467-022-28294-9}{Assortative mating biases marker-based heritability estimators}.
 \item Bulik-Sullivan et al.~(2015), \href{https://doi.org/10.1038/ng.3211}{LD Score regression distinguishes confounding from polygenicity}.
+\item Finucane et al.~(2015), \href{https://doi.org/10.1038/ng.3404}{Partitioning heritability by functional annotation using genome-wide association summary statistics}.
 \item Howe et al.~(2022), \href{https://doi.org/10.1038/s41588-022-01062-7}{Within-sibship genome-wide association analyses decrease bias in estimates of direct genetic effects}.
 \item Huang et al.~(2025), \href{https://doi.org/10.1093/genetics/iyaf100}{Interpreting SNP heritability in admixed populations}.
 \item Isserlis (1918), \href{https://doi.org/10.1093/biomet/12.1-2.134}{On a formula for the product-moment coefficient of any order of a normal frequency distribution in any number of variables}.

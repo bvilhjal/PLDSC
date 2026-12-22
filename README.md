@@ -67,7 +67,10 @@ For real data, check four things before interpreting an estimate:
   given, a build that differs from the reference's. When builds are
   undeclared, allelign 0.3 or later can retry alignment after lifting
   coordinates to the reference build. Check the alignment log for
-  `liftover` and the match counts.
+  `liftover` and the match counts. UCSC replaced its hg19-to-hg38 chain on
+  2026-12-15, so with `allelign` 0.3.5 or earlier and no cached chain,
+  liftover fails in both directions. Until `allelign` updates its pin, lift
+  such files to the reference build beforehand.
 - Check the sample-size source in the QC log, especially for case-control
   traits. PLDSC reads signed Z files, including ldsc `munge_sumstats` output,
   and converts COVID-HGI `all_inv_var_meta_effective` to balanced N. Refit
@@ -114,7 +117,7 @@ zero and the 0.0082% gain predicted by the fitted model.
 How often would a study detect signal beyond the EUR score? In simulations with known
 LD, a test of the matched score after adjusting for the EUR score had 12%
 power at a 90:10 mix and 99% at 50:50, holding total sample size fixed
-(report Section 6.1 and Chapter 10).
+(report Chapter 10).
 
 A fixed-effect meta-analysis can also report Cochran's Q. In eleven
 simulation settings with exact LD scores, standardized effects and equal stratum

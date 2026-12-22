@@ -21,7 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ._common import _as_float_array, _integer_at_least, reject_masked
+from ._common import _as_float_array, _integer_at_least, _require_bool
 from .ldsc import _wls
 
 Float = NDArray[np.float64]
@@ -65,7 +65,7 @@ def ld_score_regression(
     Parameters
     ----------
     chi2, ldscore
-        1-D arrays of equal length (per-variant statistic and LD score).
+        1-D arrays of equal length ``n >= 4`` (per-variant statistic and LD score).
     weights
         Optional per-variant regression weights. ``None`` is ordinary LS.
     two_step
@@ -78,15 +78,15 @@ def ld_score_regression(
         if both are given. The preliminary weights are not recomputed inside
         delete-block replicates.
     n_blocks
-        Number of contiguous array-order jackknife blocks (at least two, capped at the number
-        of points). Input genomic order is assumed and is not checked.
+        Number of contiguous array-order jackknife blocks (``n_blocks >= 2``,
+        capped at ``n``). Input genomic order is assumed and is not checked.
 
     Returns
     -------
     RegressionResult
         Point estimates and delete-a-block jackknife standard errors.
     """
-    reject_masked("two_step", two_step)
+    _require_bool("two_step", two_step)
     n_blocks = _integer_at_least("n_blocks", n_blocks, 2)
     chi2 = _as_float_array("chi2", chi2)
     ld = _as_float_array("ldscore", ldscore)

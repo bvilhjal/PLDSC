@@ -157,16 +157,10 @@ def brute_full_scores(Xn: ArrayLike, block: int = 1000) -> FloatVector:
 
 
 def spectral_full_scores(Xn: ArrayLike) -> FloatVector:
-    """Genome-wide per-SNP sum of squared correlations via the GRM spectrum.
+    """Sum squared correlations for each unit-norm column of Xn.
 
-    Exact evaluation of ``sum_k r_jk^2`` using the identity (report Appendix C, Eq. D2)
-
-        sum_k r_jk^2 = xtilde_j^T (Xtilde Xtilde^T) xtilde_j
-                     = || Xtilde^T xtilde_j ||^2,
-
-    for unit-norm columns ``xtilde``. Costs O(M N^2) with no M x M matrix, so it
-    scales to millions of SNPs where :func:`brute_full_scores` cannot. The two
-    agree to floating-point tolerance (see ``tests/test_genome.py``).
+    Uses the sample Gram identity ``x_j^T (Xn Xn^T) x_j`` in O(M N^2) time
+    (report Appendix C, Eq. D2). Compare :func:`brute_full_scores` on small matrices.
     """
     Xn = _as_float_array("Xn", Xn)
     # score_j = ||Xtilde^T xtilde_j||^2 = xtilde_j^T (Xn Xn^T) xtilde_j.
@@ -183,17 +177,12 @@ def windowed_scores(
     *,
     include_self: bool = True,
 ) -> FloatVector:
-    """Per-SNP sum of squared correlations within +/- ``window`` of ``coord``.
+    """Sum squared correlations for unit-norm columns within +/- ``window``.
 
-    ``Xn`` has unit-norm columns; ``coord`` is a per-variant, nondecreasing
-    coordinate (physical bp or genetic cM) and ``window`` is in the same units.
-    Banded: O(M * variants-per-window * N), feasible genome-wide. Variants are
-    assumed sorted by ``coord`` (as they come off a single chromosome).
-
-    Unlike :func:`pldsc.ld.local_ld_scores`, correlations are not clipped to
-    [-1, 1] and the self term is not pinned to exactly 1: with unit-norm columns
-    both effects are roundoff-level, and the spectral identity validation
-    depends on this staying the raw quadratic form.
+    Supply nondecreasing single-chromosome ``coord`` (bp or cM) and ``window``
+    in the same units. Raw correlations and self terms preserve the Gram
+    identity (unlike :func:`pldsc.ld.local_ld_scores`); ``include_self=False``
+    omits the diagonal. Banded work is O(M N * variants per window).
     """
     Xn = _as_float_array("Xn", Xn)
     reject_masked("include_self", include_self)

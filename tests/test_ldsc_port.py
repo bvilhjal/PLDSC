@@ -110,6 +110,20 @@ def test_univariate_jackknife_parallel_and_numpy_agree(monkeypatch):
         _assert_results_close(ldsc_h2(*args, ncores=2, **kwargs), serial)
 
 
+def test_univariate_jackknife_floors_weak_trait_means(monkeypatch):
+    from pldsc import ldsc
+
+    ell = np.tile([1., 2., 3., 4.], 8)
+    y = .2 + .1 * ell + np.random.default_rng(42).uniform(-.15, .15, ell.size)
+    kw = dict(m_snps=10000, n_blocks=5)
+    fit = ldsc_h2(y, ell, 10000, **kw)
+    # All predictions are below one, so even the deletion weights stay fixed.
+    assert np.max(fit.intercept + fit.h2 * ell) < 1.
+    _assert_results_close(fit, ldsc_h2(y, ell, 10000, n_iter=0, **kw))
+    monkeypatch.setattr(ldsc, "HAVE_NUMBA", False)
+    _assert_results_close(fit, ldsc_h2(y, ell, 10000, **kw))
+
+
 def test_provider_parity():
     l = pytest.importorskip("ldpred3.ldsc")
     b = pytest.importorskip("bipred.ldsc")
@@ -144,11 +158,22 @@ def test_ldsc_chi2_keep():
     for size, limit in zip(n, caps):
         chi = [limit - 1, limit, np.nextafter(limit, np.inf), np.nan, np.inf, -np.inf]
         keep, cap = pldsc.ldsc_chi2_keep(chi, size)
-        assert cap == limit
+        assert np.isscalar(cap) and cap == limit
         np.testing.assert_array_equal(keep, [True, True, False, False, False, False])
     keep, cap = pldsc.ldsc_chi2_keep([100., 100., 700.], n)
     np.testing.assert_array_equal(cap, caps)
     np.testing.assert_array_equal(keep, [False, True, True])
+
+
+def test_chi2_cap_rejects_broadcasting_and_invalid_n():
+    v = np.ones(4)
+    for chi in (1., v[:, None], v[None, :]):
+        with pytest.raises(ValueError, match="chisq"):
+            pldsc.ldsc_chi2_keep(chi, v)
+    for n in (v[:, None], v[None, :], v[:1], 0, -1, np.inf, np.nan, True,
+              [1, 2, True, 4], [1, 2, 0, 4], [1, 2, np.inf, 4], np.ma.masked_equal(v, 1)):
+        with pytest.raises(ValueError, match="n_eff"):
+            pldsc.ldsc_chi2_keep(v, n)
 
 
 @pytest.mark.parametrize("intercept,expected", [
@@ -225,8 +250,10 @@ def test_ld_block_ids_set_the_jackknife_blocks(monkeypatch):
     deletes = []
     for a, b in zip(edges[:-1], edges[1:]):
         keep = np.r_[0:a, b:m]
-        deletes.append(ldsc_h2(z1[keep]**2, ell[keep], n1[keep], m_snps=m, n_blocks=1).h2)
-    assert aligned.h2_se == pytest.approx(jackknife(deletes), rel=1e-9)
+        deletes.append(ldsc_h2(z1[keep]**2, ell[keep], n1[keep], m_snps=m, n_blocks=1))
+    assert aligned.h2_se == pytest.approx(jackknife([d.h2 for d in deletes]), rel=1e-9)
+    assert aligned.intercept_se == pytest.approx(jackknife([d.intercept for d in deletes]), rel=1e-9)
+    assert aligned.ratio == pytest.approx((aligned.intercept - 1) / (np.mean(z1**2) - 1))
 
     default = ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=m)
     aligned = ldsc_rg_z(z1, z2, ell, n1, n2, m_snps=m, ld_block_ids=ids)
@@ -236,8 +263,11 @@ def test_ld_block_ids_set_the_jackknife_blocks(monkeypatch):
     for a, b in zip(edges[:-1], edges[1:]):
         keep = np.r_[0:a, b:m]
         deletes.append(ldsc_rg_z(z1[keep], z2[keep], ell[keep], n1[keep], n2[keep],
-                                 m_snps=m, n_blocks=1).rg)
-    assert aligned.rg_se == pytest.approx(jackknife(deletes), rel=1e-9)
+                                 m_snps=m, n_blocks=1))
+    assert aligned.rg_se == pytest.approx(jackknife([d.rg for d in deletes]), rel=1e-9)
+    assert aligned.gcov_se == pytest.approx(jackknife([d.gcov for d in deletes]), rel=1e-9)
+    np.testing.assert_allclose(aligned.h2_se, [jackknife([d.h2[t] for d in deletes]) for t in (0, 1)],
+                               rtol=1e-9)
 
     monkeypatch.setattr(univariate, "HAVE_NUMBA", False)
     monkeypatch.setattr(bivariate, "HAVE_NUMBA", False)
@@ -251,6 +281,10 @@ def test_ld_block_ids_set_the_jackknife_blocks(monkeypatch):
 
 def test_ld_block_ids_merge_whole_blocks_and_are_validated():
     from pldsc.ldsc import _jackknife_bounds
+
+    # Starts 0, 1, 2, 7, 9 fall into row bins [0,4), [4,8), [8,12).
+    uneven = np.repeat(np.arange(5), [1, 1, 5, 2, 3])
+    np.testing.assert_array_equal(_jackknife_bounds(12, 3, uneven), [[0, 7, 9], [7, 9, 12]])
 
     sizes = np.random.default_rng(2).integers(1, 40, 300)
     m = int(sizes.sum())
@@ -409,7 +443,8 @@ def test_replicating_rows_preserves_ldsc_rank(compat):
         z = np.sqrt(y)
         slope = (z[1]**2 - z[0]**2) / (ell[1] - ell[0])
         fit = ldsc_rg_z(z, z, ell, n, n, **kw)
-        np.testing.assert_allclose(fit.h2, [slope, slope], atol=1e-10)
+        # BLAS rounding is amplified by the 2^-40 spread in the compatibility solve.
+        np.testing.assert_allclose(fit.h2, [slope, slope], rtol=1e-5 if compat else 1e-7, atol=1e-10)
         # Only the first deletion has the narrow range.
         ell[:len(ell)//4] = 1.25
         assert ldsc_h2(1. + .25 * ell, ell, n, **kw).h2_se < 1e-10
@@ -506,6 +541,26 @@ def test_univariate_jackknife_centers_on_retained_levels():
     assert fit.h2_se < 1e-10 and fit.intercept_se < 1e-10
 
 
+def test_narrow_grouped_null_has_exact_zero_jackknife_se(monkeypatch):
+    from pldsc import ldsc
+
+    ell = np.repeat(1. + np.arange(4) * 2.**-40, 600)
+    y = np.tile(np.repeat([.25, 2.25], 300), 4)
+    for backend, cores in ((ldsc.HAVE_NUMBA, 1), (ldsc.HAVE_NUMBA, 2), (False, 1)):
+        monkeypatch.setattr(ldsc, "HAVE_NUMBA", backend)
+        fit = ldsc_h2(y, ell, 2**20, m_snps=2**20, n_blocks=4, ncores=cores)
+        assert (fit.h2, fit.h2_se, fit.intercept, fit.intercept_se) == (0., 0., 1.25, 0.)
+
+
+def test_default_balanced_marginal_is_order_independent():
+    ell = np.repeat([1., 2., 3., 4.], 40000)
+    z2 = np.sqrt(1. + .25 * ell)
+    for z in (np.tile(np.repeat([1., 1.5], 20000), 4), np.tile([1., 1.5], 80000)):
+        fit = ldsc_rg_z(z, z2, ell, 2**20, 2**20, m_snps=2**20, n_blocks=4)
+        assert fit.h2[0] == fit.h2_se[0] == 0.
+        assert np.isnan([fit.rg, fit.rg_se]).all()
+
+
 @pytest.mark.parametrize("compat", [False, True])
 def test_balanced_marginal_does_not_identify_a_correlation(compat):
     ell = np.repeat([1., 2., 3., 5., 8.], 4)
@@ -538,6 +593,37 @@ def test_ldsc_validates_scalar_arrays_and_variant_count(compat):
         with pytest.raises(ValueError, match="constrain_intercept"):
             fit(*args, m_snps=10000, constrain_intercept=np.array(False), **kw)
         assert np.isfinite(fit(*args, m_snps=np.array(10000), **kw).h2).all()
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_ldsc_rejects_nested_boolean_and_nonreal_controls(compat):
+    ell = np.arange(1., 9.)
+    y = 1. + .2 * ell
+    z = np.sqrt(y)
+    nested = np.empty((), dtype=object)
+    nested[()] = np.array(True)
+    kw = dict(n_blocks=2, ldsc_compat=compat)
+    for bad in (nested, np.datetime64("2025-01-01"), np.timedelta64(5, "ns"), np.complex128(3 + 1j)):
+        for fit, args in ((ldsc_h2, (y, ell, 10000)), (ldsc_rg_z, (z, z, ell, 10000, 10000))):
+            with pytest.raises(ValueError, match="m_snps"):
+                fit(*args, m_snps=bad, **kw)
+        for n in (bad, np.repeat(bad, len(ell))):
+            with pytest.raises(ValueError, match="n_eff"):
+                ldsc_h2(y, ell, n, m_snps=10000, **kw)
+            with pytest.raises(ValueError, match="n_eff1"):
+                ldsc_rg_z(z, z, ell, n, 10000, m_snps=10000, **kw)
+
+
+def test_ldsc_compat_switch_requires_boolean_scalar():
+    ell = np.tile([1., 2., 4., 8.], 8)
+    z = np.sqrt(1. + .2 * ell)
+    z[-1] = 8.
+    for fit, args in ((ldsc_h2, (z*z, ell, 10000)), (ldsc_rg_z, (z, z, ell, 10000, 10000))):
+        kw = dict(m_snps=10000, n_blocks=4)
+        for bad in ("False", np.nan, 1, [False], np.array(False), np.ma.masked):
+            with pytest.raises(ValueError, match="ldsc_compat"):
+                fit(*args, ldsc_compat=bad, **kw)
+        assert fit(*args, ldsc_compat=np.bool_(True), **kw).h2 != fit(*args, **kw).h2
 
 
 def test_bivariate_uses_serial_kernel_at_one_effective_worker(monkeypatch):

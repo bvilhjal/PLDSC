@@ -2,7 +2,8 @@ import unittest
 
 import numpy as np
 
-from pldsc import effective_pair_df, local_ld_scores, residualize_genotypes
+from pldsc import (cross_ancestry_ld_scores, effective_pair_df, local_ld_scores,
+                   pooled_ld_scores, residualize_genotypes)
 
 
 class ResidualizationTests(unittest.TestCase):
@@ -122,6 +123,29 @@ class LocalLdScoreTests(unittest.TestCase):
                 covariates=ancestry,
             )
 
+    def test_small_panels_never_score_a_variant_the_covariates_explain(self):
+        # With ten covariates the rounding left by the projection reaches
+        # about 100 eps of the column norm, more than N eps at N = 50.
+        pos, groups = np.zeros(20), np.arange(50) % 2
+        panels = []
+        for seed in range(40):
+            rng = np.random.default_rng(seed)
+            G = rng.binomial(2, 0.3, (50, 20)).astype(float)
+            panels.append((G, np.column_stack((G[:, 0], rng.standard_normal((50, 9))))))
+        with self.subTest("cross"):
+            for G, C in panels:
+                s = cross_ancestry_ld_scores([G], pos, covariates=[C])
+                np.testing.assert_array_equal(s.available[0], np.arange(20) > 0)
+                self.assertEqual((s.variances[0, 0], s.scores[0, 0, 0]), (0.0, 0.0))
+        with self.subTest("pooled"):
+            for G, C in panels:
+                scores = pooled_ld_scores(G, groups, pos, covariates=C)
+                np.testing.assert_array_equal(np.isnan(scores), np.arange(20) == 0)
+        with self.subTest("local"):
+            for G, C in panels:
+                with self.assertRaisesRegex(ValueError, "zero residual variance"):
+                    local_ld_scores(G, pos, covariates=C)
+
 
 class EffectivePairDfTests(unittest.TestCase):
     def test_unrelated_panel_reduces_to_n_minus_two(self):
@@ -226,14 +250,9 @@ class BaselineHardeningTests(unittest.TestCase):
         s2 = local_ld_scores(
             self.G, self.pos, covariates=self.cov @ A, window_cm=2.0
         )
+        self.assertEqual(s1.shape, (12,))
+        self.assertTrue(np.all(np.isfinite(s1)))
         np.testing.assert_allclose(s1, s2, rtol=0, atol=1e-9)
-
-    def test_accepts_multi_column_covariates(self):
-        scores = local_ld_scores(
-            self.G, self.pos, covariates=self.cov, window_cm=2.0
-        )
-        self.assertEqual(scores.shape, (12,))
-        self.assertTrue(np.all(np.isfinite(scores)))
 
     def test_rejects_non_finite_genotypes(self):
         bad = self.G.copy()

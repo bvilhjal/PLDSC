@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which LD score matches a GWAS? A methods seminar built from the PLDSC report.
 
-    ~/anaconda3/bin/python report/talk/build_deck.py --pdf --previews
+    python report/talk/build_deck.py --pdf --previews
 
 Every number on a slide is read from the report's evidence: ``report/reproduction.txt``
 (the simulation and genome-wide runs), ``report/asthma_score_shape.json`` and
@@ -606,7 +606,8 @@ def build(outdir, look):
                         "inverse-variance weights the stratum intercepts must follow the weights too, hence three "
                         "intercepts. Q is not free: with unequal weights its signed partner is discarded. For one "
                         "SNP, or independent SNPs with common LD, Proposition 3 gives 1.40 times the strata SD "
-                        "of g at a weight share of 0.85. When LD differs, the ratio can be smaller (backup). 26.00")
+                        "of g at a weight share of 0.85. When LD differs, the ratio is larger for our diagonally "
+                        "weighted fits (backup). 26.00")
     top, bot = d.body_box(band=True)
     d.equation(s, d.mx, top + 0.15, d.cw, 1.3,
                r"E[Z^2]=c_E^2A+c_F^2B+2c_Ec_F\,C,\qquad E[Q]=c_F^2A+c_E^2B-2c_Ec_F\,C", size=28)
@@ -769,8 +770,9 @@ def build(outdir, look):
                         "the release keeps only its square. For one SNP, or independent SNPs with common LD and "
                         "known moments, the near-null information from Z and Q is (1 − k²) of the strata's. "
                         "At 85:15, k = 0.7, so that SD of g is 1.40 times the strata SD. When LD differs, the "
-                        "ratio can be smaller. The simulation, with differing LD and both heritabilities "
-                        "estimated, gave 1.7.")
+                        "ratio is larger for our diagonally weighted fits. Lowering it requires generalized least "
+                        "squares with the full LD covariance. The simulation, with differing LD and both "
+                        "heritabilities estimated, gave 1.7.")
     top, bot = d.body_box()
     d.equation(s, d.mx, top + 0.2, d.cw, 1.2,
                r"Z^2-Q=2z_Ez_F\ \ \text{if}\ c_E=c_F,\qquad "

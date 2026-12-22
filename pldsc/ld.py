@@ -61,7 +61,8 @@ def _project(x: FloatMatrix, design: FloatMatrix) -> int:
     x -= design @ coefficients
     # Test resolution against the variation before projection. A raw norm
     # would make an allele flip change support at a nearly fixed site.
-    tol = np.finfo(float).eps * max(design.shape) * norm
+    # Several covariates leave over 100 eps at any N, hence the factor 10.
+    tol = 10 * np.finfo(float).eps * max(design.shape) * norm
     x[:, np.einsum("ij,ij->j", x, x) <= tol * tol] = 0.
     return rank
 
@@ -80,20 +81,10 @@ def _residualize_in_place(
 def residualize_genotypes(
     genotypes: ArrayLike, covariates: ArrayLike | None = None
 ) -> FloatMatrix:
-    """Project an intercept and fixed covariates out of each variant.
+    """Return residual genotypes of the same shape after projecting out an intercept and covariates.
 
-    Parameters
-    ----------
-    genotypes
-        Complete or imputed matrix with samples in rows and variants in columns.
-    covariates
-        Optional sample-aligned vector or matrix. An intercept is always added;
-        redundant columns are handled by the least-squares rank calculation.
-
-    Returns
-    -------
-    numpy.ndarray
-        Residual genotypes with the same shape as ``genotypes``.
+    ``genotypes`` is a complete or imputed samples-by-variants matrix; redundant
+    covariate columns are handled via least-squares rank.
     """
 
     residuals, _ = _residualize_in_place(_as_genotype_matrix(genotypes, copy=True), covariates)
@@ -259,42 +250,20 @@ def local_ld_scores(
     pair_df: float | None = None,
     include_self: bool = True,
 ) -> FloatVector:
-    """Calculate covariate-adjusted LD scores for one chromosome.
+    """Return one covariate-adjusted LD score per variant on a single chromosome.
 
-    Correlations are computed from genotypes after projecting out an intercept
-    and the supplied fixed covariates. The default correction denominator
-    is the residual rank minus one (report Appendix C.10.1, Eq. M22a).
-    Negative adjusted terms are retained.
+    Takes a complete samples-by-variants genotype matrix, finite nondecreasing
+    ``positions_cm``, inclusive half-width ``window_cm``, and optional fixed
+    covariates (an intercept is always included). Requires at least two residual
+    degrees of freedom and nonzero residual variances.
 
-    This fixed-covariate calculation does not implement LOCO or mixed-model
-    adjustment. If PCs were estimated from the same genotype matrix, the
-    fixed-design finite-sample argument is only approximate.
-
-    Parameters
-    ----------
-    genotypes
-        Complete or imputed matrix with samples in rows and variants in columns.
-    positions_cm
-        Finite, nondecreasing genetic positions for a single chromosome.
-    covariates
-        Optional sample-aligned fixed covariates used by the GWAS.
-    window_cm
-        Inclusive distance on either side of each variant, in centimorgans.
-    finite_sample_correction
-        Apply the residual-degrees-of-freedom adjustment to squared
-        correlations.
-    pair_df
-        Denominator used in that adjustment, ``r2 - (1 - r2) / pair_df``.
-        Defaults to ``residual_df - 1``, which assumes independent samples.
-        For a related panel, :func:`effective_pair_df` estimates the
-        denominator from the projected relationship (Appendix C.10.1).
-    include_self
-        Include the standard LD Score self-term, fixed exactly to one.
-
-    Returns
-    -------
-    numpy.ndarray
-        One LD score per input variant.
+    Correlations are clipped to [-1, 1] and ``include_self=True`` fixes the
+    self term to 1. With ``finite_sample_correction=True``, applies
+    ``r^2 - (1 - r^2) / pair_df`` (retaining negative terms), where ``pair_df``
+    defaults to ``residual_df - 1`` (Appendix C.10.1, Eq. M22a; use
+    :func:`effective_pair_df` for related panels). Fixed-covariate adjustment
+    is approximate when PCs come from the same genotypes; for LOCO whitening
+    see :mod:`pldsc.genome`.
     """
 
     values = _as_genotype_matrix(genotypes, copy=True)

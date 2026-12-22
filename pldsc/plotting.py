@@ -47,21 +47,24 @@ def kappa_heatmap(
     """Heatmap of panel plug-in slope ratios (the chromosome 22 grid).
 
     ``kappa`` is ``(R, C)``; the first row is drawn at the top, as in
-    ``imshow``'s default. Cells are annotated at three decimals.
+    ``imshow``'s default. Finite cells are annotated at three decimals.
     A ratio of one denotes equal slopes in the panel projection.
     """
     reject_masked("kappa", kappa)
     K = np.asarray(kappa, dtype=np.float64)
     if K.ndim != 2 or K.shape != (len(row_labels), len(col_labels)):
         raise ValueError("kappa must have shape (len(row_labels), len(col_labels))")
+    observed = np.isfinite(K)
+    finite = K[observed]
+    if not finite.size:
+        raise ValueError("kappa must contain at least one finite cell")
     ax = _ax(ax)
-    im = ax.imshow(K, origin="upper", cmap=cmap, vmin=min(K.min(), 0.99), vmax=max(K.max(), 1.0))
+    im = ax.imshow(K, origin="upper", cmap=cmap, vmin=min(finite.min(), 0.99), vmax=max(finite.max(), 1.0))
     ax.set_xticks(range(K.shape[1]), [str(c) for c in col_labels])
     ax.set_yticks(range(K.shape[0]), [str(r) for r in row_labels])
-    for i in range(K.shape[0]):
-        for j in range(K.shape[1]):
-            ax.text(j, i, f"{K[i, j]:.3f}", ha="center", va="center",
-                    color="black" if np.dot(im.cmap(im.norm(K[i, j]))[:3], [.299, .587, .114]) > .5 else "white")
+    for i, j in zip(*np.nonzero(observed)):
+        ax.text(j, i, f"{K[i, j]:.3f}", ha="center", va="center",
+                color="black" if np.dot(im.cmap(im.norm(K[i, j]))[:3], [.299, .587, .114]) > .5 else "white")
     cb = ax.figure.colorbar(im, ax=ax, shrink=0.85)
     cb.set_label(r"Panel plug-in $\kappa$")
     if title:

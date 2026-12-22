@@ -149,7 +149,7 @@ def scenario(name, func_correlated, reps=40):
         iA = np.mean([x["int_A"] for x in rows])
         print(f"  {b:>5.1f}  {fA/fA0:>14.2f}  {fB/fB0:>14.2f}  {pcB:>10.4g}  {iA:>12.3f}")
     print(f"  (model-A func coef at b=0 = {fA0:.3g}; model-B func coef at b=0 = {fB0:.3g}"
-          f"  -> B/A at b=0 = {fB0/fA0:.2f} shows the collinearity cost)")
+          f"  -> B/A at b=0 = {fB0/fA0:.2f}, windowed coefficient with/without pc)")
 
 
 def main():
@@ -161,8 +161,9 @@ def main():
     print("\n" + "=" * 80)
     print("Read: 'A func /A(b0)' >1 means structure inflates standard-S-LDSC")
     print("functional enrichment; 'B func /B(b0)' ~1 means the pc-loading annotation")
-    print("stabilizes it. The B/A-at-b0 line is the price: if <1, the pc annotation")
-    print("also steals genuine enrichment (collinearity) -- expected only in Scenario 1.")
+    print("stabilizes it. B/A at b0 < 1 is a smaller windowed coefficient with the")
+    print("pc annotation. It is not all lost signal or collinearity: model A omits")
+    print("long-range LD, which can inflate its coefficient.")
 
 
 if __name__ == "__main__":

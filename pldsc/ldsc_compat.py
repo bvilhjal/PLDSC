@@ -42,7 +42,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._common import _as_float_array, _as_n_vector, _finite_control, _integer_at_least
-from .ldsc import LDSCResult, _deletion_extrema, _identified_deletions, _varies, _wls
+from .ldsc import LDSCResult, _compensated_sum, _deletion_extrema, _identified_deletions, _varies, _wls
 
 TWOSTEP_CUTOFF = 30.0
 _UNIDENTIFIED = ("N * ell does not vary across the regression rows{}, so a free intercept "
@@ -94,9 +94,15 @@ def _jackknife(x, y, w, sep, ok):
     # Bound cancellation on the scale of the centered products. A
     # coherent tiny slope has both a tiny covariance and a tiny bound.
     # In step two y already has the first-stage intercept subtracted.
-    tol = 8 * np.finfo(float).eps * np.sqrt(XtX[0, 0]) * np.linalg.norm(yw)
-    if abs(est[0]) * XtX[0, 0] <= tol:
-        est[0] = 0.
+    tol = max(8, y.size) * np.finfo(float).eps * np.sqrt(XtX[0, 0]) * np.linalg.norm(yw)
+
+    def refit(rows):
+        xi, yi, wi = x[rows, 0], y[rows], w[rows]**2
+        if p == 2:
+            return _wls(xi, yi, wi, None, min_norm=False)
+        wx = wi * xi
+        return _compensated_sum(wx * yi) / (wx @ xi)
+
     if p == 2:
         # A near-total loss of determinant indicates a high-leverage deletion.
         det = A[:, 0, 0] * A[:, 1, 1] - A[:, 0, 1]**2
@@ -106,19 +112,19 @@ def _jackknife(x, y, w, sep, ok):
         ok = np.ones(nb, dtype=bool)
         direct = A[:, 0, 0] <= 1e-8 * XtX[0, 0]
         unresolved = np.abs(B[:, 0]) <= tol
-    if est[0] != 0.:
-        direct |= unresolved
+    direct |= unresolved
     take = ok & ~direct
     dele = np.full((nb, p), np.nan)
     dele[take] = np.linalg.solve(A[take], B[take, :, None])[..., 0]
-    dele[take & unresolved, 0] = 0.
     if p == 2:
         est[1] += y0 - x0 * est[0]
         dele[:, 1] += y0 - x0 * dele[:, 0]
+    if abs(est[0]) * XtX[0, 0] <= tol:
+        est[:] = refit(slice(None))
     for b in np.flatnonzero(ok & direct):
         keep = np.ones(y.size, dtype=bool)
         keep[sep[b]:sep[b + 1]] = False
-        dele[b] = _wls(x[keep, 0], y[keep], w[keep]**2, None if p == 2 else 0., min_norm=False)[:p]
+        dele[b] = refit(keep)
     if p == 2:
         # Subtracting block sums can give a constant response a tiny positive
         # slope, enough to turn an undefined genetic correlation into a number.
@@ -147,21 +153,32 @@ def _irwls(x, y, update, w0, sep, ok=None):
     return _jackknife(x, y, w, sep, ok)
 
 
+def _working_weights(variance, w_ld, stage):
+    if not np.all(np.isfinite(variance)) or np.any(variance <= 0.):
+        raise ValueError(f"{stage} working variance must be finite and positive")
+    weights = 1.0 / variance / np.fmax(w_ld, 1.0)
+    if not np.all(np.isfinite(weights)) or np.any(weights <= 0.):
+        raise ValueError(f"{stage} regression weights must be finite and positive")
+    return weights
+
+
 def _hsq_weights(ld, w_ld, N, M, hsq, intercept):
     hsq = min(max(hsq, 0.0), 1.0)
     ld = np.fmax(ld, 1.0)
-    c = hsq * N / M
-    return 1.0 / (2.0 * np.square(intercept + c * ld)) / np.fmax(w_ld, 1.0)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        c = hsq * N / M
+        return _working_weights(2.0 * np.square(intercept + c * ld), w_ld, "heritability")
 
 
 def _gencov_weights(ld, w_ld, N1, N2, M, h1, h2, rho_g, int_gc, int1, int2):
     h1, h2 = min(max(h1, 0.0), 1.0), min(max(h2, 0.0), 1.0)
     rho_g = max(min(rho_g, 1.0), -1.0)
     ld = np.fmax(ld, 1.0)
-    a = N1 * h1 * ld / M + int1
-    b = N2 * h2 * ld / M + int2
-    c = np.sqrt(N1 * N2) * rho_g * ld / M + int_gc
-    return 1.0 / (a * b + c * c) / np.fmax(w_ld, 1.0)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        a = N1 * h1 * ld / M + int1
+        b = N2 * h2 * ld / M + int2
+        c = np.sqrt(N1 * N2) * rho_g * ld / M + int_gc
+        return _working_weights(a * b + c * c, w_ld, "cross-trait")
 
 
 def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights):
@@ -169,8 +186,7 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
 
     ``weights(ld_used, rows, coef_slope_scaled, intercept)`` returns
     regression weights for the selected ``rows`` (a boolean mask or None).
-    Returns (slope, intercept, slope delete values, intercept delete values,
-    slope SE, intercept SE, number excluded from step one), with
+    Returns (slope, intercept, slope delete values, slope SE, intercept SE), with
     the slope already converted to h2 or gcov units.
     """
     n = y.size
@@ -180,14 +196,14 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
     if y[0] == y[-1] and y.min() == y.max():
         # The exact line needs no weights (which can be infinite at y = 0).
         if intercept == y[0]:
-            return 0., float(intercept), np.zeros(n_blocks), None, 0., 0., 0
+            return 0., float(intercept), np.zeros(n_blocks), 0., 0.
         if intercept is None:
             # The free intercept must still be identified on its own rows.
             rows = xs if step1 is None else xs[step1]
             ok = _free_fit_rows(rows, _separators(rows.size, n_blocks))
             slopes = np.where(ok, 0., np.nan)
             se = 0. if ok.all() else float("nan")
-            return 0., float(y[0]), slopes, slopes + y[0], se, se, n - rows.size
+            return 0., float(y[0]), slopes, se, se
     agg = M * (np.mean(y) - (null_intercept if intercept is None else intercept)) / np.mean(ld * N)
     w0 = weights(ld, None, agg, intercept)
     if intercept is not None:
@@ -196,16 +212,16 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
         update = lambda a: weights(ld, None, M * a[0] / Nbar, intercept)   # noqa: E731
         est, dele = _irwls(X, yp, update, w0, sep)
         cov = _pseudo_cov(est, dele)
-        return (M * est[0] / Nbar, float(intercept), M * dele[:, 0] / Nbar, None,
-                float(np.sqrt(cov[0, 0])) * M / Nbar, 0.0, 0)
+        return (M * est[0] / Nbar, float(intercept), M * dele[:, 0] / Nbar,
+                float(np.sqrt(cov[0, 0])) * M / Nbar, 0.0)
     X = np.column_stack((xs, np.ones(n)))
     if step1 is None:
         ok = _free_fit_rows(xs, sep)
         update = lambda a: weights(ld, None, M * a[0] / Nbar, a[1])          # noqa: E731
         est, dele = _irwls(X, y, update, w0, sep, ok)
         cov = _pseudo_cov(est, dele)
-        return (M * est[0] / Nbar, float(est[1]), M * dele[:, 0] / Nbar, dele[:, 1],
-                float(np.sqrt(cov[0, 0])) * M / Nbar, float(np.sqrt(cov[1, 1])), 0)
+        return (M * est[0] / Nbar, float(est[1]), M * dele[:, 0] / Nbar,
+                float(np.sqrt(cov[0, 0])) * M / Nbar, float(np.sqrt(cov[1, 1])))
     # Two-step estimator. Step one: free intercept on rows below the cutoff,
     # with ldsc's weight updates computed from N*ell/Nbar on those rows.
     n1 = int(step1.sum())
@@ -232,8 +248,8 @@ def _regression(y, ld, N, M, n_blocks, intercept, step1, null_intercept, weights
     dele = np.column_stack((dele2[:, 0] - c * (deleted_intercepts - int1), deleted_intercepts))
     est = np.array([est2[0], int1])
     cov = _pseudo_cov(est, dele)
-    return (M * est[0] / Nbar, int1, M * dele[:, 0] / Nbar, dele[:, 1],
-            float(np.sqrt(cov[0, 0])) * M / Nbar, float(np.sqrt(cov[1, 1])), n - n1)
+    return (M * est[0] / Nbar, int1, M * dele[:, 0] / Nbar,
+            float(np.sqrt(cov[0, 0])) * M / Nbar, float(np.sqrt(cov[1, 1])))
 
 
 def _check(chisq_or_z, ld_scores, w_ld, name):
@@ -277,7 +293,7 @@ def ldsc_h2_compat(chisq, ld_scores, n_eff, *, m_snps, w_ld=None, n_blocks=200,
         raise ValueError("chisq must be non-negative")
     N = _as_n_vector(n_eff, y.size)
     M, nb, twostep, fixed = _options(m_snps, n_blocks, twostep, constrain_intercept, y.size)
-    h2, intercept, _, _, h2_se, int_se, _ = _h2_parts(y, ell, wl, N, M, nb, fixed, twostep)
+    h2, intercept, _, h2_se, int_se = _h2_parts(y, ell, wl, N, M, nb, fixed, twostep)
     mean_chisq = float(y.mean())
     ratio = (intercept - 1.0) / (mean_chisq - 1.0) if mean_chisq > 1.0 else float("nan")
     return LDSCResult(h2=float(h2), h2_se=h2_se, intercept=intercept, intercept_se=int_se,
@@ -313,8 +329,8 @@ def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_bl
     if twostep is not None and constrain_intercept is not None:
         raise ValueError("twostep is not compatible with a fixed cross-trait intercept (as in ldsc)")
     M, nb, twostep, fixed = _options(m_snps, n_blocks, twostep, constrain_intercept, z1.size)
-    h1, i1, d1, _, h1_se, _, _ = _h2_parts(z1 * z1, ell, wl, N1, M, nb, None, twostep)
-    h2, i2, d2, _, h2_se, _, _ = _h2_parts(z2 * z2, ell, wl, N2, M, nb, None, twostep)
+    h1, i1, d1, h1_se, _ = _h2_parts(z1 * z1, ell, wl, N1, M, nb, None, twostep)
+    h2, i2, d2, h2_se, _ = _h2_parts(z2 * z2, ell, wl, N2, M, nb, None, twostep)
 
     def weights(ld, rows, rho_g, intercept):
         n1, n2, wr = (N1, N2, wl) if rows is None else (N1[rows], N2[rows], wl[rows])
@@ -322,8 +338,8 @@ def ldsc_rg_compat(z1, z2, ld_scores, n_eff1, n_eff2, *, m_snps, w_ld=None, n_bl
                                0.0 if intercept is None else intercept, i1, i2)
 
     step1 = None if twostep is None else (z1 * z1 < twostep) & (z2 * z2 < twostep)
-    gc, ic, dg, di, gc_se, ic_se, _ = _regression(z1 * z2, ell, np.sqrt(N1 * N2), M, nb, fixed,
-                                              step1, 0.0, weights)
+    gc, ic, dg, gc_se, ic_se = _regression(z1 * z2, ell, np.sqrt(N1 * N2), M, nb, fixed,
+                                          step1, 0.0, weights)
     if h1 > 0.0 and h2 > 0.0:
         rg = gc / np.sqrt(h1 * h2)
         # ldsc takes sqrt(d1 * d2), which two negative deletions pass.

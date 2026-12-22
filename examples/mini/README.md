@@ -20,8 +20,9 @@ python examples/reproduce_chr22_tables.py    # ~0.6 s, all 36 κ cells
 | `ancestries`, `panel_n` | 5 | EUR 503, AFR 661, EAS 504, SAS 489, AMR 347 |
 | `chrom`, `thin`, `window_cm`, `maf_regression`, `maf_gwas` | 1 | the exact configuration of the recording run: chr22, 1-in-10 thinned cache, ±1 cM, regression MAF ≥ 0.05, GWAS MAF ≥ 0.01 |
 
-Regenerate with `examples/make_mini.py` (needs `.scratch_1000g/`:
-`python scripts/fetch_1000g.py --maps 22 --chrom 22 --panel --build-cache 22`).
+Regenerate with `examples/make_mini.py`, which needs `.scratch_1000g/`. The
+[experiment index](../../experiments/README.md#multi-ancestry-studies) gives
+the fetch command.
 
 ## Provenance and data terms
 

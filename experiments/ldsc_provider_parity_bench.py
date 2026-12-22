@@ -4,7 +4,8 @@ ldpred3.ldsc_h2 and bipred.ldsc_rg call pldsc, so this measures wrapper
 overhead and checks that the wrappers pass results through unchanged.
 
 Run from a stable checkout on AC power with BLAS threads pinned:
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python experiments/ldsc_provider_parity_bench.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \\
+    python experiments/ldsc_provider_parity_bench.py
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pldsc  # noqa: E402
+from pldsc._numba import HAVE_NUMBA, _pinned_threads  # noqa: E402
 
 
 def check_power():
@@ -47,9 +49,16 @@ def compare(a, b):
             np.testing.assert_allclose(value, other, rtol=2e-9, atol=2e-10, equal_nan=True)
 
 
+def worker_label(requested, blocks):
+    """Name both counts: the kernel caps workers at the blocks and Numba's maximum."""
+    with _pinned_threads(min(requested, blocks)) as effective:
+        return f"{requested} requested, {effective} effective workers"
+
+
 def main():
     check_power()
-    for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+                 "VECLIB_MAXIMUM_THREADS"):
         if os.environ.get(name) != "1":
             raise RuntimeError(f"set {name}=1 before running the benchmark")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -63,7 +72,6 @@ def main():
     from ldpred3.ldsc import ldsc_h2 as reference_h2
     import bipred
     from bipred.ldsc import ldsc_rg as reference_rg
-    from pldsc._numba import HAVE_NUMBA
     if not HAVE_NUMBA:
         raise RuntimeError("Numba is required for this accelerated comparison")
     import numba
@@ -89,11 +97,14 @@ def main():
          lambda: reference_h2(z1*z1, ell, n1, n_blocks=args.blocks)),
         ("bivariate serial", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks),
          lambda: reference_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks)),
-        ("bivariate 4 threads", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks, ncores=4),
+        ("bivariate threaded", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks, ncores=4),
          lambda: reference_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks, ncores=4)),
     ]
     for name, ours, reference in cases:
-        compare(ours(), reference())  # warm both and verify
+        warm = ours()
+        compare(warm, reference())  # warm both and verify
+        if name == "bivariate threaded":
+            name = f"bivariate ({worker_label(4, warm.n_jackknife_blocks)})"
         elapsed = [[], []]
         for i in range(args.repeats):
             for j in ((0, 1) if i % 2 == 0 else (1, 0)):

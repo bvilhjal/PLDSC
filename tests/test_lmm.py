@@ -150,12 +150,13 @@ class MomentTests(unittest.TestCase):
             np.diag(expected_cov), expected_moment, rtol=0, atol=1e-10
         )
 
-    def test_windowed_ldscore_is_at_most_full_sum(self):
-        M = self.X.shape[1]
-        mask = np.abs(np.subtract.outer(np.arange(M), np.arange(M))) <= 1
-        full = ld_scores(self.P, self.X)
-        win = ld_scores(self.P, self.X, window_mask=mask.astype(float))
-        self.assertTrue(np.all(win <= full + 1e-12))
+    def test_windowed_ldscore_sums_the_masked_pairs(self):
+        # An asymmetric mask also fixes which axis belongs to the focal variant.
+        mask = np.tri(self.X.shape[1], dtype=bool)
+        A = self.X.T @ self.P @ self.X
+        expected = (A ** 2 * mask).sum(axis=1) / np.diag(A)
+        np.testing.assert_allclose(ld_scores(self.P, self.X, window_mask=mask),
+                                   expected, rtol=1e-10)
 
 
 class UnequalInformationTests(unittest.TestCase):
@@ -178,7 +179,7 @@ class UnequalInformationTests(unittest.TestCase):
             scaled = residual_precision(covariance, C * np.array([1.0, 1e-8]))
             np.testing.assert_allclose(scaled, reference, rtol=0, atol=1e-10)
             self.assertLess(np.linalg.norm(scaled @ u), 1e-9)
-            if covariance is np.eye(n):
+            if np.array_equal(covariance, np.eye(n)):
                 projector = np.eye(n) - C @ np.linalg.pinv(C)
                 expected_q = (X.T @ projector @ X).item()
             else:
@@ -203,6 +204,14 @@ class UnequalInformationTests(unittest.TestCase):
         y = rng.standard_normal((len(x), 1))
         y -= y.mean(axis=0)
         self.assertTrue(np.isfinite(oracle_moment(P, y, 0.1, V_true=V)[0]))
+
+    def test_explained_dosages_are_masked_when_q_is_positive_roundoff(self):
+        for seed in range(20):
+            rng = np.random.default_rng(seed)
+            G = rng.binomial(2, 0.3, (60, 5)).astype(float)
+            C = np.column_stack((np.ones(60), G[:, 0], rng.standard_normal((60, 3))))
+            scores = ld_scores(residual_precision(np.eye(60) + 0.2, C), G)
+            np.testing.assert_array_equal(np.isnan(scores), np.arange(5) == 0)
 
     def test_ldscores_weights_variants_by_causal_information(self):
         rng = np.random.default_rng(29)

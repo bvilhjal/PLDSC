@@ -46,7 +46,7 @@ def fit(groups, starts):
         b += np.add.reduceat(Xw * y[:, None], starts, axis=0)
     At, bt = A.sum(0), b.sum(0)
     Ad, bd = At - A, bt - b
-    if p == 6:
+    if p >= 5:
         # Gram matrices square the condition number. Use their smallest
         # eigenvalues only to screen for cancellation, never to declare rank.
         gram = np.concatenate((At[None], Ad))
@@ -76,7 +76,7 @@ def _direct_fits(groups, starts):
 
     full = solve(factors)
     if np.isnan(full).any():
-        raise np.linalg.LinAlgError("three-intercept Z and Q design is rank deficient")
+        raise np.linalg.LinAlgError("Z and Q design is rank deficient")
     return full, np.stack([solve(factors[:i] + factors[i + 1:]) for i in range(len(factors))])
 
 

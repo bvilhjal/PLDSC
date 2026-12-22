@@ -58,14 +58,16 @@ class CrossAncestryScores:
     scores
         ``(A, A, J)`` symmetric array. ``scores[a, a]`` is ancestry a's LD
         score (noise-floor corrected unless disabled); ``scores[a, b]`` is the
-        uncorrected cross-ancestry score ``sum_k r^a_jk r^b_jk``.
+        uncorrected cross-ancestry score ``sum_k r^a_jk r^b_jk``. With
+        ``effect_scales``, term k of every entry is weighted by ``v_ak v_bk``.
     available
-        ``(A, J)``: the regression variant is polymorphic in panel a. An
+        ``(A, J)``: the regression variant has positive residual variance in
+        panel a after that panel's covariates are projected out. An
         unavailable variant contributes nothing to any score.
     variances
-        ``(A, J)``: residual genotype variance of each regression variant in
-        panel a, the per-allele information an inverse-variance meta-analysis
-        weights by (``ddof = 0``).
+        ``(A, J)``: residual genotype variance (``ddof = 0``) of each
+        regression variant in panel a. :func:`meta_weights` multiplies it by
+        ``N_a`` to form inverse-variance weights.
     index
         ``(J,)`` indices of the regression variants in the reference set.
     """
@@ -330,7 +332,6 @@ def meta_weights(
 
     c_sqrt_n = np.sqrt(c2) * np.sqrt(n_a)                  # c_aj sqrt(N_a)
     omega = c_sqrt_n[:, None, :] * c_sqrt_n[None, :, :] / safe
-    omega[:, :, n_total == 0] = 0.0
     return omega, n_total
 
 
@@ -338,10 +339,11 @@ def _pair_factors(A: int, rho: ArrayLike | None, h2_ratio: ArrayLike | None) -> 
     R = np.ones((A, A)) if rho is None else _as_float_array("rho", rho)
     if R.shape != (A, A) or not np.all(np.isfinite(R)):
         raise ValueError("rho must be a finite (A, A) matrix")
-    if not np.allclose(R, R.T) or not np.allclose(np.diag(R), 1.0) or np.any(np.abs(R) > 1.0):
-        raise ValueError("rho must be symmetric with unit diagonal and |rho| <= 1")
-    # A correlation matrix must be positive semidefinite. Allow roundoff on
-    # singular matrices such as the all-ones shared-effect model.
+    if not np.allclose(R, R.T) or not np.allclose(np.diag(R), 1.0):
+        raise ValueError("rho must be symmetric with unit diagonal")
+    # A correlation matrix must be positive semidefinite, which also bounds
+    # |rho| by 1. Allow roundoff on singular matrices such as the all-ones
+    # shared-effect model.
     eigenvalues = np.linalg.eigvalsh((R + R.T) * 0.5)
     if eigenvalues[0] < -1e-10 * max(1.0, float(eigenvalues[-1])):
         raise ValueError("rho must be positive semidefinite")
@@ -487,7 +489,10 @@ def pooled_ld_scores(
     standard deviation in group a. This is the exact conditional expectation
     given genotypes, with effects standardized within each group. It includes
     the structure channel: group mean differences left unadjusted by the
-    covariates enter through ``sum_{i in a} xtilde_ij != 0``.
+    covariates enter through ``sum_{i in a} xtilde_ij != 0``. With several
+    groups and ``covariates=None``, the score therefore depends on which
+    allele each variant counts. Including the group indicators among the
+    covariates removes this dependence.
 
     Supply complete or imputed genotypes with samples in rows and one
     nonmissing group label per sample. The entries of ``h2_ratio`` (eta) and

@@ -104,12 +104,13 @@ def category_axis(ax, positions, labels):
     ax.spines["left"].set_visible(False)
 
 
-def save(fig, name, rows):
-    """Write the vector master, the 300 dpi PNG and the plotted numbers."""
+def save(fig, name, rows, *, png=False):
+    """Write the vector master, the plotted numbers, and optionally a 300 dpi PNG."""
     FIG.mkdir(exist_ok=True)
     label_panels(fig)
     fig.savefig(FIG / f"{name}.pdf", dpi=600, metadata={"CreationDate": None})
-    fig.savefig(FIG / f"{name}.png", dpi=300, facecolor="white")
+    if png:
+        fig.savefig(FIG / f"{name}.png", dpi=300, facecolor="white")
     plt.close(fig)
     keys = list(dict.fromkeys(k for row in rows for k in row))
     with (FIG / f"{name}_source_data.csv").open("w", newline="") as fh:
@@ -233,7 +234,7 @@ def asthma_figure():
     rows.append({"panel": "b", "chromosome": "pooled", "reduction_percent": gain["estimate"], "se": gain["se"],
                  "ci95_low": gain["estimate"] - T21 * gain["se"], "ci95_high": gain["estimate"] + T21 * gain["se"]})
     rows.append({"panel": "b", "chromosome": "fitted mean vs best affine EUR", "reduction_percent": exact})
-    save(fig, "asthma_prediction", rows)
+    save(fig, "asthma_prediction", rows, png=True)
 
 
 def wilson_interval(hits, total):

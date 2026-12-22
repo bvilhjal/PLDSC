@@ -184,11 +184,11 @@ class InterpolateCmTests(unittest.TestCase):
         )
 
     def test_extrapolation_uses_flanking_rate_not_flat(self):
-        map_bp = np.array([1e6, 2e6])
-        map_cm = np.array([1.0, 3.0])  # 2 cM per Mb
-        # Below and above the map range must keep moving, not clamp.
-        cm = interpolate_cm(np.array([0.0, 3e6]), map_bp, map_cm)
-        np.testing.assert_allclose(cm, [-1.0, 5.0], rtol=0, atol=1e-9)
+        map_bp = np.array([1e6, 2e6, 3e6])
+        map_cm = np.array([1.0, 3.0, 4.0])  # 2 cM per Mb, then 1
+        # Each side keeps moving at its own end rate, not clamped.
+        cm = interpolate_cm(np.array([0.0, 5e6]), map_bp, map_cm)
+        np.testing.assert_allclose(cm, [-1.0, 6.0], rtol=0, atol=1e-9)
 
     def test_cm_is_monotonic_across_the_boundary(self):
         map_bp = np.array([1e6, 2e6])
@@ -228,10 +228,11 @@ class ReadPlinkMapTests(unittest.TestCase):
             "1 . 1.0 3000\n"
         )
         map_bp, map_cm = read_plink_genetic_map(path)
-        self.assertTrue(np.all(np.diff(map_bp) > 0))
+        np.testing.assert_array_equal(map_bp, [1000, 2000, 3000])
+        np.testing.assert_array_equal(map_cm, [0.0, 0.5, 1.0])  # the first cM is kept
         # The reader's output must be directly usable by interpolate_cm.
         cm = interpolate_cm(np.array([1500.0, 2500.0]), map_bp, map_cm)
-        self.assertEqual(cm.shape, (2,))
+        np.testing.assert_allclose(cm, [0.25, 0.75])
 
     def test_skips_comment_lines(self):
         # scripts/fetch_1000g.py stamps a provenance header on the maps it

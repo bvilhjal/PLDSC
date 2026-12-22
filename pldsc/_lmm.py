@@ -146,7 +146,6 @@ def oracle_moment(
     X: Float,
     tau2: float,
     V_true: Float | None = None,
-    window_mask: Float | None = None,
 ) -> Float:
     r"""Homoscedastic conditional moment ``E[z_j^2 | X]`` (Eq. M6/M7).
 
@@ -160,4 +159,4 @@ def oracle_moment(
         if V_true is None
         else null_inflation(P, X, V_true, PX=PX, q=q)
     )
-    return null + tau2 * ld_scores(P, X, window_mask, PX=PX, q=q)
+    return null + tau2 * ld_scores(P, X, PX=PX, q=q)

@@ -40,6 +40,20 @@ class PlottingSmokeTests(unittest.TestCase):
         # imshow draws row 0 at the top, as the docstring states.
         self.assertGreater(ax.get_ylim()[0], ax.get_ylim()[1])
 
+    def test_kappa_heatmap_limits_use_observed_cells(self):
+        ax = kappa_heatmap([[.61, np.nan], [np.inf, 1.03]], ["a", "b"], ["c", "d"], path=self.png)
+        im = ax.images[0]
+        self.assertEqual(im.get_clim(), (.61, 1.03))
+        np.testing.assert_array_equal(im.get_array().mask, [[False, True], [True, False]])
+        self.assertEqual([t.get_text() for t in ax.texts], ["0.610", "1.030"])
+        self.assertGreater(os.path.getsize(self.png), 0)
+
+    def test_kappa_heatmap_requires_observed_cells(self):
+        with self.assertRaisesRegex(ValueError, "at least one finite"):
+            kappa_heatmap([[np.nan, -np.inf]], ["a"], ["b", "c"])
+        with self.assertRaisesRegex(ValueError, "at least one finite"):
+            kappa_heatmap(np.empty((0, 1)), [], ["c"])
+
     def test_kappa_profile_draws_gate_lines(self):
         K = np.full((5, 2), 0.75)
         ax = kappa_profile(K, [18, 19, 20, 21, 22], ancestries=["AFR", "EAS"],

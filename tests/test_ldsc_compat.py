@@ -97,6 +97,51 @@ def test_compat_nearly_flat_full_fit_or_deletion_keeps_the_slope(one_block):
                                    [.1, 1., 0., 0.], atol=2e-7, rtol=0)
 
 
+def test_compat_clips_only_the_working_heritability():
+    ell = np.tile([1., 2., 3., 4.], 4)
+    y = 1. + 2. * ell + (ell == 2.)
+    kw = dict(m_snps=10000, n_blocks=4)
+    # Every fixed-intercept fit has slope > 1, so the weights use h² = 1.
+    fit = ldsc_h2_compat(y, ell, 10000, constrain_intercept=1., **kw)
+    w = 1. / (ell * (1. + ell)**2)
+    assert fit.h2 > 1.
+    assert fit.h2 == pytest.approx((w * ell) @ (y - 1.) / (w @ ell**2), rel=1e-12)
+    # The negative step-one slope gives weights proportional to 1 / ell.
+    y = .9 - .1 * ell + .1 * (ell == 2.)
+    fit = ldsc_h2_compat(y, ell, 10000, twostep=30., **kw)
+    slope, intercept = np.polyfit(ell, y, 1, w=1. / np.sqrt(ell))
+    assert slope < 0.
+    assert fit.intercept == pytest.approx(intercept, rel=1e-12)
+
+
+@pytest.mark.parametrize("sign", [-1., 1.])
+def test_compat_clips_marginals_and_covariance_in_cross_weights(sign):
+    ell = np.tile([1., 2., 3., 4.], 4)
+    z = np.sqrt(1. + 2. * ell + (ell == 2.))
+    kw = dict(m_snps=10000, n_blocks=4)
+    marginal = ldsc_h2_compat(z*z, ell, 10000, twostep=None, **kw)
+    fit = ldsc_rg_compat(z, sign * z, ell, 10000, 10000, constrain_intercept=0., **kw)
+    assert min(fit.h2) > 1. and sign * fit.gcov > 1.
+    # Both clipped marginal slopes are one, and the clipped cross slope is ±1.
+    w = 1. / (ell * ((marginal.intercept + ell)**2 + ell**2))
+    assert fit.gcov == pytest.approx(sign * ((w * ell) @ (z*z)) / (w @ ell**2), rel=1e-12)
+
+
+def test_compat_rejects_nonpositive_working_variances_and_weights():
+    ell = np.tile(np.repeat([1., 2., 3.], 2), 4)
+    z1 = (ell == 3.).astype(float)
+    z2 = np.sqrt(1. + .2 * ell) * np.tile([1., -1.], 12)
+    kw = dict(m_snps=10000, n_blocks=4)
+    with np.errstate(all="raise"):
+        with pytest.raises(ValueError, match="cross-trait.*variance"):
+            ldsc_rg_compat(z1, z2, ell, 10000, 10000, **kw)
+        with pytest.raises(ValueError, match="heritability.*variance"):
+            ldsc_h2_compat(ell - 1., ell, 10000, constrain_intercept=-1., **kw)
+        with pytest.raises(ValueError, match="heritability.*weight"):
+            ldsc_h2_compat(ell, ell, 10000, constrain_intercept=1e100,
+                           w_ld=np.full_like(ell, 1e200), **kw)
+
+
 def test_constant_marginal_does_not_identify_rg():
     ell = np.arange(1., 1001.)
     z = np.ones_like(ell)
@@ -163,3 +208,17 @@ def test_balanced_marginal_in_both_stages_leaves_rg_undefined():
                          m_snps=10000, n_blocks=5, twostep=30)
     assert fit.h2[0] == 0.
     assert np.isnan(fit.rg) and np.isnan(fit.rg_se)
+
+
+@pytest.mark.parametrize("cutoff", [None, 30.])
+def test_compat_balanced_marginal_is_order_independent(cutoff):
+    ell = np.repeat([2., 3., 4.], 600)
+    z2 = np.sqrt(1. + .25 * ell)
+    for z in (np.tile(np.repeat([1., 1.5], 300), 3), np.tile([1., 1.5], 900)):
+        for blocks in (3, 200):
+            fit = ldsc_rg_compat(z, z2, ell, 2**20, 2**20, m_snps=2**20,
+                                 n_blocks=blocks, twostep=cutoff)
+            assert fit.h2[0] == 0.
+            assert np.isnan([fit.rg, fit.rg_se]).all()
+            if blocks == 3:  # Every deletion retains two balanced LD levels.
+                assert fit.h2_se[0] == 0.

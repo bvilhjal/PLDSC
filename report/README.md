@@ -1,6 +1,6 @@
 # Which LD score matches a GWAS?
 
-The [PLDSC 0.1.9 report](pldsc-report.pdf) opens with a summary.
+The [PLDSC report](pldsc-report.pdf) opens with a summary.
 Chapters 1–12 cover ordinary LDSC, the multi-ancestry
 meta-analysis score, known-truth simulations, the 1000 Genomes panels, the
 GBMI asthma application with its held-out-chromosome test (Section 6.1),
@@ -24,8 +24,7 @@ The appendices hold what the chapters draw on:
 The [reproduction record](reproduction.txt) preserves the archived runs and
 input digests. The [experiment index](../experiments/README.md) explains
 how to repeat the revised three-chromosome analysis. Section D.17 gives
-the 262-person AMR subset and all 347 AMR participants separately. The
-chromosome 22 grid in Appendix B uses all 347.
+the historical AMR subset and all AMR participants separately.
 
 ## Rebuild the report
 
@@ -47,10 +46,10 @@ Appendix D. Cite chapters as "Chapter n" and appendix sections as
 
 From the repository root, install PLDSC with its `plot` extra and run
 `python report/reference_figure.py`. It draws each figure at its printed
-width, 183 mm, and writes three files to [figures](figures): the vector PDF
-that the LaTeX build includes unscaled, a 300 dpi PNG for the
-repository README and the talk, and a CSV of every plotted value. Unchanged inputs give identical
-files on the same plotting stack.
+width, 183 mm, and writes the vector PDF that the LaTeX build includes unscaled
+and a CSV of every plotted value to [figures](figures) (plus a 300 dpi PNG for
+`asthma_prediction`, used in the repository README). Unchanged inputs give
+identical files on the same plotting stack.
 
 Each figure can be rebuilt from inputs distributed in the repository:
 
@@ -77,8 +76,8 @@ python experiments/q_heterogeneity_sim.py --out /tmp/q_simulation.json
 python experiments/gbmi_asthma_heterogeneity.py --score-dir "$SCORE_DIR" --out /tmp/q_asthma.json
 ```
 
-Set `SCORE_DIR` to the directory of rebuilt genome-wide scores. In 0.1.9,
-a three-intercept Z and Q fit stops if the full design lacks rank. If a
+Set `SCORE_DIR` to the directory of rebuilt genome-wide scores.
+A Z and Q fit stops if its full five- or six-column design lacks rank. If a
 jackknife deletion loses rank, the fit retains the estimate and withholds
 the SE. Each correlation requires two positive, finite variances. The current
 simulation also reports missing tests, rejection among valid tests and
@@ -96,5 +95,5 @@ The [talk directory in the Git repository](https://github.com/bvilhjal/PLDSC/tre
 contains the PowerPoint, PDF, speaker notes and builder. The source distribution
 omits the talk. From the root of a Git checkout run
 `python report/talk/build_deck.py --pdf --previews` in an environment with
-python-pptx, LibreOffice and Tectonic. The slides and notes draw on the
+python-pptx, LibreOffice, Tectonic and pdftocairo. The slides and notes draw on the
 report, the archived estimates and the chromosome 22 bundle.

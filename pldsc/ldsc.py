@@ -14,21 +14,23 @@ used in the regression scaling.
 """
 from __future__ import annotations
 from dataclasses import dataclass
+from math import fsum
 import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _jit, _jit_parallel, _pinned_threads, prange
-from ._common import _as_float_array, _as_n_vector, _integer_at_least, _finite_control, reject_masked
+from ._common import (_as_float_array, _as_n_vector, _checked_n, _integer_at_least,
+                      _finite_control, _require_bool, reject_masked)
 
 @dataclass
 class LDSCResult:
-    """Output of :func:`ldsc_h2`."""
+    """Output of :func:`ldsc_h2`. The ratio is NaN when ``mean_chisq <= 1``."""
 
     h2: float                   # SNP heritability (regression slope on x = N*ell/M)
     h2_se: float                # block-jackknife standard error
     intercept: float            # ~1 under a compatible, unconfounded model
     intercept_se: float
     mean_chisq: float
-    ratio: float                # (intercept - 1) / (mean_chisq - 1), model-dependent
+    ratio: float                # (intercept - 1) / (mean_chisq - 1), NaN when mean_chisq <= 1
 
     @property
     def h2_ci(self):
@@ -38,6 +40,14 @@ class LDSCResult:
     def __repr__(self):
         return (f"LDSCResult(h2={self.h2:.3f} ± {self.h2_se:.3f}, "
                 f"intercept={self.intercept:.3f}, mean_chi2={self.mean_chisq:.2f})")
+
+
+def _compensated_sum(products):
+    """Sum a scratch vector, allowing for rounding in the individual products."""
+    total = fsum(products)
+    if abs(total) <= 8 * np.finfo(float).eps * np.abs(products, out=products).sum():
+        return 0.
+    return total
 
 
 def _wls(x, y, w, constrain_intercept, min_norm=True):
@@ -67,11 +77,22 @@ def _wls(x, y, w, constrain_intercept, min_norm=True):
         # A balanced marginal can leave only summation noise and hence a
         # spurious positive denominator for r_g. For nonnegative x and y,
         # sum |w dx dy| <= |numerator| + 4 sum(w) mean(x) mean(y).
-        tol = 8 * np.finfo(float).eps
-        if 0 < abs(numerator) <= 5 * tol * sw * abs(x0 + mx) * abs(y0 + my):
+        tol = max(8, x.size) * np.finfo(float).eps
+        if abs(numerator) <= 5 * tol * sw * abs(x0 + mx) * abs(y0 + my):
             np.multiply(wx, dy, out=wx)
-            if abs(numerator) <= tol * np.abs(wx, out=wx).sum():
-                numerator = 0.
+            scale = np.abs(wx, out=wx).sum()
+            if scale and abs(numerator) <= tol * scale:
+                # Correct the means too. A two-step fit reuses the intercept.
+                cx = fsum(np.multiply(w, dx, out=wx)) / sw
+                cy = fsum(np.multiply(w, dy, out=wx)) / sw
+                mx += cx
+                my += cy
+                dx -= cx
+                dy -= cy
+                np.multiply(w, dx, out=wx)
+                variance = np.dot(wx, dx)
+                np.multiply(wx, dy, out=wx)
+                numerator = _compensated_sum(wx)
         slope = numerator / variance
         return float(slope), float(y0 + my - slope * (x0 + mx))
     c = float(constrain_intercept)
@@ -199,6 +220,7 @@ def _jackknife_fits(x, y, ell_w, starts, stops, x_min, y_min, n_iter, constraine
                         slope = intercept = np.nan
                         break
                     mx, my = swx / sw, swy / sw
+                    abs_xy = 0.0
                     for part in range(2):
                         a = 0 if part == 0 else hi
                         e = lo if part == 0 else m
@@ -206,8 +228,13 @@ def _jackknife_fits(x, y, ell_w, starts, stops, x_min, y_min, n_iter, constraine
                             dx = (x[i] - x0) - mx
                             wx = weights[i] * dx
                             swxx += wx * dx
-                            swxy += wx * ((y[i] - y0) - my)
-                    if swxx == 0.0:
+                            xy = wx * ((y[i] - y0) - my)
+                            swxy += xy
+                            abs_xy += abs(xy)
+                    # Request a compensated refit when serial summation can
+                    # change the sign. A constant response is exact already.
+                    tol = max(8, m - (hi - lo)) * np.finfo(np.float64).eps
+                    if swxx == 0.0 or (abs_xy > 0.0 and abs(swxy) <= tol * abs_xy):
                         slope = intercept = np.nan
                         break
                     slope = swxy / swxx
@@ -237,94 +264,47 @@ LDSC_CHI2_N_SCALE = 0.001
 def ldsc_chi2_keep(chisq, n_eff):
     """Rows below the standard high-chi-square cap, and the cap itself.
 
-    Returns ``(keep, cap)`` with ``cap`` per variant when ``n_eff`` is a
-    vector. A caller that regresses every row is free to ignore this, but
+    For a vector of statistics, supply finite positive sample sizes as a
+    scalar or a matching vector. Returns ``(keep, cap)`` with a scalar cap
+    for scalar ``n_eff``. A caller that regresses every row is free to ignore this, but
     should say so: it is the largest single lever on the point estimate.
     """
     chisq = _as_float_array("chisq", chisq)
-    cap = np.maximum(LDSC_CHI2_CAP,
-                     LDSC_CHI2_N_SCALE * _as_float_array("n_eff", n_eff))
+    if chisq.ndim != 1:
+        raise ValueError("chisq must be one-dimensional")
+    cap = np.maximum(LDSC_CHI2_CAP, LDSC_CHI2_N_SCALE * _checked_n(n_eff, chisq.size))
     return np.isfinite(chisq) & (chisq <= cap), cap
 
 
 def ldsc_h2(chisq, ld_scores, n_eff, *, m_snps=None, n_blocks=None,
             constrain_intercept=None, n_iter=2, ldsc_compat=False, w_ld=None,
             ncores=1, ld_block_ids=None):
-    """Estimate SNP heritability by LD Score regression.
+    """Estimate SNP heritability and intercept by LD Score regression (:class:`LDSCResult`).
 
-    Parameters
-    ----------
-    chisq : array_like (m,)
-        ``z_j^2`` from original effects and SEs. For standardized effects,
-        ``z^2 = N*beta_std^2/(1-beta_std^2)``; ``N*beta_std^2`` is approximate.
-    ld_scores : array_like (m,)
-        LD scores from :func:`ld_scores`.
-    n_eff : float or array_like
-        GWAS sample size (scalar or per-variant).
-    m_snps : int, optional
-        Number of SNPs the heritability is defined over (default: ``len(chisq)``,
-        the regression rows). It only rescales ``x``, hence ``h2``; pass the
-        reference-panel count when the scores come from that panel, and the
-        pre-exclusion count when rows were dropped from the regression only.
-    n_blocks : int, optional
-        Contiguous delete-a-block groups (default 100; 200 with
-        ``ldsc_compat``). This affects SE precision and cost, not the
-        full-data point estimate.
-    constrain_intercept : float, optional
-        Fix the intercept (e.g. ``1.0`` to assume no confounding) instead of
-        estimating it.
-    n_iter : int, default 2
-        Number of weight-update iterations (weights depend on the fitted mean).
-    ldsc_compat : bool, default False
-        Use the estimator of the reference ``ldsc`` software instead
-        (:func:`pldsc.ldsc_compat.ldsc_h2_compat`): two-step estimator at
-        chi-square 30, separate ``w_ld`` over-counting scores, fixed-weight
-        jackknife, 200 blocks. Requires ``m_snps``; ldsc's published results
-        use the MAF 5-50% count.
-    w_ld : array_like (m,), optional
-        Over-counting LD scores for ``ldsc_compat`` (ldsc ``--w-ld``);
-        default ``ld_scores``. Not used otherwise.
-    ncores : int, default 1
-        Number of Numba threads for the default estimator's jackknife.
-        The free-intercept fit uses one weights vector per active thread.
-        The NumPy fallback and ``ldsc_compat`` are serial.
-    ld_block_ids : array_like (m,), optional
-        One label per row, each LD block a contiguous run. Jackknife blocks
-        then follow LD-block boundaries and number at most the LD blocks
-        (merged into at most ``n_blocks``). Equal row ranges that split LD
-        blocks understate the SE when LD blocks are few. Not used with
-        ``ldsc_compat``.
+    Regresses ``chisq`` (``z_j^2``; for standardized effects
+    ``N*beta_std^2/(1-beta_std^2)``) on ``x_j = N_j * ell_j / M``, where
+    ``m_snps`` defaults to ``len(chisq)`` (pass the full reference count M).
+    Starts with ``mu = 1`` and performs ``n_iter`` (default 2) updates with
+    weights ``1 / (2 * mu^2 * max(ell, 1))`` and ``mu = max(intercept + h2*x, 1)``.
+    Apply the optional high-chi-square cap via :func:`ldsc_chi2_keep`.
+    ``ratio = (intercept - 1) / (mean_chisq - 1)`` is NaN when ``mean_chisq <= 1``.
 
-    Returns
-    -------
-    LDSCResult
+    Block-jackknife SEs refit weights over ``n_blocks`` (default 100) contiguous
+    groups in input order, or along contiguous ``ld_block_ids``. A singular full
+    fit raises ``ValueError``; singular deletions or ``n_blocks < 2`` give NaN
+    SEs; ``constrain_intercept`` fixes the intercept with SE 0. ``ncores`` sets
+    Numba worker threads (one weights buffer per thread when free).
 
-    Notes
-    -----
-    Regress ``chisq_j`` on ``x_j = N_j ell_j / M`` so the slope is ``h2``
-    and the intercept can absorb confounding, genomic-control deflation,
-    or LD/model mismatch.
-    Weights are ``1 / (2 mu_j² max(ell_j, 1))``: the heteroscedasticity of
-    a chi-square with mean ``mu_j`` times LD over-counting. The first fit
-    takes ``mu_j = 1``; each of ``n_iter`` refits sets ``mu_j =
-    max(intercept + h2 x_j, 1)``. Standard errors are the delete-a-block
-    jackknife ``sqrt((B-1)/B sum_b (theta_b - mean theta)²)`` over ``B``
-    contiguous blocks in input order, each refit with the same iterations.
-    ``ratio = (intercept - 1)/(mean chisq - 1)``. The high-chi-square row cap
-    (:func:`ldsc_chi2_keep`) is the caller's to apply.
-
-    Free-intercept fits use weighted centering to avoid cancellation for
-    nearly constant predictors. A free intercept requires resolvable
-    variation in ``x``. A singular full fit raises ValueError, including
-    for a single row. A singular deletion leaves the full fit intact with
-    NaN SEs. With fewer than two jackknife groups the slope SE is
-    unavailable. A constrained intercept has SE zero by definition.
+    With ``ldsc_compat=True`` (:func:`pldsc.ldsc_compat.ldsc_h2_compat`), pass
+    ``m_snps`` explicitly (published ``ldsc`` uses MAF 5–50%), leave ``n_iter=2``
+    and omit ``ld_block_ids``. Uses 200 fixed-weight blocks, the chi-square 30
+    two-step estimator for a free intercept, and optional ``w_ld`` scores.
     """
-    reject_masked("ldsc_compat", ldsc_compat)
+    _require_bool("ldsc_compat", ldsc_compat)
     ncores = _integer_at_least("ncores", ncores, 1)
     if ldsc_compat:
         from .ldsc_compat import ldsc_h2_compat
-        reject_masked("n_iter", n_iter)
+        n_iter = _integer_at_least("n_iter", n_iter, 0)
         if ld_block_ids is not None:
             raise ValueError("ld_block_ids is not used with ldsc_compat=True")
         if n_iter != 2:
@@ -424,11 +404,13 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
             with _pinned_threads(min(ncores, nb)) as n_threads:
                 kernel = _jackknife_fits_par if n_threads > 1 else _jackknife_fits_jit
                 kernel(*args, n_threads)
+            refit = np.flatnonzero(~np.isfinite(h2_jk))
         else:
-            for b in range(nb):
-                keep = np.ones(m, dtype=bool)
-                keep[starts[b]:stops[b]] = False
-                h2_jk[b], int_jk[b] = fit(keep)
+            refit = range(nb)
+        for b in refit:
+            keep = np.ones(m, dtype=bool)
+            keep[starts[b]:stops[b]] = False
+            h2_jk[b], int_jk[b] = fit(keep)
         fac = (nb - 1) / nb
         h2_se = float(np.sqrt(fac * np.sum((h2_jk - h2_jk.mean()) ** 2)))
         int_se = (0.0 if constrain_intercept is not None

@@ -1,12 +1,12 @@
-"""D2 kill-test: is the panel-relatedness noise-floor correction a paper or a paragraph?
+"""D2 kill-test: how sensitive is the noise-floor denominator on real LD panels?
 
 The one decision-gating measurement from direction D2 (report Appendix E):
 compute the effective dimension ``tr(Atilde)^2 / tr(Atilde^2)``
 (report Appendix C.10.1, Eq. M22) against the naive residual df on real LD panels.
-If the ratio is ~1 on the standard panels, the under-subtraction is negligible
-and D2 collapses to a one-paragraph caveat; if a standard panel shows a
-materially inflated unlinked-pair r^2 noise floor, the "LDSC intercept is not a
-clean confounding barometer on related in-sample panels" claim is alive.
+A ratio below 1 changes the denominator, but the interleaved-half estimate
+cannot say why: marker self-products in the finite-SNP GRM and LD between the
+halves lower it as relatives would. Read real-panel ratios as sensitivity to an
+imposed denominator, not as a measure of relatedness.
 
 Panels: 1000G EUR, AFR, the historical AMR subset (CLM, MXL and PUR,
 262 people) and all 2,504 people. Simulated full siblings serve as a
@@ -98,7 +98,7 @@ def panel_report(name: str, G: np.ndarray) -> dict:
 
 def main():
     t0 = time.time()
-    print("D2 kill-test: effective dimension vs residual dimension on real panels")
+    print("D2 kill-test: imposed-denominator sensitivity on real panels")
     bench.THIN.update({22: THIN, 21: THIN})
     samples, G22, _ = bench.load_chrom(22)
     s21, G21, _ = bench.load_chrom(21)
@@ -134,15 +134,15 @@ def main():
     real = {c: v[f"{K_PC} PCs"][0] for c, v in verdicts.items()}
     print()
     if all(r > 0.99 for r in real.values()):
-        print("VERDICT: PC-adjusted ratio ~1 on every real panel -> the "
-              "under-subtraction is negligible; D2 is a one-paragraph caveat, "
-              "not a paper.")
+        print("VERDICT: interleaved-half PC-adjusted ratio ~1 on every real panel "
+              "-> the imposed denominator barely differs from the residual df.")
     else:
         worst = min(real, key=real.get)
         excess = verdicts[worst][f"{K_PC} PCs"][1]
-        print(f"VERDICT: {worst} departs from 1 (PC-adjusted ratio "
-              f"{real[worst]:.4f}, window excess {excess:.3f} LD-score units). "
-              "The intercept shift depends on the slope (report Section D.20).")
+        print(f"VERDICT: {worst} has the lowest interleaved-half PC-adjusted ratio "
+              f"({real[worst]:.4f}, window excess {excess:.3f} LD-score units). "
+              "This is denominator sensitivity, confounded by finite-GRM marker "
+              "self-products and LD; it does not isolate relatedness.")
     print(f"\nTotal runtime {time.time() - t0:.0f}s")
 
 

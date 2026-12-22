@@ -245,9 +245,6 @@ def test_int8_lowrank_gram_tiles_are_formed_in_float32(monkeypatch):
     assert requested and {d for _, d in requested} == {np.dtype(np.float64)}
 
 
-# ----------------------------------------------------------------------------
-# Review of 2026-12-14 (outputs/reviews/PLDSC/2026-12-14-methods).
-
 def _target_h2_inputs(tmp_path, m=240):
     """A reference with chi-square means 1 + 0.1 N ell / M exactly (h2 0.1, intercept 1)."""
     M, stored = 9_997_231, 132_366          # COVID-HGI R7: floor(sum a b / (a + b)) over 100 cohorts

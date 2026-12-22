@@ -1,7 +1,10 @@
 """Read, QC and align GWAS summaries with allelign before LDSC."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
+import gzip
+import inspect
 from os import PathLike
 from pathlib import Path
 import warnings
@@ -31,9 +34,19 @@ class SumstatsLDSCResult:
     n_chi2_dropped: int
 
 
+@contextmanager
+def _input_errors(path):
+    """Attach the input path to decompression and decoding errors."""
+    try:
+        yield
+    except (EOFError, gzip.BadGzipFile, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path}: {exc}") from None
+
+
 def _reference(variants, ld_scores):
     if isinstance(variants, (str, PathLike)):
-        variants = allelign.read_variants(variants)
+        with _input_errors(variants):
+            variants = allelign.read_variants(variants)
     for name in ("chrom", "pos", "id", "a1", "a2", "alternate_id"):
         col = getattr(variants, name, None)
         if name == "pos" or np.ma.isMaskedArray(col):
@@ -88,7 +101,7 @@ def _check_effective_n(path, header, options):
         return
     sizes = [h for h in header if h.strip().lower() in _EFFECTIVE_N_COLUMNS]
     if len(sizes) > 1:
-        raise ValueError(f"{path}: multiple effective N columns ({', '.join(sizes)}), select one with n_eff")
+        raise ValueError(f"{path}: multiple effective N columns ({', '.join(sizes)}), select one with n_eff=...")
 
 
 def read_ldsc_munged(path, *, n_eff=None, **columns):
@@ -107,26 +120,32 @@ def read_ldsc_munged(path, *, n_eff=None, **columns):
         reject_masked(name, value)
     if columns.keys() & set(_EFFECT_FIELDS):
         raise ValueError("a z-score file takes no effect, SE or p-value column")
-    header, _ = allelign.detect_columns(path)
+    options = {**columns, "n_eff": n_eff}
+    header = allelign.inspect_columns(path, **options)["header"]
+    return _read_ldsc_z(path, header, options, drop_invalid=True)
+
+
+def _read_ldsc_z(path, header, options, *, drop_invalid):
     z = [h for h in header if h.strip().upper() in _Z_COLUMNS]
     if not z:
         raise ValueError(f"{path}: no Z column ({', '.join(_Z_COLUMNS)})")
     if len(z) > 1:
         raise ValueError(f"{path}: multiple Z columns ({', '.join(z)})")
-    _check_effective_n(path, header, {**columns, "n_eff": n_eff})
+    _check_effective_n(path, header, options)
     with warnings.catch_warnings():
         # allelign's odds-ratio heuristic reads the beta column, here a z score.
         warnings.filterwarnings("ignore", "BETA values are almost all positive", RuntimeWarning)
-        ss = allelign.read_sumstats(path, n_eff=n_eff, beta=z[0], **columns)
+        ss = allelign.read_sumstats(path, beta=z[0], **options)
     fields = ss.parse_log["columns"].keys()
     if "id" not in fields and not {"chrom", "pos"} <= fields:
         raise ValueError(f"{path}: need a variant identifier or chromosome and position")
     keep = np.isfinite(ss.beta) & np.isfinite(ss.n_eff) & (ss.n_eff > 0)
     dropped = len(ss) - int(np.count_nonzero(keep))
-    if dropped == len(ss):
-        raise ValueError(f"{path}: no rows with a finite Z and positive N")
-    if dropped:
-        ss = ss.subset(keep)
+    if drop_invalid:
+        if dropped == len(ss):
+            raise ValueError(f"{path}: no rows with a finite Z and positive N")
+        if dropped:
+            ss = ss.subset(keep)
     ss.se.fill(1.0)
     log = ss.parse_log
     for key in ("suspected_odds_ratio_in_beta", "n_se_from_pval"):
@@ -154,21 +173,23 @@ def _read(path, read_options):
         if options.keys() & set(_EFFECT_FIELDS) or not Path(path).is_file():
             raise
         try:
-            missing = allelign.inspect_columns(path, **options)["missing"]
+            preflight = allelign.inspect_columns(path, **options)
         except (OSError, ValueError):
             raise exc from None
+        missing = preflight["missing"]
         if "beta/or" not in missing or "ea" in missing or "oa" in missing:
             raise
         try:
-            return read_ldsc_munged(path, **options)
+            return _read_ldsc_z(path, preflight["header"], options, drop_invalid=False)
         except ValueError as munged_exc:
             raise ValueError(f"{exc}; nor is it a z-score file ({munged_exc})") from None
     return _balanced_n(ss, from_file=True)
 
 
-def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
+def _prepare(data, variants, read_options, qc_options, drop_ambiguous, liftover):
     if isinstance(data, (str, PathLike)):
-        data = _read(data, read_options)
+        with _input_errors(data):
+            data = _read(data, read_options)
     elif read_options:
         raise ValueError("read_options apply only to a summary-statistics file")
     elif isinstance(data, allelign.Sumstats):
@@ -182,7 +203,7 @@ def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
     options = dict(qc_options or {})
     for name, value in options.items():
         reject_masked(name, value)
-    # Match read_ldsc_munged before allelign chooses the N anchor or counts
+    # Exclude invalid rows before allelign chooses the N anchor or counts
     # duplicates. Keep the original row numbers for caller-provided statuses.
     finite = (np.isfinite(data.beta) & np.isfinite(data.se) & (data.se > 0)
               & np.isfinite(data.n_eff))
@@ -206,7 +227,10 @@ def _prepare(data, variants, read_options, qc_options, drop_ambiguous):
             codes.mark(status, codes.NONFINITE, ~finite)
             codes.mark(status, codes.NONPOSITIVE_N, nonpositive)
     offered = data.subset(keep)
-    h = allelign.harmonize(offered, variants, drop_ambiguous=drop_ambiguous)
+    alignment_options = {"drop_ambiguous": drop_ambiguous}
+    if liftover is not None and "liftover" in inspect.signature(allelign.harmonize).parameters:
+        alignment_options["liftover"] = liftover
+    h = allelign.harmonize(offered, variants, **alignment_options)
     try:
         qc = {**qc, "reference_coverage": allelign.reference_coverage(offered, variants, h)}
     except Exception as exc:  # diagnostic only; never block a fit on it
@@ -231,8 +255,11 @@ def _coverage_note(qc):
 
 def _no_rows(label, qc):
     """Why QC and alignment left no regression row, with the counts that show it."""
-    dropped = ", ".join(f"{key[len('n_drop_'):]}={value}" for key, value in qc.items()
-                        if key.startswith("n_drop_") and value)
+    counts = {key[len("n_drop_"):]: str(value) for key, value in qc.items()
+              if key.startswith("n_drop_") and value}
+    if "nonfinite" in counts and "nonpositive_n" in counts:
+        counts["nonfinite"] += f" (including nonpositive_n={counts.pop('nonpositive_n')})"
+    dropped = ", ".join(f"{name}={value}" for name, value in counts.items())
     text = (f"{label}: no variant survived QC and alignment ({qc.get('n_input', 0):,} rows read, "
             f"{qc.get('n_kept', 0):,} kept by QC" + (f", dropped by {dropped}" if dropped else "") + ")")
     coverage = qc.get("reference_coverage") or {}
@@ -260,29 +287,20 @@ def _w_ld(w_ld, scores):
 def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None,
                      qc_options=None, drop_ambiguous=True, chi2_cap=None,
                      n_blocks=None, n_iter=2, constrain_intercept=None,
-                     ldsc_compat=False, w_ld=None, ncores=1):
-    """Read/QC/align a GWAS and estimate SNP heritability.
+                     ldsc_compat=False, w_ld=None, ncores=1, liftover=None):
+    """Read, QC and align a GWAS, then estimate SNP heritability.
 
-    ``variants`` is an allelign Variants table or .bim/.pvar path; ``ld_scores``
-    has one value per row in that table. ``m_snps`` is the total number of SNPs
-    summed into each LD score, before restricting regression rows. Supply a
-    compatible effective N in the file or ``read_options``. The standard LDSC
-    chi-square cap is applied by default. Numeric ``read_options['n_eff']``
-    overrides per-variant sample sizes; omit it to use the detected N source.
-    See :func:`allelign.qc_sumstats` for ``qc_options`` and the returned logs.
-    Check the genome builds. Allelign 0.3+ can lift GWAS coordinates
-    automatically. Inspect the alignment log for that conversion. See
-    ``docs/LDSC.md`` for inputs, examples, and interpretation.
-    ``drop_ambiguous=False`` keeps palindromic A/T and C/G rows, ``n_blocks``
-    and ``n_iter`` (default 2) set the jackknife blocks and weight updates, and
-    ``constrain_intercept`` fixes the intercept, as in :func:`ldsc_h2`.
-    ``ncores`` controls the Numba jackknife as in :func:`ldsc_h2`.
+    ``variants`` is an allelign Variants table or .bim/.pvar path with one
+    ``ld_scores`` entry per row; ``m_snps`` is the full reference count M.
+    Numeric ``read_options['n_eff']`` overrides detected per-variant N. Caller
+    QC status arrays follow parsed row order (including invalid rows); see
+    :func:`allelign.qc_sumstats` and check ``alignment`` for any liftover.
 
-    ``ldsc_compat=True`` uses the reference ldsc estimator (see
-    :mod:`pldsc.ldsc_compat`); the chi-square cap then defaults to off, as in
-    ldsc for one-annotation h2, and ``w_ld`` (one value per reference row)
-    supplies separate over-counting scores. ``chi2_cap=None`` means on by
-    default and off with ``ldsc_compat``.
+    ``liftover=None`` uses the installed allelign default; ``liftover=False``
+    keeps original coordinates. ``drop_ambiguous=False`` retains palindromic
+    rows. Fit options follow :func:`ldsc_h2`; ``chi2_cap=None`` defaults on
+    normally and off with ``ldsc_compat=True``, where ``w_ld`` supplies
+    optional separate over-counting scores per reference row.
     """
     m_snps = _finite_control("m_snps", m_snps, lower=1.0)
     reject_masked("drop_ambiguous", drop_ambiguous)
@@ -292,7 +310,7 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     w = _w_ld(w_ld, scores)
     if chi2_cap is None:
         chi2_cap = not ldsc_compat
-    h, qc = _prepare(sumstats, variants, read_options, qc_options, drop_ambiguous)
+    h, qc = _prepare(sumstats, variants, read_options, qc_options, drop_ambiguous, liftover)
     z = h.beta / h.se
     keep = ldsc_chi2_keep(z * z, h.n_eff)[0] if chi2_cap else np.ones(len(h), bool)
     idx = h.var_index[keep]
@@ -310,7 +328,7 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
                      read_options1=None, read_options2=None, qc_options1=None,
                      qc_options2=None, drop_ambiguous=True, chi2_cap=None,
                      n_blocks=200, n_iter=2, constrain_intercept=None, ncores=1,
-                     ldsc_compat=False, w_ld=None):
+                     ldsc_compat=False, w_ld=None, liftover=None):
     """QC and harmonize two GWAS files to a reference, then estimate genetic correlation.
 
     ``m_snps`` counts the variants summed in the LD scores, not the common
@@ -325,7 +343,7 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
     cross-trait intercept; the marginal intercepts remain free. Check the
     genome builds and each alignment log for automatic coordinate conversion
     by allelign 0.3+. See ``docs/LDSC.md``
-    for inputs, examples, and interpretation. ``ldsc_compat``, ``w_ld`` and
+    for inputs, examples, and interpretation. ``liftover``, ``ldsc_compat``, ``w_ld`` and
     ``chi2_cap=None`` behave as in :func:`ldsc_h2_sumstats`.
     """
     m_snps = _finite_control("m_snps", m_snps, lower=1.0)
@@ -336,8 +354,8 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
     w = _w_ld(w_ld, scores)
     if chi2_cap is None:
         chi2_cap = not ldsc_compat
-    h1, q1 = _prepare(sumstats1, variants, read_options1, qc_options1, drop_ambiguous)
-    h2, q2 = _prepare(sumstats2, variants, read_options2, qc_options2, drop_ambiguous)
+    h1, q1 = _prepare(sumstats1, variants, read_options1, qc_options1, drop_ambiguous, liftover)
+    h2, q2 = _prepare(sumstats2, variants, read_options2, qc_options2, drop_ambiguous, liftover)
     label1, label2 = _label(sumstats1, "trait 1"), _label(sumstats2, "trait 2")
     if not len(h1):
         raise ValueError(_no_rows(label1, q1))

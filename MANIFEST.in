@@ -7,4 +7,3 @@ recursive-include experiments *.py *.md
 recursive-include scripts *.py
 recursive-include report *.md *.tex *.pdf *.png *.py *.txt *.json *.csv
 prune report/talk
-recursive-include workflows *.js

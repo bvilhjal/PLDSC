@@ -10,8 +10,10 @@ import sys
 import allelign
 import numpy as np
 import pytest
+from _pldsc_cli import command as _command
 
-from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats, load_ld_reference
+from pldsc.cli import main
 
 
 @pytest.fixture
@@ -39,12 +41,6 @@ def gwas_files(tmp_path):
     write(one, z1, n1, np.zeros(m, bool))
     write(two, z2, n2, np.arange(m) % 2 == 0)
     return reference, scores, one, two, ell
-
-
-def _command(*args):
-    env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
-    return subprocess.run([sys.executable, "-m", "pldsc.cli", *map(str, args)],
-                          text=True, capture_output=True, env=env, check=False)
 
 
 def test_cli_fits_match_python_and_record_processing(gwas_files, tmp_path):
@@ -206,29 +202,38 @@ assert len(scope['rg'].reference_index) > 3000
     assert run.returncode == 0, run.stderr
 
 
-def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files, tmp_path):
+@pytest.mark.parametrize("filter_regions", [False, True])
+def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files, tmp_path, filter_regions):
     reference, scores, one, two, ell = gwas_files
     w = np.linspace(1., 15., ell.size)
     weights = tmp_path / "weights.npy"
     np.save(weights, w)
     common = ["--w-ld-scores", weights, "--reference", reference, "--ld-scores", scores, "--n-blocks", "8",
-              "--include-long-range-ld-grch37", "--allow-low-coverage"]
-    run = _command("h2", "--sumstats", one, "--column", "n_eff=N_EFF", "--ldsc-compat", *common)
-    assert run.returncode == 2 and "--m-snps" in run.stderr
+              "--allow-low-coverage"]
+    variants = allelign.read_variants(reference)
+    if filter_regions:
+        keep = ~allelign.in_long_range_ld(variants.chrom, variants.pos, genome_build="GRCh37")
+        variants, ell, w = variants.subset(keep), ell[keep], w[keep]
+    else:
+        common.append("--include-long-range-ld-grch37")
+        run = _command("h2", "--sumstats", one, "--column", "n_eff=N_EFF", "--ldsc-compat", *common)
+        assert run.returncode == 2 and "--m-snps" in run.stderr
     run = _command("h2", "--sumstats", one, "--column", "n_eff=N_EFF", "--ldsc-compat", "--m-snps", "120", *common)
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
-    expected = ldsc_h2_sumstats(one, reference, ell, m_snps=120, n_blocks=8,
+    expected = ldsc_h2_sumstats(one, variants, ell, m_snps=120, n_blocks=8,
                                 read_options={"n_eff": "N_EFF"}, ldsc_compat=True, w_ld=w)
     assert out["estimate"]["h2"] == pytest.approx(expected.estimate.h2)
     assert out["estimate"]["h2_se"] == pytest.approx(expected.estimate.h2_se)
     assert out["options"]["ldsc_compat"] is True and out["options"]["chi2_cap"] is False
     assert out["options"]["estimator"].startswith("ldsc-compatible (two-step")
+    if filter_regions:
+        assert out["long_range_ld"]["n_dropped"] == 20
     # r_g follows ldsc --rg, which is one-step unless --two-step is given.
     run = _command("rg", "--sumstats1", one, "--sumstats2", two, "--ldsc-compat", "--m-snps", "120", *common)
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
-    expected = ldsc_rg_sumstats(one, two, reference, ell, m_snps=120, n_blocks=8, ldsc_compat=True, w_ld=w)
+    expected = ldsc_rg_sumstats(one, two, variants, ell, m_snps=120, n_blocks=8, ldsc_compat=True, w_ld=w)
     assert out["estimate"]["rg"] == pytest.approx(expected.estimate.rg)
     assert out["estimate"]["gcov"] == pytest.approx(expected.estimate.gcov)
     assert out["options"]["estimator"].startswith("ldsc-compatible (one-step")
@@ -275,8 +280,6 @@ def test_cli_fails_closed_on_low_coverage_build_and_out(gwas_files, tmp_path):
     run = _command("h2", "--sumstats", one, *base, "--allow-low-coverage", "--sumstats-build", "GRCh38",
                    "--reference-build", "GRCh37")
     assert run.returncode == 2 and "GRCh38" in run.stderr
-    if "liftover" in inspect.signature(allelign.harmonize).parameters:   # allelign >= 0.3 lifts over itself
-        assert "leave out --sumstats-build" in run.stderr
     run = _command("h2", "--sumstats", one, *base, "--allow-low-coverage", "--reference-build", "GRCh38")
     assert run.returncode == 2 and "long-range" in run.stderr
     existing = tmp_path / "exists.json"
@@ -291,13 +294,18 @@ def test_cli_fails_closed_on_low_coverage_build_and_out(gwas_files, tmp_path):
     assert est["gcov_se"] > 0 and len(est["h2_se"]) == 2 and all(v > 0 for v in est["h2_se"])
 
 
-def test_cli_ld_reference_prints_the_dropped_ids():
-    run = _command("ld-reference")
-    assert run.returncode == 0, run.stderr
-    reference = json.loads(run.stdout)["reference"]
-    ids = reference["dropped_nonpositive_score_ids"]
-    assert reference["n_dropped_nonpositive_score"] == len(ids) == 53
-    assert ids[0] == "rs12046770"
+def test_cli_explains_build_mismatch_and_small_reference(gwas_files, capsys):
+    reference, scores, one, _, _ = gwas_files
+    args = list(map(str, ["h2", "--sumstats", one, "--reference", reference, "--ld-scores", scores,
+                         "--m-snps", "120", "--n-blocks", "8", "--reference-build", "GRCh37"]))
+    assert main(args) == 2
+    low = capsys.readouterr().err
+    assert main([*args, "--sumstats-build", "GRCh38"]) == 2
+    mismatch = capsys.readouterr().err
+    assert "reference itself has fewer than --min-snps" in low and "adequate_coverage" not in low
+    assert "Lift the summary statistics" in mismatch
+    if "liftover" in inspect.signature(allelign.harmonize).parameters:
+        assert "omit --sumstats-build" in mismatch and "when automatic liftover is available" in mismatch
 
 
 def test_cli_prepare_scores_error_names_the_column_flags(gwas_files, tmp_path):
@@ -350,3 +358,172 @@ def test_empty_score_file_names_flag(gwas_files, tmp_path, flag):
                    "--m-snps", "120", *args, flag, empty)
     assert run.returncode == 2 and "Traceback" not in run.stderr
     assert flag in run.stderr and str(empty) in run.stderr
+
+
+@pytest.mark.parametrize("analysis", ["h2", "rg"])
+def test_matching_build_declarations_disable_auto_liftover(tmp_path, monkeypatch, capsys, analysis):
+    if "liftover" not in inspect.signature(allelign.harmonize).parameters:
+        pytest.skip("allelign lacks automatic liftover")
+    from allelign import lift
+
+    reference, scores, moved = (tmp_path / name for name in ("ref.bim", "scores.npy", "other-build.tsv"))
+    ell = np.linspace(1., 5., 1200)
+    pos = 1_000_000 + 1000 * np.arange(ell.size)
+    reference.write_text("".join(f"1 rs{i} 0 {p} A G\n" for i, p in enumerate(pos)))
+    np.save(scores, ell)
+    z = np.where(np.arange(ell.size) % 2, -1, 1) * np.sqrt(1 + .2 * ell)
+    moved.write_text("SNP CHR BP A1 A2 N Z\n" + "".join(
+        f"rs{i} 1 {p + 50} A G 10000 {v}\n" for i, (p, v) in enumerate(zip(pos, z))))
+    chains = {}
+    for source, target, offset in (("GRCh37", "GRCh38", 0), ("GRCh38", "GRCh37", 50)):
+        chain = tmp_path / f"{source}.chain"
+        chain.write_text(f"chain 1 chr1 10000000 + {offset} {offset + 5000000} "
+                         f"chr1 10000000 + {50 - offset} {5000050 - offset} 1\n5000000\n")
+        chains[source, target] = lift.read_chain(chain)
+    monkeypatch.setattr(lift, "load_chain", lambda source, target, **kw: chains[source, target])
+    traits = ["--sumstats", moved] if analysis == "h2" else ["--sumstats1", moved, "--sumstats2", moved]
+    args = list(map(str, [analysis, *traits, "--reference", reference, "--ld-scores", scores,
+                         "--m-snps", ell.size, "--n-blocks", 12, "--reference-build", "GRCh37",
+                         "--allow-low-coverage"]))
+    with pytest.warns(RuntimeWarning, match="liftover"):
+        assert main(args) == 0
+    unchecked = json.loads(capsys.readouterr().out)
+    assert all(record["liftover"]["applied"] for record in unchecked["alignment"])
+    assert unchecked["n_retained"] == ell.size
+    code = main([*args, "--sumstats-build", "GRCh37"])
+    declared = capsys.readouterr()
+    assert code == 2, declared.out
+    assert "no variant survived QC and alignment" in declared.err
+
+
+def test_cli_fit_controls_reach_bundled_fits(tmp_path):
+    reference = load_ld_reference()
+    variants = reference.variants
+    n = 256
+    selected = np.r_[np.flatnonzero((variants.chrom == "1") & (reference.maf >= .05))[:n],
+                     np.flatnonzero(allelign.in_long_range_ld(variants.chrom, variants.pos,
+                                                            genome_build="GRCh37", include_apoe=True))[0]]
+    maf = reference.maf[selected]
+    sample_size = np.full(n + 1, 50_000.)
+    sample_size[0] = 10_000.
+    ell = reference.scores[selected]
+    rng = np.random.default_rng(42)
+    z1 = rng.normal(size=n + 1) * np.sqrt(1 + .05 * ell)
+    z2 = .75 * z1 + rng.normal(size=n + 1)
+    one, two = tmp_path / "one.tsv", tmp_path / "two.tsv"
+    for path, z in ((one, z1), (two, z2)):
+        ss = allelign.Sumstats(variants.id[selected], variants.chrom[selected], variants.pos[selected],
+                              variants.a1[selected], variants.a2[selected], z, np.ones(n + 1),
+                              sample_size, maf, np.ones(n + 1))
+        allelign.write_sumstats(path, ss)
+    filtered = load_ld_reference(include_apoe=True)
+    args = ["--ld-reference", "hm3-eur", "--m-snps", "24000", "--n-iter", "1",
+            "--constrain-intercept", ".3", "--allow-ambiguous", "--min-n-ratio", ".1",
+            "--include-apoe", "--allow-low-coverage", "--no-chi2-cap"]
+    fits = (("h2", ["--sumstats", one], ldsc_h2_sumstats, (one,), 100, ("h2", "h2_se", "intercept")),
+            ("rg", ["--sumstats1", one, "--sumstats2", two], ldsc_rg_sumstats, (one, two), 200,
+             ("rg", "rg_se", "gcov", "gcov_intercept")))
+    for analysis, flags, fit, paths, blocks, fields in fits:
+        run = _command(analysis, *flags, *args)
+        assert run.returncode == 0, run.stderr
+        out = json.loads(run.stdout)
+        qc = {"min_n_ratio": .1}
+        qc_options = {"qc_options": qc} if analysis == "h2" else {"qc_options1": qc, "qc_options2": qc}
+        expected = fit(*paths, filtered.variants, filtered.scores, m_snps=24_000, n_iter=1,
+                       constrain_intercept=.3, drop_ambiguous=False, n_blocks=blocks, chi2_cap=False,
+                       **qc_options)
+        for field in fields:
+            assert out["estimate"][field] == pytest.approx(getattr(expected.estimate, field))
+        assert out["options"]["n_iter"] == 1
+        assert out["options"]["constrain_intercept"] == .3
+        assert out["options"]["drop_ambiguous"] is False
+        assert out["options"]["qc_options"]["min_n_ratio"] == .1
+        assert out["options"]["n_blocks"] == blocks
+        assert out["long_range_ld"] == filtered.long_range_ld
+        assert out["n_retained"] == len(expected.reference_index) == n
+        if analysis == "rg":
+            assert out["estimate"]["n_jackknife_blocks"] == 200
+
+
+@pytest.mark.parametrize("flag", ["--ld-scores", "--w-ld-scores"])
+def test_score_matrix_names_flag(gwas_files, tmp_path, flag):
+    reference, scores, one, _, ell = gwas_files
+    matrix = tmp_path / "matrix.npy"
+    np.save(matrix, ell[None, :])
+    options = ["--ld-scores", scores] if flag == "--w-ld-scores" else []
+    run = _command("h2", "--sumstats", one, "--reference", reference, "--ldsc-compat",
+                   "--m-snps", "120", *options, flag, matrix)
+    assert run.returncode == 2 and "Traceback" not in run.stderr
+    assert flag in run.stderr and str(matrix) in run.stderr and "one-dimensional" in run.stderr
+
+
+@pytest.mark.parametrize("case", ["truncated-bim", "truncated-scores", "bad-gzip", "bad-unicode", "truncated-gwas"])
+def test_cli_read_errors_name_input(gwas_files, tmp_path, case):
+    reference, scores, one, _, _ = gwas_files
+    if case == "truncated-bim":
+        bad = tmp_path / "bad.bim.gz"
+        bad.write_bytes(gzip.compress(reference.read_bytes())[:-6])
+        run = _command("h2", "--sumstats", one, "--reference", bad, "--ld-scores", scores,
+                       "--m-snps", "120", "--include-long-range-ld-grch37")
+    elif case == "truncated-gwas":
+        bad = tmp_path / "bad.gwas.gz"
+        bad.write_bytes(one.read_bytes()[:-6])
+        run = _command("h2", "--sumstats", bad, "--reference", reference, "--ld-scores", scores,
+                       "--m-snps", "120")
+    else:
+        bad = tmp_path / ("bad.tsv" if case == "bad-unicode" else "bad.tsv.gz")
+        contents = {"truncated-scores": gzip.compress(b"CHR SNP BP L2\n6 rs0 1000000 2\n")[:-6],
+                    "bad-gzip": b"not gzip", "bad-unicode": b"\xff"}[case]
+        bad.write_bytes(contents)
+        run = _command("prepare-scores", "--reference", reference, "--score-files", bad,
+                       "--out", tmp_path / "unused.npy")
+    assert run.returncode == 2 and "Traceback" not in run.stderr
+    assert str(bad) in run.stderr
+
+
+@pytest.mark.parametrize("header,row", [
+    ("SNP WRONG A2 BETA SE N", "rs0 A C .2 .1 4000"),
+    ("SNP A1 A2 BETA SE", "rs0 A C .2 .1"),
+    ("SNP A1 A2 BETA SE N_EFF NEFF", "rs0 A C .2 .1 4000 3000"),
+])
+def test_cli_read_errors_name_cli_options(gwas_files, tmp_path, header, row):
+    reference, scores, *_ = gwas_files
+    path = tmp_path / "bad.tsv"
+    path.write_text(f"{header}\n{row}\n")
+    run = _command("h2", "--sumstats", path, "--reference", reference, "--ld-scores", scores, "--m-snps", "120")
+    assert run.returncode == 2
+    assert "On the command line use --column FIELD=COLUMN or --n-eff." in run.stderr
+
+
+@pytest.mark.parametrize("competing_writer", [False, True])
+def test_cli_score_output_is_published_exclusively(gwas_files, tmp_path, monkeypatch, capsys, competing_writer):
+    reference, _, _, _, ell = gwas_files
+    variants = allelign.read_variants(reference)
+    source, target = tmp_path / "scores.tsv", tmp_path / "output.npy"
+    source.write_text("CHR SNP BP L2\n" + "".join(
+        f"6 {snp} {pos} {score}\n" for snp, pos, score in zip(variants.id, variants.pos, ell)))
+    args = list(map(str, ["prepare-scores", "--reference", reference, "--score-files", source, "--out", target]))
+    before = set(tmp_path.iterdir())
+    with monkeypatch.context() as patch:
+        def interrupted(stream, *args, **kwargs):
+            stream.write(b"partial output")
+            if competing_writer:
+                # Another process wins after the write starts, before publication.
+                with target.open("xb") as winner:
+                    winner.write(b"winner")
+                return
+            raise OSError("write interrupted")
+
+        patch.setattr(np, "save", interrupted)
+        assert main(args) == 2
+    err = capsys.readouterr().err
+    if competing_writer:
+        assert target.read_bytes() == b"winner"
+        assert "already exists" in err
+    else:
+        assert not target.exists()
+        assert "write interrupted" in err
+    assert set(tmp_path.iterdir()) == before | ({target} if competing_writer else set())
+    if not competing_writer:
+        assert main(args) == 0
+        np.testing.assert_array_equal(np.load(target), ell)

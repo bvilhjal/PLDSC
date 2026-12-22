@@ -281,7 +281,7 @@ Key points to mention
 - Every fixed-effect meta-analysis reports Q.
 - The three-intercept fit follows IVW weights.
 
-Two strata E and F, weights c_E and c_F. Z is the pooled statistic; Q is Cochran's heterogeneity, the square of the weighted difference. The cross moment C, which carries the genetic covariance g, enters E[Z²] with a plus sign and E[Q] with a minus sign. Fit both equations and the covariance separates from the two heritabilities. Under inverse-variance weights the stratum intercepts must follow the weights too, hence three intercepts. Q is not free: with unequal weights its signed partner is discarded. For one SNP, or independent SNPs with common LD, Proposition 3 gives 1.40 times the strata SD of g at a weight share of 0.85. When LD differs, the ratio can be smaller (backup). 26.00
+Two strata E and F, weights c_E and c_F. Z is the pooled statistic; Q is Cochran's heterogeneity, the square of the weighted difference. The cross moment C, which carries the genetic covariance g, enters E[Z²] with a plus sign and E[Q] with a minus sign. Fit both equations and the covariance separates from the two heritabilities. Under inverse-variance weights the stratum intercepts must follow the weights too, hence three intercepts. Q is not free: with unequal weights its signed partner is discarded. For one SNP, or independent SNPs with common LD, Proposition 3 gives 1.40 times the strata SD of g at a weight share of 0.85. When LD differs, the ratio is larger for our diagonally weighted fits (backup). 26.00
 
 Source: Report Chapter 11, Equations 8 and 9; Supplementary Method S6
 
@@ -373,7 +373,7 @@ Source: report/reproduction.txt (gbmi_asthma_casualty.py); report Table 5; shift
 
 ### Slide 28 — Backup: what Q discards
 
-For 'is Q lossless': at balanced weights Z² − Q is exactly twice the cross-product the strata use. With unequal weights the signed moment E[ZD] carries information on g and the release keeps only its square. For one SNP, or independent SNPs with common LD and known moments, the near-null information from Z and Q is (1 − k²) of the strata's. At 85:15, k = 0.7, so that SD of g is 1.40 times the strata SD. When LD differs, the ratio can be smaller. The simulation, with differing LD and both heritabilities estimated, gave 1.7.
+For 'is Q lossless': at balanced weights Z² − Q is exactly twice the cross-product the strata use. With unequal weights the signed moment E[ZD] carries information on g and the release keeps only its square. For one SNP, or independent SNPs with common LD and known moments, the near-null information from Z and Q is (1 − k²) of the strata's. At 85:15, k = 0.7, so that SD of g is 1.40 times the strata SD. When LD differs, the ratio is larger for our diagonally weighted fits. Lowering it requires generalized least squares with the full LD covariance. The simulation, with differing LD and both heritabilities estimated, gave 1.7.
 
 Source: Report Supplementary Method S6, Propositions 1 and 3
 

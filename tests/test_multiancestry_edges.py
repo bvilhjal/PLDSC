@@ -5,8 +5,8 @@ import pytest
 
 from pldsc import LowRankLD, genome, ld_scores
 from pldsc import (cross_ancestry_ld_scores, local_ld_scores, meta_ld_scores,
-                   meta_weights, pooled_ld_scores, residualize_genotypes,
-                   single_reference_bias)
+                   load_ld_reference, meta_weights, pooled_ld_scores,
+                   residualize_genotypes, single_reference_bias)
 from pldsc.multiancestry import _unit_columns
 
 
@@ -81,6 +81,35 @@ def test_group_factors_follow_sorted_labels():
     got = pooled_ld_scores(X, names[g], np.arange(5), rho=rho[np.ix_(order, order)],
                            h2_ratio=eta[order])
     np.testing.assert_allclose(got, expected, rtol=1e-13)
+
+
+def test_rho_allows_rounding_on_the_unit_diagonal():
+    S = np.array([[3., 1., -2.], [1., 6., 2.], [-2., 2., 7.]])
+    sd = np.sqrt(np.diag(S))
+    rho = S / np.outer(sd, sd)
+    assert np.diag(rho).max() > 1
+    ones = np.ones((3, 3, 1))
+    np.testing.assert_allclose(meta_ld_scores(ones, ones, rho=rho), rho.sum())
+    X = np.random.default_rng(42).normal(size=(30, 2))
+    assert np.all(np.isfinite(pooled_ld_scores(X, np.arange(30) % 3, [0, 1], rho=rho)))
+
+
+@pytest.mark.parametrize("rho, message", [
+    ([[1, 1 + 1e-6], [1 + 1e-6, 1]], "semidefinite"), ([[1, -2], [-2, 1]], "semidefinite"),
+    ([[1 + 1e-3, 0], [0, 1]], "unit diagonal"), ([[1, .5], [.4, 1]], "symmetric")])
+def test_rho_must_be_a_correlation_matrix(rho, message):
+    ones = np.ones((2, 2, 1))
+    with pytest.raises(ValueError, match=message):
+        meta_ld_scores(ones, ones, rho=rho)
+    with pytest.raises(ValueError, match=message):
+        pooled_ld_scores(np.arange(6)[:, None], np.arange(6) % 2, [0], rho=rho)
+
+
+@pytest.mark.parametrize("switches", [{"include_long_range_ld": "False"}, {"include_long_range_ld": np.nan},
+                                      {"include_long_range_ld": True, "include_apoe": 0}])
+def test_ld_reference_switches_are_booleans(switches):
+    with pytest.raises(ValueError, match="must be a boolean"):
+        load_ld_reference(**switches)
 
 
 def test_unreported_sites_cannot_identify_a_slope():

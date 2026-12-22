@@ -251,6 +251,8 @@ def main():
                   f"{d['A standard'].std(ddof=1)/np.sqrt(3):.4g}, {d['C +raw'].std(ddof=1)/np.sqrt(3):.4g}")
         print(f"  (CONF wants tau = 0: no true enrichment, environmental axis shift only. "
               f"ENRICH wants tau > 0: {4.0:.0f}x true enrichment, no confounding.)")
+        print("  (rel A < 1 is a smaller windowed coefficient, not a measure of lost true signal: "
+              "standard omits long-range LD, which can inflate it.)")
 
 
 if __name__ == "__main__":

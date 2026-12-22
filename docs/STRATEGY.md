@@ -1,6 +1,6 @@
 # PLDSC strategy: LD Score regression on multi-ancestry data
 
-Started 2026-09-25. Updated through 2026-12-20. This file keeps the
+Started 2026-09-25. Updated through 2026-12-22. This file keeps the
 research question, the order of work and the pre-stated gates. The
 [report](../report/pldsc-report.pdf) holds the results, with the
 derivations in its Appendix B. The 2026-09-24 version is in git history, and
@@ -23,7 +23,7 @@ how large the error is, and what the fix is. We chose this for four reasons.
 
 ## 2. Where it stands
 
-Table 1. Results through 2026-12-20.
+Table 1. Results through 2026-12-22.
 
 | piece | status |
 |---|---|
@@ -53,7 +53,7 @@ mean in GBMI asthma, its expected advantage over the best affine EUR
 prediction would be 0.0082% of the observed EUR prediction error (report
 §6.1). A study dominated by one group can therefore show a large slope
 change with little power to distinguish the scores. Section 10.1 proposes
-a more balanced design. To estimate ρ, the pooled statistic alone carries
+an independent cohort test. To estimate ρ, the pooled statistic alone carries
 little information here (Table B.5). Chapter 11 tests what Cochran's Q adds.
 
 ## 3. The project
@@ -64,7 +64,7 @@ Table 2. One question, three parts.
 |---|---|---|
 | 1. LD scores (core) | Which LD score does a multi-ancestry GWAS follow, and what does the EUR score cost in h² and r_g? | h² done (report §2–6, 10–11); r_g and the cohort test open |
 | 2. Enrichment | Do ancestry-informative annotations (background selection, MAF-adjusted LLD_AFR) show false S-LDSC enrichment in multi-ancestry data? | pending the D1(b) kill-test with the raw-loading control (report Section D.21) |
-| 3. Intercept | How much do relatives in the LD panel shift the intercept? | Chr22 sensitivity of 0.005–0.007 at slope 0.05 and 0.033–0.044 at 0.3 (report §8, `effective_pair_df`) |
+| 3. Intercept | How much do relatives in the LD panel shift the intercept? | Open. The single-chr22 shifts (0.005–0.007 at slope 0.05, 0.033–0.044 at 0.3) measure sensitivity to an imposed denominator, confounded by finite-GRM noise and LD; with a cross-chromosome GRM they fall below 0.001 (report §8; function `pldsc.ld.effective_pair_df`) |
 
 ## 4. Next steps, each with its gate
 
@@ -73,7 +73,7 @@ Table 3. Order of work; steps 7–8 come from report §10–11.
 | # | task | status | gate |
 |---|---|---|---|
 | 1 | κ genome-wide | done. Open: the thinned-VCF bridge, which needs the ~15 GB download (`scripts/fetch_1000g.py`) and a fast VCF→cache parser (1a) | rule-cell AFR κ ≤ 0.90 |
-| 2 | Prior-art sweep on MA2, MA6, MA8 and κ (generalize `workflows/scripts/pldsc-prior-art-sweep.js`) | partial: Xue & Zhao 2025 has the phenomenon but neither MA2 nor κ (report Section B.8) | if MA2/κ are in print, the paper becomes the measurement plus the casualty |
+| 2 | Prior-art sweep on MA2, MA6, MA8 and κ | partial: Xue & Zhao 2025 has the phenomenon but neither MA2 nor κ (report Section B.8) | if MA2/κ are in print, the paper becomes the measurement plus the casualty |
 | 3 | GBMI casualty | asthma done (1.9 SE). Open: COPD, Gout, HF, IPF, Stroke, VTE, with traits and multiplicity rule fixed first | h² moves by more than 2 SE |
 | 4 | Cross-trait version of MA2 for r_g | on hold: step 3's gate was missed | only if step 3 survives |
 | 5 | Part 2, the D1(b) kill-test | open | as in report Section D.21 |

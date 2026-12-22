@@ -73,8 +73,10 @@ def grm(G: Float) -> Float:
 
 
 def bn_freqs(rng, m: int, fst: float) -> tuple[Float, Float]:
-    """Balding-Nichols allele frequencies for two populations (fst apart)."""
-    reject_masked("fst", fst)
+    """Balding-Nichols allele frequencies for two populations, ``0 < fst < 1`` apart."""
+    fst = _finite_control("fst", fst)
+    if not 0 < fst < 1:
+        raise ValueError("fst must be strictly between 0 and 1")
     anc = rng.uniform(0.1, 0.9, size=m)
     a, b = anc * (1 - fst) / fst, (1 - anc) * (1 - fst) / fst
     return rng.beta(a, b), rng.beta(a, b)

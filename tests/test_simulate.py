@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from pldsc.simulate import ar1_haps, ndtri, simulate_admixture
+from pldsc.simulate import ar1_haps, bn_freqs, ndtri, simulate_admixture
 
 
 class AdmixtureFamilyTests(unittest.TestCase):
@@ -48,3 +48,12 @@ def test_ar1_checks_correlation_before_sampling():
     assert rng.bit_generator.state == state
     for rho in (-1., 1.):
         assert ar1_haps(rng, [.3, .7], rho).shape == (1, 2)
+
+
+def test_bn_freqs_needs_fst_strictly_between_zero_and_one():
+    rng = np.random.default_rng(1)
+    state = rng.bit_generator.state
+    for fst in (0, 1, -.1, 1.5, np.nan, np.inf):
+        with np.testing.assert_raises_regex(ValueError, "fst"):
+            bn_freqs(rng, 5, fst)
+    assert rng.bit_generator.state == state

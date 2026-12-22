@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import asdict
 import gzip
 import inspect
@@ -10,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import sys
+from tempfile import NamedTemporaryFile
 
 import allelign
 from allelign.sumstats import COLUMN_ALIASES
@@ -17,7 +19,7 @@ import numpy as np
 
 from . import __version__
 from .ld_reference import available_ld_references, load_ld_reference
-from .sumstats import _coverage_note, ldsc_h2_sumstats, ldsc_rg_sumstats
+from .sumstats import _coverage_note, _input_errors, ldsc_h2_sumstats, ldsc_rg_sumstats
 
 
 def _column(value):
@@ -138,7 +140,8 @@ def _parser():
 def _prepare_scores(args):
     if not args.out.endswith(".npy"):
         raise ValueError("--out must end in .npy")
-    variants = allelign.read_variants(args.reference)
+    with _input_errors(args.reference):
+        variants = allelign.read_variants(args.reference)
     ids = {}
     for i, rsid in enumerate(variants.id):
         rsid = str(rsid).strip()
@@ -154,7 +157,7 @@ def _prepare_scores(args):
     ignored = 0
     for path in args.score_files:
         opener = gzip.open if path.endswith((".gz", ".bgz", ".bgzip")) else open
-        with opener(path, "rt", encoding="utf-8") as stream:
+        with _input_errors(path), opener(path, "rt", encoding="utf-8") as stream:
             header = stream.readline().split()
             names = [name.lstrip("#").upper() for name in header]
             if len(set(names)) != len(names):
@@ -195,7 +198,7 @@ def _prepare_scores(args):
     if not found.all():
         missing = np.flatnonzero(~found)
         raise ValueError(f"LD scores missing for {len(missing)} reference variants; first: {variants.id[missing[0]]}")
-    with open(args.out, "xb") as stream:
+    with _new_output(args.out, "wb") as stream:
         np.save(stream, scores, allow_pickle=False)
     return {"reference": args.reference, "score_files": args.score_files, "score_column": args.score_column,
             "output": args.out, "n_matched": len(scores), "n_ignored_score_rows": ignored}
@@ -230,6 +233,25 @@ def _check_out(path):
         raise ValueError(f"--out directory {parent} is not writable")
 
 
+@contextmanager
+def _new_output(path, mode, **kwargs):
+    """Publish a complete file exclusively, even if another writer races us."""
+    target = Path(path)
+    temporary = NamedTemporaryFile(mode, dir=target.parent, prefix=".pldsc-", delete=False, **kwargs)
+    try:
+        with temporary as stream:
+            yield stream
+        try:
+            if os.name == "nt":
+                os.rename(temporary.name, target)  # Windows rename fails if the destination exists.
+            else:
+                os.link(temporary.name, target)
+        except FileExistsError:
+            raise ValueError(f"--out {path} already exists; existing files are not overwritten") from None
+    finally:
+        Path(temporary.name).unlink(missing_ok=True)
+
+
 def _estimator_label(args):
     if not args.ldsc_compat:
         return "pldsc one-step (weights refit in every jackknife deletion)"
@@ -257,6 +279,8 @@ def _load_scores(path, flag):
     if not isinstance(scores, np.ndarray):
         scores.close()
         raise ValueError(f"{flag} must be a single .npy vector, not an archive")
+    if scores.ndim != 1:
+        raise ValueError(f"{flag} {path}: expected a one-dimensional .npy vector")
     return scores
 
 
@@ -318,7 +342,8 @@ def _run(args):
                              f"{reference_build}; pass --include-long-range-ld-grch37 to skip the filter")
         if not args.include_long_range_ld_grch37:
             # Leave out reference rows, so GWAS files matched by ID need no positions.
-            variants_input = allelign.read_variants(args.reference)
+            with _input_errors(args.reference):
+                variants_input = allelign.read_variants(args.reference)
             if len(variants_input) != scores.size:
                 raise ValueError("ld_scores must have one value per reference variant")
             in_region = allelign.in_long_range_ld(variants_input.chrom, variants_input.pos,
@@ -337,17 +362,17 @@ def _run(args):
                 else allelign.normalize_build(args.sumstats_build, name="--sumstats-build"))
     try:
         build_check = allelign.check_build(declared, reference_build)
-    except allelign.BuildMismatchError as exc:
-        if "liftover" not in inspect.signature(allelign.harmonize).parameters:
-            raise
-        raise ValueError(f"{exc} Alternatively, leave out --sumstats-build: allelign {allelign.__version__} "
-                         "detects a file on the other build during alignment, lifts it over and records "
-                         "this in the alignment log.") from None
+    except allelign.BuildMismatchError:
+        hint = ""
+        if "liftover" in inspect.signature(allelign.harmonize).parameters:
+            hint = " Alternatively, omit --sumstats-build when automatic liftover is available."
+        raise ValueError(f"--sumstats-build {declared} differs from the reference build {reference_build}. "
+                         f"Lift the summary statistics to the reference build before fitting.{hint}") from None
     qc_options = {"min_n_ratio": args.min_n_ratio, "min_maf": args.min_maf, "min_info": args.min_info}
     common = dict(m_snps=m_snps, n_blocks=args.n_blocks, n_iter=args.n_iter,
                   constrain_intercept=args.constrain_intercept, drop_ambiguous=not args.allow_ambiguous,
                   chi2_cap=not (args.no_chi2_cap or args.ldsc_compat), ldsc_compat=args.ldsc_compat,
-                  ncores=args.ncores)
+                  ncores=args.ncores, liftover=False if declared is not None and reference_build is not None else None)
     if args.analysis == "h2":
         result = ldsc_h2_sumstats(paths[0], variants_input, scores, read_options=options[0],
                                  qc_options=qc_options, w_ld=w_ld, **common)
@@ -358,12 +383,14 @@ def _run(args):
     n_retained, n_reference = len(result.reference_index), int(np.shape(scores)[0])
     if n_retained < args.min_snps and not args.allow_low_coverage:
         notes = "".join(f". {path}: {note}" for path, qc in zip(paths, result.qc)
-                        if (note := _coverage_note(qc)))
+                        if (qc.get("reference_coverage") or {}).get("reason") != "adequate_coverage"
+                        and (note := _coverage_note(qc)))
+        advice = ("The reference itself has fewer than --min-snps rows."
+                  if n_reference < args.min_snps else "Check identifiers, alleles and genome build.")
         raise ValueError(
             f"only {n_retained:,} of {n_reference:,} reference variants ({n_retained / n_reference:.2%}) "
             f"remain for the regression, fewer than --min-snps {args.min_snps:,}. An LDSC fit on so few "
-            "variants is unreliable. Check identifiers, alleles and genome build, "
-            f"or pass --allow-low-coverage{notes}")
+            f"variants is unreliable. {advice} To report the fit, pass --allow-low-coverage{notes}")
     return _json_safe({
         "pldsc_version": __version__, "allelign_version": allelign.__version__, "analysis": args.analysis,
         "inputs": {"sumstats": paths, "reference": args.reference, "ld_scores": args.ld_scores,
@@ -390,15 +417,9 @@ def _ld_reference(args):
 
 
 def main(argv=None):
-    """Run the CLI and return zero on success or two for invalid inputs."""
+    """Return 0 on success and 2 for errors after parsing. Usage errors raise SystemExit(2)."""
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.analysis in ("h2", "rg") and args.out:
-        try:
-            _check_out(args.out)
-        except ValueError as exc:
-            print(f"pldsc: error: {exc}", file=sys.stderr)
-            return 2
     try:
         if args.analysis == "prepare-scores":
             result = _prepare_scores(args)
@@ -408,12 +429,17 @@ def main(argv=None):
             result = _run(args)
         output = json.dumps(result, indent=2, allow_nan=False) + "\n"
         if args.analysis in ("h2", "rg") and args.out:
-            with open(args.out, "x", encoding="utf-8") as stream:
+            with _new_output(args.out, "w", encoding="utf-8") as stream:
                 stream.write(output)
         else:
             sys.stdout.write(output)
     except (OSError, ValueError) as exc:
-        print(f"pldsc: error: {exc}", file=sys.stderr)
+        message = str(exc)
+        if args.analysis in ("h2", "rg") and any(key in message for key in ("ea=", "oa=", "n_eff=", "n_cases=")):
+            flags = ("--column FIELD=COLUMN or --n-eff" if args.analysis == "h2"
+                     else "--column1/--column2 FIELD=COLUMN or --n-eff1/--n-eff2")
+            message = f"{message.rstrip('. ')}. On the command line use {flags}."
+        print(f"pldsc: error: {message}", file=sys.stderr)
         return 2
     return 0
 

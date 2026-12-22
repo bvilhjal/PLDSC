@@ -1,24 +1,15 @@
 """Bundled LD references: loader invariants and CLI parity."""
 import hashlib
 import json
-import os
-import subprocess
-import sys
 from importlib.resources import files
 
 import allelign
 import numpy as np
 import pytest
+from _pldsc_cli import command as _command
 
 from pldsc import (available_ld_references, ldsc_h2_sumstats,
                    load_ld_reference)
-
-
-def _command(*args):
-    env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
-           "MKL_NUM_THREADS": "1"}
-    return subprocess.run([sys.executable, "-m", "pldsc.cli", *map(str, args)],
-                          text=True, capture_output=True, env=env, check=False)
 
 
 def test_bundled_hm3_eur_loads_with_recorded_counts():
@@ -109,6 +100,9 @@ def test_cli_ld_reference_describes_the_bundle():
     assert out["available"] == ["hm3-eur"]
     assert out["reference"]["name"] == "hm3-eur"
     assert out["reference"]["m_snps"] == 9_997_231
+    ids = out["reference"]["dropped_nonpositive_score_ids"]
+    assert out["reference"]["n_dropped_nonpositive_score"] == len(ids) == 53
+    assert ids[0] == "rs12046770"
     assert out["long_range_ld"]["n_dropped"] > 0
 
 
@@ -193,8 +187,10 @@ def test_cli_records_the_m_convention_and_refuses_a_declared_build_mismatch(bund
     base = ["h2", "--sumstats", path, "--ld-reference", "hm3-eur", "--n-blocks", "8", "--allow-low-coverage"]
     out = json.loads(_command(*base).stdout)
     assert out["m_snps"]["value"] == reference.m_snps and "1.677 times" in out["m_snps"]["convention"]
-    out = json.loads(_command(*base, "--m-snps", reference.m_snps_5_50).stdout)
+    run = _command(*base, "--m-snps", reference.m_snps_5_50, "--sumstats-build", "hg19")
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
     assert out["m_snps"]["convention"].startswith("M_5_50")
-    assert out["build_check"]["reference"] == "GRCh37"
+    assert out["build_check"] == {"declared": "GRCh37", "reference": "GRCh37", "status": "match"}
     run = _command(*base, "--sumstats-build", "hg38")
     assert run.returncode == 2 and "GRCh38" in run.stderr

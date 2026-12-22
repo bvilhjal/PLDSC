@@ -17,7 +17,7 @@ Direction & Outcome \\
 \bottomrule\noalign{}
 \endlastfoot
 D1. Do ancestry-correlated annotations show false enrichment? Does adjusting for the raw loading help? & Two of 96 annotations had loading correlations above 0.10 (Table 7). Testing false enrichment at scale remains open (Section D.21). \\
-D2. Can LD-panel relatedness shift the intercept? & PC-adjusted dimension ratios were 0.80 (EUR), 0.86 (AFR), 0.88 (AMR subset of 262 from CLM, MXL and PUR) and 0.55 (full). Imposed slopes of 0.05 and 0.3 gave absolute shifts of 0.005--0.007 and 0.033--0.044 (Sections D.19--D.20). \\
+D2. Can LD-panel relatedness shift the intercept? & Interleaved SNP halves gave PC-adjusted dimension ratios of 0.80 (EUR), 0.86 (AFR), 0.88 (AMR subset of 262 from CLM, MXL and PUR) and 0.55 (full). At an imposed slope of 0.3, a chr22 GRM denominator shifted the intercept by 0.033--0.044 and a chr22--chr21 denominator by less than 0.001. The effect of relatives in 1000 Genomes remains open (Sections D.19--D.20). \\
 D3. Auditing EUR-panel LD scores on multi-ancestry data & Became Chapters 2--6. \\
 D4. The minimal anchor identifying mate choice or nurture (Appendix C.15) & Not pursued: high prior-art risk (Border 2022, Kong 2018, Young 2018, DONUTS, DGREML). \\
 \end{longtable}
@@ -57,7 +57,7 @@ Claim & Verdict & Closest prior art \\
 Spectral LD-score identity as an organizing device (Appendix C.14) & Partial & \href{https://doi.org/10.1101/211821}{de Vlaming et al. 2017} (GRM-PC view); \href{https://doi.org/10.1016/j.ajhg.2022.03.013}{LDER} (spectral LDSC) \\
 Cov-LDSC, WhiLD, the PC score and \(P_c\) as nested adjustments & Distinct targets & \href{https://doi.org/10.1038/hdy.2011.73}{Mangin et al. 2012} (already GLS-whitened); \href{https://doi.org/10.1214/17-AOAS1052}{MQS} (unified estimators) \\
 LD corrections co-attenuate real ancestry-aligned \(h^2\) & Occupied & \href{https://doi.org/10.1093/genetics/iyaf100}{Huang et al. 2025} (cov-LDSC, GREML, HE); \href{https://doi.org/10.1073/pnas.2525790123}{Sotoudeh et al. 2026} (first moment) \\
-LD in the \(P_c\) metric of a LOCO mixed model & Partial & Mangin 2012 for the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} for GLS regression \\
+LD in the \(P_c\) metric of a LOCO mixed model & Partial & Mangin 2012 for the operator and \href{https://doi.org/10.1016/j.xhgg.2024.100272}{g-LDSC} for feasible GLS within LD blocks \\
 \end{longtable}
 
 We applied Mangin's GLS operator to LD scores with a LOCO covariance. The review also considered \href{https://doi.org/10.1038/s41437-017-0023-4}{Mathew et al.\ 2018} and \href{https://arxiv.org/abs/1901.02936}{Ma and Dicker 2019}. See also \href{https://doi.org/10.1093/genetics/iyaf009}{Bercovich et al.\ 2025} and Section B.8 for multi-ancestry work.

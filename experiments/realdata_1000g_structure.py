@@ -7,8 +7,9 @@ homogeneous -> multi-ancestry gradient? The simulations gave ~50% genome-wide /
 real value on chr22 of 1000 Genomes phase 3 (20130502), for EUR-only (503),
 AFR-only (661), and the full panel (2504).
 
-Mirrors ld_decomposition.py: ordinary LD score ell_ord (sum of r^2), ell_local
-with structure-whitened correlations (P_c-metric with V_c = sigma_g2 K +
+Mirrors ld_decomposition.py: ordinary score ell_ord (sum of squared HWE-scaled
+cross-products x_j'x_k / N, not normalized to squared correlations), ell_local
+with structure-whitened correlations (normalized in the P_c-metric with V_c = sigma_g2 K +
 sigma_e2 I from the LOCO-free GRM; chr22 is the only chromosome here, so the
 GRM is in-chromosome -- stated as a limit), ell_struct = ell_ord - ell_local
 (the split is additive BY CONSTRUCTION; the empirical content is the
@@ -41,7 +42,7 @@ MAF_MIN = 0.05
 THIN_EVERY = 25           # keep every 25th common biallelic SNP (~20k SNPs)
 WINDOW = 50               # +-50 SNP "local" window (no genetic map: SNP-index)
 K_PC = 10
-SG2, SE2 = 0.5, 0.5       # P_c metric shape; results are insensitive (checked)
+SG2, SE2 = 0.5, 0.5       # P_c metric shape; the split depends on it (benchmark B4)
 
 
 def load_panel(path):

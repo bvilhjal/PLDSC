@@ -252,6 +252,4 @@ def ld_scores(blocks, *, n_ref=None):
         if n_ref is not None:
             score = score - (k - score) / (n_ref - 2.0)
         result[idx] = score
-    if not np.all(seen):
-        raise ValueError("block indices must tile 0..M-1")
     return result

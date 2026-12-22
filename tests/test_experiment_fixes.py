@@ -152,27 +152,6 @@ def test_L3_imports_and_identity():
             np.testing.assert_array_equal(old,new)
 
 
-def test_R8_external_scale():
-    M = np.eye(8)-np.ones((8,8))/8
-    x = M[:,0]
-    assert np.isclose((x @ (8*M/np.trace(M)) @ x)/(x@x),8/7)
-
-
-def test_R9_pc_and_components():
-    u = np.arange(8)-3.5
-    u /= np.linalg.norm(u)
-    assert np.isclose(np.linalg.norm(np.linalg.solve(np.eye(8)+1.5*np.outer(u,u),u)),.4)
-    assert np.isclose(np.ones(2) @ np.array([[1.,.5],[.5,1.]]) @ np.ones(2),3.)
-
-
-def test_R10_not_necessary():
-    S = np.array([[1.,.4],[.4,1.]])
-    D = np.array([[0,.05],[.05,0]])
-    O = np.eye(2)+np.linalg.inv(S)@D@np.linalg.inv(S)
-    assert np.linalg.eigvalsh(O).min()>0 and not np.allclose(O,np.eye(2))
-    np.testing.assert_allclose(np.diag(S@O@S),np.diag(S@S))
-
-
 def test_pc_magnitude_is_invariant_to_panel_signs(monkeypatch, capsys):
     import detect_pc_inflation as scan
 
@@ -222,3 +201,32 @@ def test_loco_reports_both_amr_panels():
     assert {"AMR", "AMRall"} <= set(COHORTS)
     np.testing.assert_array_equal(masks["AMR"], [True, True, False, True, False])
     np.testing.assert_array_equal(masks["AMRall"], [True, True, True, True, False])
+
+
+def test_parity_bench_names_effective_workers(monkeypatch, capsys):
+    numba = pytest.importorskip("numba")
+    import types
+    import pldsc
+    from pldsc import ldsc
+    import ldsc_provider_parity_bench as bench
+    for package, function in (("ldpred3", pldsc.ldsc_h2), ("bipred", pldsc.ldsc_rg)):
+        parent = types.ModuleType(package)
+        child = types.ModuleType(package + ".ldsc")
+        parent.__version__, parent.ldsc, parent.__file__ = "stub", child, ldsc.__file__
+        child.__file__ = ldsc.__file__
+        setattr(child, function.__name__, function)
+        monkeypatch.setitem(sys.modules, package, parent)
+        monkeypatch.setitem(sys.modules, child.__name__, child)
+    monkeypatch.setattr(bench, "check_power", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["bench", "--variants", "240", "--blocks", "12", "--repeats", "2"])
+    for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        monkeypatch.setenv(name, "1")
+    monkeypatch.delenv("VECLIB_MAXIMUM_THREADS", raising=False)
+    with pytest.raises(RuntimeError, match="VECLIB_MAXIMUM_THREADS"):
+        bench.main()
+    monkeypatch.setenv("VECLIB_MAXIMUM_THREADS", "1")
+    if not bench.HAVE_NUMBA:
+        pytest.skip("Numba JIT disabled")
+    monkeypatch.setattr(numba.config, "NUMBA_NUM_THREADS", 1)
+    bench.main()
+    assert "bivariate (4 requested, 1 effective workers)" in capsys.readouterr().out

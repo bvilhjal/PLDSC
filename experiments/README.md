@@ -77,6 +77,13 @@ subset (CLM, MXL and PUR) appears as `AMR`. The `AMRall` row also
 includes PEL. The same filters give different SNP sets in the two
 panels. The source releases for chromosomes 10 and 21 remain unknown.
 
-For the overhead of the LDpred3 and bipred wrappers over pldsc's regression,
-and a check that they pass its results through unchanged, see [ldsc_provider_parity_bench.py](ldsc_provider_parity_bench.py)
-and the [LDSC guide](../docs/LDSC.md#interpretation-and-performance).
+`ldpred3.ldsc_h2` and `bipred.ldsc_rg` call pldsc.
+[ldsc_provider_parity_bench.py](ldsc_provider_parity_bench.py) times these
+wrappers against direct calls and checks that they return pldsc's results
+unchanged. It is for maintainers: install the sibling `ldpred3` and `bipred`
+packages and Numba first. On macOS it requires AC power with Low Power Mode off.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python experiments/ldsc_provider_parity_bench.py
+```

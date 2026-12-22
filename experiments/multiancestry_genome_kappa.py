@@ -82,6 +82,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -238,9 +239,15 @@ def config(data_sha, chrom):
 
 
 def save(path, cfg, **arrays):
-    tmp = path[:-4] + ".tmp.npz"
-    np.savez(tmp, config=np.array(cfg), **arrays)
-    os.replace(tmp, path)
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(path), suffix=".tmp.npz", delete=False) as fh:
+        tmp = fh.name
+    try:
+        np.savez(tmp, config=np.array(cfg), **arrays)
+        os.chmod(tmp, 0o644)        # temporary files start owner-only
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def cached(path, cfg):

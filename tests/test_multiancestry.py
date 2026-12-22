@@ -107,6 +107,12 @@ class CrossAncestryScoreTests(unittest.TestCase):
             cross_ancestry_ld_scores([self.X1, self.X2], self.pos,
                                      effect_scales=[np.ones(self.m), -np.ones(self.m)])
 
+    def test_each_panel_uses_its_own_pair_df(self):
+        got = cross_ancestry_ld_scores([self.X1, self.X2], self.pos, pair_df=[7, 19])
+        for a, (X, d) in enumerate([(self.X1, 7), (self.X2, 19)]):
+            np.testing.assert_allclose(got.scores[a, a], local_ld_scores(X, self.pos, pair_df=d),
+                                       atol=1e-12)
+
     def test_input_validation(self):
         with self.assertRaises(ValueError):
             cross_ancestry_ld_scores([self.X1, self.X2[:, :-1]], self.pos)
@@ -236,7 +242,7 @@ class ReferenceBiasTests(unittest.TestCase):
         n = np.where(np.arange(50) < 25, 1.0, 3.0)
         b = single_reference_bias(L, R, sample_sizes=n)
         x, y = R * n / n.mean(), L * n / n.mean()
-        self.assertAlmostEqual(b.kappa, np.polyfit(x, y, 1)[0])
+        np.testing.assert_allclose([b.kappa, b.offset], np.polyfit(x, y, 1))
 
     def test_dataclass_passthrough(self):
         s = CrossAncestryScores(np.ones((1, 1, 3)), np.ones((1, 3), bool),

@@ -70,6 +70,13 @@ def test_munged_reader_requires_match_keys_and_a_clear_effective_size(tmp_path):
     assert ss.parse_log["n_eff_source"] == "column:neff"
 
 
+def test_munged_reader_respects_indexed_column_overrides(tmp_path):
+    path = tmp_path / "duplicate.tsv"
+    path.write_text("SNP A1 A2 Z NEFF NEFF\nrs0 A C 2 1000 2000\n")
+    assert read_ldsc_munged(path, n_eff="5").n_eff.tolist() == [2000.]
+    assert _read(path, {"n_eff": "4"}).n_eff.tolist() == [1000.]
+
+
 def _empty_fit_inputs(tmp_path, m=40):
     """A reference of m variants and LD scores for it."""
     import numpy as np
@@ -221,3 +228,93 @@ def test_prefilter_preserves_original_status_indices(tmp_path):
     assert fit.qc[0]["n_input"] == 40 and fit.qc[0]["n_drop_nonfinite"] == 2
     assert fit.qc[0]["n_drop_nonpositive_n"] == 1
     np.testing.assert_array_equal(fit.reference_index, np.arange(4, 40))
+
+
+@pytest.mark.parametrize("bivariate", [False, True], ids=["h2", "rg"])
+def test_signed_z_qc_status_uses_original_row_order(tmp_path, bivariate):
+    import numpy as np
+    from allelign import status
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    bim, ell, ids, _ = _empty_fit_inputs(tmp_path)
+    ordinary, signed = tmp_path / "beta.tsv", tmp_path / "signed.tsv"
+    z = np.where(np.arange(ell.size) % 2, -1, 1) * np.sqrt(1 + .2 * ell)
+    n = np.full(len(z), 20000.)
+    z[0], n[2], n[4] = np.nan, np.nan, 0
+    rows = [f"{snp} A C {size} {value}" for snp, size, value in zip(ids, n, z)]
+    signed.write_text("SNP A1 A2 N Z\n" + "\n".join(rows) + "\n")
+    ordinary.write_text("SNP A1 A2 N BETA SE\n" + "".join(row + " 1\n" for row in rows))
+    for path in (ordinary, signed):
+        codes = status.new_status(len(ids))
+        opts = {"status": codes}
+        if bivariate:
+            fit = ldsc_rg_sumstats(ordinary, path, bim, ell, m_snps=2000, n_blocks=4, qc_options2=opts)
+        else:
+            fit = ldsc_h2_sumstats(path, bim, ell, m_snps=2000, n_blocks=4, qc_options=opts)
+        assert codes[[0, 2, 4]].tolist() == [status.NONFINITE, status.NONFINITE, status.NONPOSITIVE_N]
+        assert np.count_nonzero(codes) == 3
+        np.testing.assert_array_equal(fit.reference_index, np.flatnonzero(codes == 0))
+        assert fit.qc[-1]["n_input"] == len(ids)
+        assert fit.qc[-1]["n_drop_nonfinite"] == 3
+        assert fit.qc[-1]["n_drop_nonpositive_n"] == 1
+    assert len(read_ldsc_munged(signed)) == len(ids) - 3
+
+
+@pytest.mark.parametrize("effect,values", [("Z", "2"), ("BETA SE", "2 1")])
+def test_empty_fit_labels_nonpositive_n_as_subset(tmp_path, effect, values):
+    from pldsc import ldsc_h2_sumstats
+    bim, ell, *_ = _empty_fit_inputs(tmp_path)
+    path = tmp_path / "zero-n.tsv"
+    path.write_text(f"SNP A1 A2 N {effect}\nrs0 A C 0 {values}\n")
+    with pytest.raises(ValueError, match=r"nonfinite=1 \(including nonpositive_n=1\)"):
+        ldsc_h2_sumstats(path, bim, ell, m_snps=40, n_blocks=4)
+
+
+def test_compat_sumstats_subset_weight_scores_in_reference_order(tmp_path):
+    import numpy as np
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    from pldsc.ldsc_compat import ldsc_h2_compat, ldsc_rg_compat
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path, 120)
+    a = _read(_gwas(tmp_path / "trait.tsv", ids, pos), None)
+    b = a.subset(np.ones(len(a), dtype=bool))
+    rng = np.random.default_rng(42)
+    z1 = rng.normal(size=len(ids)) * np.sqrt(1 + .8 * ell)
+    z2 = .8 * z1 + rng.normal(size=len(ids))
+    a.beta, a.se = z1, np.ones(len(ids))
+    b.beta, b.se = z2, np.ones(len(ids))
+    weights = rng.uniform(1, 15, len(ids))
+    keep = np.arange(1, len(ids))
+    both = {"m_snps": 24000, "n_blocks": 8}
+    for actual, expected in (
+        (ldsc_h2_sumstats(a.subset(keep), bim, ell, w_ld=weights, ldsc_compat=True, **both),
+         ldsc_h2_compat(z1[keep] ** 2, ell[keep], a.n_eff[keep], w_ld=weights[keep], **both)),
+        (ldsc_rg_sumstats(a, b.subset(keep), bim, ell, w_ld=weights, ldsc_compat=True, **both),
+         ldsc_rg_compat(z1[keep], z2[keep], ell[keep], a.n_eff[keep], b.n_eff[keep],
+                        w_ld=weights[keep], **both)),
+    ):
+        np.testing.assert_array_equal(actual.reference_index, keep)
+        for field in ("h2", "h2_se"):
+            np.testing.assert_allclose(getattr(actual.estimate, field), getattr(expected, field), rtol=1e-12)
+        if hasattr(expected, "gcov"):
+            assert actual.estimate.gcov == pytest.approx(expected.gcov, rel=1e-12)
+
+
+def test_rg_drops_rows_over_the_chi_square_cap_in_either_trait(tmp_path):
+    import numpy as np
+    from pldsc import ldsc_rg_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    one = _read(_gwas(tmp_path / "one.tsv", ids, pos), None)
+    two = _read(_gwas(tmp_path / "two.tsv", ids, pos), None)
+    one.beta[0] = two.beta[1] = 100 * one.se[0]
+    fit = ldsc_rg_sumstats(one, two, bim, ell, m_snps=40, n_blocks=4)
+    assert fit.n_common == len(ids) and fit.n_chi2_dropped == 2
+    np.testing.assert_array_equal(fit.reference_index, np.arange(2, len(ids)))
+
+
+def test_sumstats_rejects_recurring_reference_chromosomes(tmp_path):
+    from pldsc import ldsc_h2_sumstats
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
+    path = _gwas(tmp_path / "one.tsv", ids, pos)
+    bim.write_text("".join(f"{2 if i == 1 else 1} {snp} 0 {p} A C\n"
+                           for i, (snp, p) in enumerate(zip(ids, pos))))
+    with pytest.raises(ValueError, match="chromosomes must form contiguous blocks"):
+        ldsc_h2_sumstats(path, bim, ell, m_snps=40, n_blocks=4)

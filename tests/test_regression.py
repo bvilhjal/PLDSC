@@ -63,10 +63,26 @@ class LdScoreRegressionTests(unittest.TestCase):
 
     def test_requires_an_integer_and_at_least_two_blocks(self):
         x = np.arange(10.)
-        for count in (1, 0, -1, True, 2.9, np.inf):
+        for count in (1, 0, -1, True, 2.9, np.inf, np.timedelta64(5, "ns")):
             with self.assertRaisesRegex(ValueError, "n_blocks"):
                 ld_score_regression(x, x, n_blocks=count)
         self.assertEqual(ld_score_regression(x, x, n_blocks=11).n_blocks, x.size)
+
+    def test_two_step_requires_boolean_scalar(self):
+        x = np.arange(10.)
+        for bad in ("False", np.nan, 1, [False], np.array(False), np.ma.masked):
+            with self.assertRaisesRegex(ValueError, "two_step"):
+                ld_score_regression(x, x, two_step=bad)
+        self.assertEqual(ld_score_regression(x, x, two_step=np.bool_(True)).weighting, "two-step")
+
+    def test_rejects_nonreal_inputs(self):
+        x = np.arange(10.)
+        for dtype in ("datetime64[D]", "timedelta64[ns]", complex):
+            wrapped = x.astype(object)
+            wrapped[0] = np.array(2, dtype=dtype)
+            for values in (x.astype(dtype), wrapped):
+                with self.assertRaisesRegex(ValueError, "ldscore"):
+                    ld_score_regression(x, values)
 
     def test_rejects_bad_input(self):
         with self.assertRaisesRegex(ValueError, "equal length"):

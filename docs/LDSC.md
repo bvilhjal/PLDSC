@@ -69,27 +69,10 @@ other ancestries or GRCh38, supply matched scores, as below.
 
 ## Command-line walkthrough
 
-Create synthetic files in a new directory:
-
-```bash
-python examples/ordinary_ldsc.py --out-dir demo-data
-```
-
-It contains `trait1.tsv.gz`, `trait2.tsv.gz`, `reference.bim` and
-`reference.ldscores.npy`, whose scores were summed over 4000 variants, so
-`M = 4000`. Fit h² and r_g:
-
-```bash
-pldsc h2 --sumstats demo-data/trait1.tsv.gz \
-  --reference demo-data/reference.bim \
-  --ld-scores demo-data/reference.ldscores.npy --m-snps 4000 \
-  --n-blocks 40 --allow-low-coverage --out demo-data/h2.json
-
-pldsc rg --sumstats1 demo-data/trait1.tsv.gz --sumstats2 demo-data/trait2.tsv.gz \
-  --reference demo-data/reference.bim \
-  --ld-scores demo-data/reference.ldscores.npy --m-snps 4000 \
-  --n-blocks 40 --ncores 2 --allow-low-coverage --out demo-data/rg.json
-```
+Run the [README quickstart](../README.md#install-and-run) to create the
+synthetic files and fit both models. `demo-data` then holds `trait1.tsv.gz`,
+`trait2.tsv.gz`, `reference.bim` and `reference.ldscores.npy`. The scores were
+summed over 4000 variants, so the commands pass `--m-snps 4000`.
 
 The output JSON records the estimates (for r_g also `gcov_se` and both
 marginal `h2_se`), versions, inputs, settings, QC and alignment logs, variant
@@ -123,11 +106,20 @@ and variant set; PLDSC cannot check this.
 Check the genome builds before fitting. Declare the GWAS build with
 `--sumstats-build` (e.g. `GRCh38`, `hg19`) and an explicit reference's
 build with `--reference-build`. The CLI rejects a declared mismatch.
+Declaring `--sumstats-build` alongside `--reference-build` (or a bundled
+`--ld-reference`, whose build is known) also turns automatic liftover off,
+so alignment uses the coordinates you declared.
+
 When builds are undeclared, allelign 0.3+ can retry alignment across
 builds if fewer than half the reference variants match and the coordinates
 suggest a mismatch. This can download a UCSC chain file. Check each
 trait's alignment log for `liftover` and the match counts before and
 after conversion.
+
+UCSC replaced `hg19ToHg38.over.chain.gz` on 2026-12-15, breaking the checksum
+pinned in `allelign` 0.3.5 and earlier. With an empty chain cache, liftover
+fails in both directions, so lift cross-build files beforehand until
+`allelign` updates its pin.
 
 For a meta-analysis combining ancestries, the matched LD score incorporates
 study weights, relative heritabilities and cross-ancestry effect correlations.
@@ -226,7 +218,9 @@ models on synthetic files and explains how to substitute real paths and `M`.
 The Python wrappers have no equivalent of `--sumstats-build`. Check the
 builds yourself. As in the CLI, allelign 0.3+ can automatically lift GWAS
 coordinates to the reference build. It records a successful conversion
-under `liftover` in the trait's `alignment` log.
+under `liftover` in the trait's `alignment` log. The
+[chain checksum problem](#use-your-own-files) applies here too, and the
+wrappers have no minimum-coverage check, so read the match counts.
 
 Here `reference.bim` is sorted, `reference.ldscores.npy` holds one score
 per row in the same order, and the GWAS files use the reference build.
@@ -483,13 +477,5 @@ partitioned h².
 NumPy fallback and the compat mode are serial. Each univariate worker uses
 one float64 weight per regression variant as scratch space. Compilation and
 cache setup slow the first call. `ldpred3.ldsc_h2` and `bipred.ldsc_rg` call
-pldsc; when both are installed, a paired warm timing driver measures their
-wrapper overhead and checks that they return pldsc's results unchanged. The
-driver is maintainer-only: it imports `ldpred3` and `bipred`, which the
-install above does not provide, so install those siblings first. On
-macOS it requires AC power and Low Power Mode off:
-
-```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  python experiments/ldsc_provider_parity_bench.py
-```
+pldsc; the [experiment index](../experiments/README.md#other-investigations)
+describes how to time those wrappers.

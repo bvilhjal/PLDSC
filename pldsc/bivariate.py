@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _pinned_threads
-from ._common import _as_n_vector, _finite_control, _integer_at_least, reject_masked
+from ._common import _as_float_array, _as_n_vector, _finite_control, _integer_at_least, _require_bool
 from .ldsc import _identified_deletions, _jackknife_bounds, _varies, _weights, _wls
 from ._ldsc_kernels import _jackknife_fits, _jackknife_fits_par
 
@@ -41,11 +41,7 @@ def _fit_slope(y, x, ell_w, n_iter, constrain, min_norm=True):
 
 def _as_finite_vector(value, name):
     """Return a nonempty, one-dimensional finite float array."""
-    reject_masked(name, value)
-    try:
-        value = np.asarray(value, dtype=float)
-    except (TypeError, ValueError):
-        raise ValueError(f"{name} must be a one-dimensional numeric array") from None
+    value = _as_float_array(name, value)
     if value.ndim != 1:
         raise ValueError(f"{name} must be one-dimensional")
     if value.size == 0:
@@ -75,8 +71,9 @@ def _z_from_standardized(beta_std, n_eff, name):
 
 
 def _as_finite_scalar(value, name, *, positive=False):
-    """Return a finite float, rejecting booleans and arrays.
+    """Return a finite float, rejecting booleans and non-scalar arrays.
 
+    Zero-dimensional arrays are accepted as scalars.
     ``positive=True`` also requires a value above zero.
     """
     value = _finite_control(name, value)
@@ -150,8 +147,8 @@ def ldsc_rg(beta_hat1, beta_hat2, ld_scores, n_eff1, n_eff2, *, m_snps=None,
     It requires ``m_snps`` and ``n_iter=2``, ignores ``ncores`` and does not take
     ``ld_block_ids``.
     """
-    reject_masked("ldsc_compat", ldsc_compat)
-    reject_masked("_input_is_z", _input_is_z)
+    _require_bool("ldsc_compat", ldsc_compat)
+    _require_bool("_input_is_z", _input_is_z)
     b1 = _as_finite_vector(beta_hat1, "beta_hat1")
     b2 = _as_finite_vector(beta_hat2, "beta_hat2")
     ell = _as_finite_vector(ld_scores, "ld_scores")

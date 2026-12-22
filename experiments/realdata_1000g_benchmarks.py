@@ -40,7 +40,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from pldsc.genome import pc_whitener, unit_columns  # noqa: E402
+from pldsc.genome import pc_whitener, spectral_full_scores, unit_columns  # noqa: E402
 from pldsc.genome import pc_operator as pcov  # noqa: E402,F401 - precision for direct checks
 
 SCRATCH = os.path.join(HERE, "..", ".scratch_1000g")
@@ -83,36 +83,38 @@ def parse_and_cache(chrom):
     with source.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1 << 20), b""):
             digest.update(chunk)
-    identity = f"sha256={digest.hexdigest()} {settings}"
-    if complete and previous == identity:
-        return
-    os.makedirs(CACHE, exist_ok=True)
-    t0 = time.time()
-    thin_every = THIN[chrom]
-    kept_lines, pos = [], []
-    with gzip.open(vcf_path(chrom), "rt") as f:
-        samples = None
-        n_seen = 0
-        for line in f:
-            if line.startswith("##"):
-                continue
-            if line.startswith("#"):
-                samples = line.rstrip("\n").split("\t")[9:]
-                continue
-            tab = line.find("\t")
-            p1 = line.find("\t", tab + 1)
-            p2 = line.find("\t", p1 + 1)
-            p3 = line.find("\t", p2 + 1)
-            p4 = line.find("\t", p3 + 1)
-            ref = line[p2 + 1:p3]
-            alt = line[p3 + 1:p4]
-            if len(ref) != 1 or len(alt) != 1 or alt == ".":
-                continue
-            n_seen += 1
-            if n_seen % thin_every:
-                continue
-            kept_lines.append(line)
-            pos.append(int(line[tab + 1:p1]))
+        identity = f"sha256={digest.hexdigest()} {settings}"
+        if complete and previous == identity:
+            return
+        os.makedirs(CACHE, exist_ok=True)
+        t0 = time.time()
+        thin_every = THIN[chrom]
+        kept_lines, pos = [], []
+        # Parse the hashed stream: the path may be replaced meanwhile.
+        stream.seek(0)
+        with gzip.open(stream, "rt") as f:
+            samples = None
+            n_seen = 0
+            for line in f:
+                if line.startswith("##"):
+                    continue
+                if line.startswith("#"):
+                    samples = line.rstrip("\n").split("\t")[9:]
+                    continue
+                tab = line.find("\t")
+                p1 = line.find("\t", tab + 1)
+                p2 = line.find("\t", p1 + 1)
+                p3 = line.find("\t", p2 + 1)
+                p4 = line.find("\t", p3 + 1)
+                ref = line[p2 + 1:p3]
+                alt = line[p3 + 1:p4]
+                if len(ref) != 1 or len(alt) != 1 or alt == ".":
+                    continue
+                n_seen += 1
+                if n_seen % thin_every:
+                    continue
+                kept_lines.append(line)
+                pos.append(int(line[tab + 1:p1]))
     n, m = len(samples), len(kept_lines)
     G = np.empty((n, m), dtype=np.float32)
     for j, line in enumerate(kept_lines):
@@ -186,6 +188,9 @@ def ld_scores(X, pos, windows_kb=(), block=1000):
     out = {"full": np.zeros(M), "n_excluded": int(dead.sum())}
     for w in windows_kb:
         out[w] = np.zeros(M)
+    if not windows_kb and M > X.shape[0]:
+        out["full"] = spectral_full_scores(Xn)   # sample Gram, the smaller axis
+        return out
     for lo in range(0, M, block):
         hi = min(M, lo + block)
         R2 = (Xn[:, lo:hi].T @ Xn) ** 2

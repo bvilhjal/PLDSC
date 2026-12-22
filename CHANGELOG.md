@@ -7,6 +7,39 @@ version 1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- CI checks out allelign at `6db441b` (0.3.5). The `core-floor` job runs the
+  full test suite and a smoke check of the installed command.
+- Declaring `--sumstats-build` with a matching `--reference-build` or bundled
+  `--ld-reference` disables automatic liftover.
+
+### Fixed
+
+- `ldsc_chi2_keep` validates shapes and requires positive, finite,
+  non-Boolean `n_eff`.
+- The CLI requires one-dimensional score arrays, reports a truncated `.gz`
+  input with exit status 2, publishes outputs atomically without overwriting
+  and adds the command-line flag to error messages.
+- The signed-Z reader keeps QC status aligned with its rows and honours
+  explicit column overrides. `kappa_heatmap` handles `NaN` cells.
+- Correct the cutoff for covariate-explained residuals in small panels and
+  accept a `rho` diagonal within rounding of one. Tighten Boolean, scalar and
+  time-dtype validation, cancellation in balanced marginals and the
+  compatibility working variances.
+- The 1000 Genomes scripts convert maps atomically and hash each VCF in the
+  same pass that reads it. The `q_model` rank check covers five-column designs.
+- Report: D.19–D.20 are reframed as sensitivity to an imposed denominator,
+  Chapter 11 clarifies the effect-scale condition for IVW and the SD ratio,
+  and D.30 notes the difference from GEMMA 0.98.5.
+
+### Removed
+
+- Retired the unused July 2026 workflow script
+  `workflows/scripts/pldsc-prior-art-sweep.js`.
+- Untracked generated PNG caches under `report/talk/` and three uncited figure
+  PNGs under `report/figures/` (`asthma_prediction.png` remains for the README).
+
 ## [0.1.9] - 2026-12-20
 
 ### Fixed

@@ -1,4 +1,6 @@
 PLDSC report reproduction, 2026-11-19
+Older paths below exist at commit 90b9eed. In the current report, methods.md Table 11 is Chapter 12 Table 11,
+MULTI_ANCESTRY.md Table 3 is Appendix B Table B.3 and experiments/RESULTS.md is Appendix D.
 
 Analysis baseline f47cf8031d527834d7c6243bed6a50c861cd51c2.
 Python 3.14.6, NumPy 2.4.6, allelign 0.3.1, PLDSC 0.1.1, Matplotlib 3.11.1.

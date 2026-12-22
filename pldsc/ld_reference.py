@@ -26,8 +26,7 @@ from importlib.resources import files
 
 import allelign
 import numpy as np
-
-from ._common import reject_masked
+from allelign._common import validate_boolean
 
 #: Bundled references by name, as (scores bundle, provenance) file names.
 _REFERENCES = {"hm3-eur": ("hm3_eur.npz", "hm3_eur.json")}
@@ -58,10 +57,6 @@ def available_ld_references():
     return sorted(_REFERENCES)
 
 
-def _strings(values):
-    return np.asarray(values).astype(str)
-
-
 def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_apoe=False):
     """Load a bundled LD reference by name (see :func:`available_ld_references`).
 
@@ -80,8 +75,7 @@ def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_ap
     counts are unchanged. ``include_long_range_ld=True`` keeps them.
     ``include_apoe=True`` adds the APOE region to the regions left out.
     """
-    reject_masked("include_long_range_ld", include_long_range_ld)
-    reject_masked("include_apoe", include_apoe)
+    validate_boolean(include_long_range_ld=include_long_range_ld, include_apoe=include_apoe)
     if include_long_range_ld and include_apoe:
         raise ValueError("include_apoe has no effect when long-range LD regions are kept")
     if name not in _REFERENCES:
@@ -105,9 +99,9 @@ def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_ap
     if not np.all(np.isfinite(scores)) or np.any(scores <= 0):
         raise ValueError(f"{bundle_name}: scores must be finite and positive")
     variants = allelign.Variants(
-        chrom=_strings(arrays["chrom"]), id=_strings(arrays["id"]),
+        chrom=arrays["chrom"].astype(str), id=arrays["id"].astype(str),
         pos=np.asarray(arrays["pos"], dtype=np.int64),
-        a1=_strings(arrays["a1"]), a2=_strings(arrays["a2"]))
+        a1=arrays["a1"].astype(str), a2=arrays["a2"].astype(str))
     maf = np.asarray(arrays["maf"], dtype=np.float64)
     long_range_ld = None
     if not include_long_range_ld:
