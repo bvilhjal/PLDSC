@@ -68,9 +68,9 @@ For real data, check four things before interpreting an estimate:
   undeclared, allelign 0.3 or later can retry alignment after lifting
   coordinates to the reference build. Check the alignment log for
   `liftover` and the match counts. UCSC replaced its hg19-to-hg38 chain on
-  2026-12-15, so with `allelign` 0.3.5 or earlier and no cached chain,
-  liftover fails in both directions. Until `allelign` updates its pin, lift
-  such files to the reference build beforehand.
+  2026-12-15, so without a cached chain liftover needs `allelign` 0.3.6 or
+  later, from GitHub until PyPI has it. With an older version, lift such files
+  to the reference build beforehand.
 - Check the sample-size source in the QC log, especially for case-control
   traits. PLDSC reads signed Z files, including ldsc `munge_sumstats` output,
   and converts COVID-HGI `all_inv_var_meta_effective` to balanced N. Refit

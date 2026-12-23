@@ -116,10 +116,10 @@ suggest a mismatch. This can download a UCSC chain file. Check each
 trait's alignment log for `liftover` and the match counts before and
 after conversion.
 
-UCSC replaced `hg19ToHg38.over.chain.gz` on 2026-12-15, breaking the checksum
-pinned in `allelign` 0.3.5 and earlier. With an empty chain cache, liftover
-fails in both directions, so lift cross-build files beforehand until
-`allelign` updates its pin.
+UCSC replaced `hg19ToHg38.over.chain.gz` on 2026-12-15, and `allelign` 0.3.5
+and earlier reject the new file. With an empty chain cache, liftover then
+fails in both directions. Install `allelign` 0.3.6 or later, from GitHub until
+PyPI has it, or lift cross-build files beforehand.
 
 For a meta-analysis combining ancestries, the matched LD score incorporates
 study weights, relative heritabilities and cross-ancestry effect correlations.

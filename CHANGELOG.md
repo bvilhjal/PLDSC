@@ -9,7 +9,8 @@ version 1.0.
 
 ### Changed
 
-- CI checks out allelign at `6db441b` (0.3.5). The `core-floor` job runs the
+- CI checks out allelign at `39a76b0` (0.3.6), which accepts UCSC's new
+  hg19-to-hg38 chain, so liftover works without a cached copy. The `core-floor` job runs the
   full test suite and a smoke check of the installed command.
 - Declaring `--sumstats-build` with a matching `--reference-build` or bundled
   `--ld-reference` disables automatic liftover.
