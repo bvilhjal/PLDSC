@@ -7,6 +7,8 @@ version 1.0.
 
 ## [Unreleased]
 
+## [0.1.10] - 2027-01-01
+
 ### Changed
 
 - CI checks out allelign at `9a44000` (0.3.8), which accepts UCSC's new
