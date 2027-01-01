@@ -30,7 +30,7 @@ from typing import Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._common import _as_float_array, _as_sample_sizes, _integer_at_least, reject_masked
+from ._common import _as_float_array, _as_sample_sizes, _integer_at_least, _require_bool, reject_masked
 from .ld import (_as_genotype_matrix, _center_columns, _check_positions,
                  _design_matrix, _project, _residualize_in_place, _window_bounds)
 
@@ -189,7 +189,7 @@ def cross_ancestry_ld_scores(
         covariates = [None] * A
     if len(covariates) != A:
         raise ValueError("covariates must have one entry per panel")
-    reject_masked("finite_sample_correction", finite_sample_correction)
+    _require_bool("finite_sample_correction", finite_sample_correction)
     reject_masked("pair_df", pair_df)
     if pair_df is not None:
         if len(pair_df) != A:

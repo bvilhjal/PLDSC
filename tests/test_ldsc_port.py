@@ -38,6 +38,15 @@ def _assert_results_close(a, b):
             np.testing.assert_allclose(v, other, rtol=2e-9, atol=2e-10, equal_nan=True)
 
 
+def test_shared_workqueue_lock():
+    import threading
+    from pldsc import _numba
+
+    assert isinstance(getattr(_numba, "WORKQUEUE_LOCK", None), type(threading.Lock()))
+    if _numba.HAVE_NUMBA:
+        assert _numba.WORKQUEUE_LOCK is _numba._launch_lock
+
+
 def test_dense_and_lowrank_scores_and_reference_correction():
     rng = np.random.default_rng(91)
     u = rng.normal(size=(30, 4)) * 0.09
@@ -83,6 +92,16 @@ def test_known_line_univariate_and_varying_n():
     assert r.h2 == pytest.approx(0.35, abs=1e-12)
     assert r.intercept == pytest.approx(1.2, abs=1e-12)
     assert r.h2_se < 1e-12
+
+
+@pytest.mark.parametrize("scale", [.5, 1.])
+def test_h2_interval_and_undefined_ratio(scale):
+    ell = np.arange(1., 9.)
+    y = scale * np.array([.25, 1., .5, 1., 1., 1.25, 1., 2.])
+    fit = ldsc_h2(y, ell, 10000, m_snps=10000, n_blocks=4)
+    assert fit.h2_se > 0.
+    assert fit.h2_ci == (fit.h2 - 1.96 * fit.h2_se, fit.h2 + 1.96 * fit.h2_se)
+    assert fit.mean_chisq == scale and np.isnan(fit.ratio)
 
 
 def test_univariate_jackknife_parallel_and_numpy_agree(monkeypatch):
@@ -189,6 +208,45 @@ def test_bivariate_against_recorded_bipred(intercept, expected):
                   constrain_intercept=intercept)
     np.testing.assert_allclose((r.rg, r.rg_se, r.gcov, r.gcov_intercept,
                                 r.gcov_intercept_se), expected, rtol=2e-9, atol=2e-10)
+
+
+def test_cross_weights_floor_both_deflated_marginals():
+    # Exact marginal lines straddle one. The cross response is nonlinear,
+    # so lowering either floor changes the weighted projection.
+    ell = np.arange(1., 9.)
+    mu1, mu2 = .2 + .15 * ell, .4 + .1 * ell
+    z1 = np.sqrt(mu1)
+    z2 = np.sqrt(mu2) * [1, -1, 1, 1, -1, 1, -1, 1]
+    X = np.column_stack((ell, np.ones_like(ell)))
+    cross = np.zeros_like(ell)
+    for _ in range(3):
+        variance = np.maximum(1., mu1) * np.maximum(1., mu2) + cross**2
+        root = 1. / np.sqrt(ell * variance)
+        beta = np.linalg.lstsq(root[:, None] * X, root * z1 * z2, rcond=None)[0]
+        cross = X @ beta
+    fit = ldsc_rg_z(z1, z2, ell, 10000, 10000, m_snps=10000, n_blocks=4)
+    np.testing.assert_allclose([fit.gcov, fit.gcov_intercept], beta, rtol=0, atol=1e-14)
+    assert fit.rg == pytest.approx(beta[0] / np.sqrt(.15 * .1), abs=1e-14)
+
+
+@pytest.mark.parametrize("compat", [False, True])
+def test_large_m_keeps_self_correlation_and_deletions(compat):
+    ell = np.tile([1., 2., 3., 5.], 4)
+    z = np.sqrt(1. + .25 * ell)
+    kw = dict(n_blocks=4, ldsc_compat=compat)
+    with np.errstate(over="raise"):
+        fit = ldsc_rg_z(z, z, ell, 1e4, 1e4, m_snps=1e165, **kw)
+        marginal = ldsc_h2(z*z, ell, 1e4, m_snps=1e165, **kw)
+    assert fit.rg == pytest.approx(1., abs=1e-14)
+    assert fit.rg_se == pytest.approx(0., abs=1e-14)
+    np.testing.assert_allclose([*fit.h2, fit.gcov, marginal.h2], 2.5e160, rtol=1e-14)
+    # A nonzero SE distinguishes correct ratios from all-zero deletions.
+    z2 = z.copy()
+    z2[:3] *= -1
+    small = ldsc_rg_z(z, z2, ell, 1e4, 1e4, m_snps=1e145, **kw)
+    large = ldsc_rg_z(z, z2, ell, 1e4, 1e4, m_snps=1e165, **kw)
+    assert small.rg_se > 0.
+    np.testing.assert_allclose([large.rg, large.rg_se], [small.rg, small.rg_se], rtol=1e-13)
 
 
 def test_bivariate_nearly_constant_design_falls_back_stably(monkeypatch):
@@ -306,6 +364,29 @@ def test_ld_block_ids_merge_whole_blocks_and_are_validated():
         _jackknife_bounds(5, 10, np.array([0, 0, 1, 1]))
     with pytest.raises(ValueError, match="contiguous"):
         _jackknife_bounds(5, 10, np.array([0, 0, 1, 1, 0]))
+
+
+@pytest.mark.parametrize("ids", [
+    [9, "9"], [2**54, 2**54 + 1, 1.], [True, 1], np.array([9, "9"], dtype=object),
+    np.array([1., np.nan, 2.]), np.array([1, np.nan, np.nan, 2], dtype=object),
+    np.array([1., complex(1, np.nan)]), [None, None], [1, np.ma.masked],
+])
+def test_block_ids_reject_mixed_or_missing_labels(ids):
+    from pldsc.ldsc import _jackknife_bounds
+
+    with pytest.raises(ValueError, match="ld_block_ids"):
+        _jackknife_bounds(len(ids), 10, ids)
+
+
+@pytest.mark.parametrize("dtype", [int, np.uint64, str, bytes, float, object])
+def test_block_ids_preserve_homogeneous_runs(dtype):
+    from pldsc.ldsc import _jackknife_bounds
+
+    ids = np.array([9, 9, 1, 2, 2], dtype=dtype)
+    for labels in (ids, ids.tolist()):
+        np.testing.assert_array_equal(_jackknife_bounds(5, 10, labels), [[0, 2, 3], [2, 3, 5]])
+    with pytest.raises(ValueError, match="contiguous"):
+        _jackknife_bounds(3, 10, ids[[0, 2, 0]])
 
 
 def _tables():

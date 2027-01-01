@@ -93,12 +93,12 @@ def main():
     z2 = (.7*a + np.sqrt(1-.7**2)*b) * np.sqrt(1.2 + n2 * .3 * ell / m)
     beta1, beta2 = z1 / np.sqrt(n1 + z1*z1), z2 / np.sqrt(n2 + z2*z2)
     cases = [
-        ("univariate", lambda: pldsc.ldsc_h2(z1*z1, ell, n1, n_blocks=args.blocks),
-         lambda: reference_h2(z1*z1, ell, n1, n_blocks=args.blocks)),
-        ("bivariate serial", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks),
-         lambda: reference_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks)),
-        ("bivariate threaded", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks, ncores=4),
-         lambda: reference_rg(beta1, beta2, ell, n1, n2, n_blocks=args.blocks, ncores=4)),
+        ("univariate", lambda: pldsc.ldsc_h2(z1*z1, ell, n1, m_snps=m, n_blocks=args.blocks),
+         lambda: reference_h2(z1*z1, ell, n1, m_snps=m, n_blocks=args.blocks)),
+        ("bivariate serial", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, m_snps=m, n_blocks=args.blocks),
+         lambda: reference_rg(beta1, beta2, ell, n1, n2, m_snps=m, n_blocks=args.blocks)),
+        ("bivariate threaded", lambda: pldsc.ldsc_rg(beta1, beta2, ell, n1, n2, m_snps=m, n_blocks=args.blocks, ncores=4),
+         lambda: reference_rg(beta1, beta2, ell, n1, n2, m_snps=m, n_blocks=args.blocks, ncores=4)),
     ]
     for name, ours, reference in cases:
         warm = ours()

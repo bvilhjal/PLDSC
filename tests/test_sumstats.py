@@ -1,11 +1,12 @@
 """Summary-statistics reader dispatch."""
 
+import gzip
+
 import allelign
+import numpy as np
 import pytest
 
-from pldsc.sumstats import read_ldsc_munged
-
-from pldsc.sumstats import _read
+from pldsc.sumstats import _read, _reference, read_ldsc_munged
 
 
 def test_munged_fallback_uses_columns_when_allelign_error_changes(tmp_path, monkeypatch):
@@ -77,9 +78,39 @@ def test_munged_reader_respects_indexed_column_overrides(tmp_path):
     assert _read(path, {"n_eff": "4"}).n_eff.tolist() == [1000.]
 
 
+@pytest.mark.parametrize("suffix,sep", [(".txt", " "), (".gz", "\t"), (".bgz", ",")])
+def test_indexed_eaf_cannot_hide_ambiguous_n(tmp_path, suffix, sep):
+    path = tmp_path / ("joined" + suffix)
+    raw = ("SNP A1 A2 BETA SE EAF EAF NEFF N_EFF\nrs0 A C .2 .1 .3 .4 50000 100000\n"
+           .replace(" ", sep).encode("utf-8-sig"))
+    path.write_bytes(raw if suffix == ".txt" else gzip.compress(raw))
+    with pytest.raises(ValueError, match=r"multiple effective N columns \(NEFF, N_EFF\)"):
+        _read(path, {"eaf": "5"})
+    assert _read(path, {"eaf": "5", "n_eff": "NEFF"}).n_eff.tolist() == [50000.]
+
+
+def test_ambiguous_n_checked_even_if_inspection_fails(tmp_path):
+    path = tmp_path / "joined.bgzip"
+    path.write_bytes(gzip.compress(b"SNP A1 A2 BETA SE EAF EAF NEFF N_EFF\n"))
+    with pytest.raises(ValueError, match="multiple effective N columns"):
+        _read(path, {"eaf": "5"})
+
+
+@pytest.mark.parametrize("effect,value", [("BETA", ".2"), ("OR", "1.2")])
+def test_incomplete_effect_with_z_names_explicit_reader(tmp_path, effect, value):
+    path = tmp_path / "mixed.tsv"
+    path.write_text(f"SNP A1 A2 N {effect} Z\nrs0 A C 4000 {value} -3\n")
+    with pytest.raises(ValueError, match=r"mixed.tsv.*SE.*read_ldsc_munged"):
+        _read(path, None)
+    assert read_ldsc_munged(path).beta.tolist() == [-3.]
+    path.write_text(f"SNP A1 A2 N {effect} SE Z\nrs0 A C 4000 {value} .1 -3\n")
+    ss = _read(path, None)
+    assert ss.beta[0] == pytest.approx(.2 if effect == "BETA" else np.log(1.2))
+    assert ss.se[0] == .1
+
+
 def _empty_fit_inputs(tmp_path, m=40):
     """A reference of m variants and LD scores for it."""
-    import numpy as np
     ids = [f"rs{i}" for i in range(m)]
     pos = [1_000_000 + 1000 * i for i in range(m)]
     bim = tmp_path / "reference.bim"
@@ -157,7 +188,6 @@ def test_ordinary_reader_refuses_several_effective_n_columns(tmp_path):
 
 @pytest.mark.parametrize("bivariate", [False, True], ids=["h2", "rg"])
 def test_invalid_effects_do_not_set_n_anchor(tmp_path, bivariate):
-    import numpy as np
     from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
     bim, ell, ids, _ = _empty_fit_inputs(tmp_path, 48)
     z, beta = tmp_path / "z", tmp_path / "beta"
@@ -187,7 +217,6 @@ def test_coverage_counts_only_offered_rows(tmp_path):
 
 
 def test_masked_wrapper_inputs(tmp_path):
-    import numpy as np
     from pldsc import ldsc_h2_sumstats
     bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
     ss = _read(_gwas(tmp_path / "gwas", ids, pos), None)
@@ -202,7 +231,6 @@ def test_masked_wrapper_inputs(tmp_path):
 
 @pytest.mark.parametrize("name", ["drop_ambiguous", "chi2_cap", "ldsc_compat"])
 def test_masked_fit_options_do_not_select_rows(tmp_path, name):
-    import numpy as np
     from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
     bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
     ss = _read(_gwas(tmp_path / "gwas", ids, pos), None)
@@ -213,8 +241,52 @@ def test_masked_fit_options_do_not_select_rows(tmp_path, name):
                     **{name: np.ma.array(flag, mask=True)})
 
 
+@pytest.mark.parametrize("name", ["drop_ambiguous", "chi2_cap", "ldsc_compat"])
+@pytest.mark.parametrize("value", ["False", "no", 1])
+def test_fit_switches_require_booleans(tmp_path, name, value):
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
+    bim, ell, *_ = _empty_fit_inputs(tmp_path)
+    path = tmp_path / "not-yet-read.tsv"
+    for fit, traits in [(ldsc_h2_sumstats, (path,)), (ldsc_rg_sumstats, (path, path))]:
+        with pytest.raises(ValueError, match=name + ".*Boolean"):
+            fit(*traits, bim, ell, m_snps=40, **{name: value})
+
+
+def test_palindromes_and_rg_fit_controls_match_aligned_arrays(tmp_path):
+    from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats, ldsc_rg_z
+    bim, ell, ids, pos = _empty_fit_inputs(tmp_path, 600)
+    variants = allelign.read_variants(bim)
+    a = _read(_gwas(tmp_path / "a.tsv", ids, pos), None)
+    b = a.subset(np.arange(len(a)))
+    variants.a2[::6] = a.oa[::6] = b.oa[::6] = "T"
+    rng = np.random.default_rng(42)
+    a.beta = rng.normal(size=len(ids)) * np.sqrt(1 + .8 * ell)
+    b.beta = .8 * a.beta + rng.normal(size=len(ids))
+    a.se[:] = b.se[:] = 1.
+    opts = dict(m_snps=24000, chi2_cap=False, drop_ambiguous=False)
+    h2 = ldsc_h2_sumstats(a, variants, ell, **opts)
+    rg = ldsc_rg_sumstats(a, b, variants, ell, n_iter=5, **opts)
+    for fit in (h2, rg):
+        np.testing.assert_array_equal(fit.reference_index, np.arange(len(ids)))
+    assert variants.id.flags.writeable
+    expected = ldsc_rg_z(a.beta, b.beta, ell, a.n_eff, b.n_eff,
+                         m_snps=24000, n_iter=5, n_blocks=200)
+    assert rg.estimate.n_jackknife_blocks == 200
+    assert rg.estimate.rg == expected.rg
+    assert rg.estimate.rg_se == expected.rg_se
+
+
+def test_reference_positions_are_finite_integers(tmp_path):
+    bim, ell, *_ = _empty_fit_inputs(tmp_path)
+    variants = allelign.read_variants(bim)
+    variants.pos = variants.pos.astype(float)
+    for value in (100.25, np.nan, np.inf):
+        variants.pos[0] = value
+        with pytest.raises(ValueError, match="positions.*integer"):
+            _reference(variants, ell)
+
+
 def test_prefilter_preserves_original_status_indices(tmp_path):
-    import numpy as np
     from allelign import status
     from pldsc import ldsc_h2_sumstats
     bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
@@ -232,7 +304,6 @@ def test_prefilter_preserves_original_status_indices(tmp_path):
 
 @pytest.mark.parametrize("bivariate", [False, True], ids=["h2", "rg"])
 def test_signed_z_qc_status_uses_original_row_order(tmp_path, bivariate):
-    import numpy as np
     from allelign import status
     from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
     bim, ell, ids, _ = _empty_fit_inputs(tmp_path)
@@ -270,7 +341,6 @@ def test_empty_fit_labels_nonpositive_n_as_subset(tmp_path, effect, values):
 
 
 def test_compat_sumstats_subset_weight_scores_in_reference_order(tmp_path):
-    import numpy as np
     from pldsc import ldsc_h2_sumstats, ldsc_rg_sumstats
     from pldsc.ldsc_compat import ldsc_h2_compat, ldsc_rg_compat
     bim, ell, ids, pos = _empty_fit_inputs(tmp_path, 120)
@@ -299,7 +369,6 @@ def test_compat_sumstats_subset_weight_scores_in_reference_order(tmp_path):
 
 
 def test_rg_drops_rows_over_the_chi_square_cap_in_either_trait(tmp_path):
-    import numpy as np
     from pldsc import ldsc_rg_sumstats
     bim, ell, ids, pos = _empty_fit_inputs(tmp_path)
     one = _read(_gwas(tmp_path / "one.tsv", ids, pos), None)

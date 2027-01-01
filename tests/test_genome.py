@@ -43,6 +43,13 @@ class StandardizeTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(X)))
         np.testing.assert_allclose(X[:, 2], 0.0, atol=1e-12)
 
+    def test_rejects_missing_codes_and_out_of_range_dosages(self):
+        for value in (-9.0, -1e-6, 2.5, 3.0, np.nan, np.inf):
+            G = _toy_genotypes(n=30, m=5)
+            G[4, 2] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "between 0 and 2"):
+                standardize(G)
+
 
 class SpectralFullScoreTests(unittest.TestCase):
     def test_spectral_matches_brute_force(self):
@@ -110,6 +117,11 @@ class WindowedScoreTests(unittest.TestCase):
         np.testing.assert_array_equal(
             windowed_scores(unit, coord, 1.0, include_self=False), expected
         )
+
+    def test_include_self_must_be_boolean(self):
+        for value in ("False", 1, None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "include_self must be a Boolean"):
+                windowed_scores(np.eye(3), np.arange(3.0), 1.0, include_self=value)
 
     def test_rejects_unsorted_coord(self):
         Xn, _ = unit_columns(standardize(_toy_genotypes(seed=8, n=40, m=10)))

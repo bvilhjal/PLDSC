@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import asdict
 import gzip
+import hashlib
 import inspect
 import json
 import math
@@ -12,12 +13,14 @@ import os
 from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
+import zipfile
 
 import allelign
 from allelign.sumstats import COLUMN_ALIASES
 import numpy as np
 
 from . import __version__
+from ._common import _finite_control, _integer_at_least
 from .ld_reference import available_ld_references, load_ld_reference
 from .sumstats import _coverage_note, _input_errors, ldsc_h2_sumstats, ldsc_rg_sumstats
 
@@ -121,7 +124,8 @@ def _parser():
                        help="keep reference variants in allelign's GRCh37 long-range LD regions, "
                             "including the MHC (left out by default)")
         p.add_argument("--include-apoe", action="store_true",
-                       help="also leave out the APOE region (GRCh37)")
+                       help="also leave out the APOE region (GRCh37), incompatible with "
+                            "--include-long-range-ld-grch37")
         p.add_argument("--min-snps", type=int, default=MIN_SNPS,
                        help=f"refuse to report a fit on fewer regression SNPs (default: {MIN_SNPS:,}, the "
                             "count below which ldsc warns); see --allow-low-coverage")
@@ -226,7 +230,7 @@ def _check_out(path):
     target = Path(path)
     if target.exists():
         raise ValueError(f"--out {path} already exists; existing files are not overwritten")
-    parent = target.parent if str(target.parent) else Path(".")
+    parent = target.parent
     if not parent.is_dir():
         raise ValueError(f"--out directory {parent} does not exist")
     if not os.access(parent, os.W_OK):
@@ -271,10 +275,35 @@ def _m_convention(m_snps, bundled):
     return "user-supplied (--m-snps)"
 
 
+def _file_stamp(path):
+    stat = os.stat(path)
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _input_sha256(path, before):
+    """Hash the original bytes and reject files replaced or changed during the fit."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    if _file_stamp(path) != before:
+        raise ValueError(f"{path}: input changed during the fit")
+    return digest.hexdigest()
+
+
+def _auto_liftover_available():
+    # Older releases can expose the keyword but lack the current UCSC chain.
+    try:
+        version = tuple(int(part) for part in allelign.__version__.partition("+")[0].split("."))
+    except (AttributeError, ValueError):
+        return False
+    return version >= (0, 3, 6) and "liftover" in inspect.signature(allelign.harmonize).parameters
+
+
 def _load_scores(path, flag):
     try:
         scores = np.load(path, allow_pickle=False, mmap_mode="r")
-    except (EOFError, ValueError) as exc:
+    except (EOFError, ValueError, zipfile.BadZipFile) as exc:
         raise ValueError(f"{flag} {path}: {exc}") from None
     if not isinstance(scores, np.ndarray):
         scores.close()
@@ -286,6 +315,19 @@ def _load_scores(path, flag):
 
 def _run(args):
     _check_out(args.out)
+    if args.n_blocks is None:
+        args.n_blocks = 200 if (args.ldsc_compat or args.analysis == "rg") else 100
+    _integer_at_least("--ncores", args.ncores, 1)
+    _integer_at_least("--n-blocks", args.n_blocks, 2 if args.ldsc_compat else 1)
+    _integer_at_least("--n-iter", args.n_iter, 0)
+    if args.ldsc_compat and args.n_iter != 2:
+        raise ValueError("--ldsc-compat requires --n-iter 2")
+    if args.m_snps is not None:
+        _integer_at_least("--m-snps", args.m_snps, 1)
+    if not 0 < _finite_control("--min-n-ratio", args.min_n_ratio) <= 1:
+        raise ValueError("--min-n-ratio must be in (0, 1]")
+    _finite_control("--min-maf", args.min_maf, lower=0, upper=.5)
+    _finite_control("--min-info", args.min_info, lower=0, upper=1)
     if args.min_snps < 1:
         raise ValueError("--min-snps must be positive")
     if args.include_apoe and args.include_long_range_ld_grch37:
@@ -303,10 +345,9 @@ def _run(args):
         raise ValueError("--w-ld-scores needs --ldsc-compat and the explicit --reference/--ld-scores inputs")
     if args.ldsc_compat and args.no_chi2_cap:
         raise ValueError("--ldsc-compat already leaves out the chi-square cap")
-    if args.n_blocks is None:
-        args.n_blocks = 200 if (args.ldsc_compat or args.analysis == "rg") else 100
     w_ld = None
     bundled = None
+    stamps = {}
     explicit = (args.reference, args.ld_scores, args.m_snps)
     if args.ld_reference is not None:
         if args.reference is not None or args.ld_scores is not None:
@@ -321,7 +362,7 @@ def _run(args):
         m_snps = bundled.m_snps if args.m_snps is None else args.m_snps
         reference_build = bundled.genome_build
         reference_record = {"name": bundled.name, "ancestry": bundled.ancestry,
-                            "genome_build": bundled.genome_build,
+                            "genome_build": bundled.genome_build, "n_ref": bundled.n_ref,
                             "bundle_sha256": bundled.provenance["bundle_sha256"],
                             "m_snps": "bundled" if args.m_snps is None else "--m-snps"}
     else:
@@ -331,6 +372,10 @@ def _run(args):
         variants_input, m_snps, reference_record = args.reference, args.m_snps, None
         reference_build = (None if args.reference_build is None
                            else allelign.normalize_build(args.reference_build, name="--reference-build"))
+        for field in ("reference", "ld_scores", "w_ld_scores"):
+            path = getattr(args, field)
+            if path is not None:
+                stamps[field] = _file_stamp(path)
         scores = _load_scores(args.ld_scores, "--ld-scores")
         if args.w_ld_scores is not None:
             w_ld = _load_scores(args.w_ld_scores, "--w-ld-scores")
@@ -348,7 +393,7 @@ def _run(args):
                 raise ValueError("ld_scores must have one value per reference variant")
             in_region = allelign.in_long_range_ld(variants_input.chrom, variants_input.pos,
                                                   genome_build="GRCh37", include_apoe=args.include_apoe)
-            variants_input = variants_input.subset(~in_region)
+            variants_input = variants_input.subset(~in_region).freeze()
             scores = np.asarray(scores)[~in_region]
             if w_ld is not None:
                 w_ld = np.asarray(w_ld)[~in_region]
@@ -364,7 +409,7 @@ def _run(args):
         build_check = allelign.check_build(declared, reference_build)
     except allelign.BuildMismatchError:
         hint = ""
-        if "liftover" in inspect.signature(allelign.harmonize).parameters:
+        if _auto_liftover_available():
             hint = " Alternatively, omit --sumstats-build when automatic liftover is available."
         raise ValueError(f"--sumstats-build {declared} differs from the reference build {reference_build}. "
                          f"Lift the summary statistics to the reference build before fitting.{hint}") from None
@@ -391,10 +436,12 @@ def _run(args):
             f"only {n_retained:,} of {n_reference:,} reference variants ({n_retained / n_reference:.2%}) "
             f"remain for the regression, fewer than --min-snps {args.min_snps:,}. An LDSC fit on so few "
             f"variants is unreliable. {advice} To report the fit, pass --allow-low-coverage{notes}")
+    hashes = {field + "_sha256": _input_sha256(getattr(args, field), stamp)
+              for field, stamp in stamps.items()}
     return _json_safe({
         "pldsc_version": __version__, "allelign_version": allelign.__version__, "analysis": args.analysis,
         "inputs": {"sumstats": paths, "reference": args.reference, "ld_scores": args.ld_scores,
-                   "ld_reference": reference_record},
+                   "ld_reference": reference_record, **hashes},
         "options": {**common, "read_options": options, "qc_options": qc_options,
                     "estimator": _estimator_label(args),
                     "w_ld": (args.w_ld_scores or "regression LD scores") if args.ldsc_compat else None},
@@ -433,12 +480,15 @@ def main(argv=None):
                 stream.write(output)
         else:
             sys.stdout.write(output)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
         message = str(exc)
         if args.analysis in ("h2", "rg") and any(key in message for key in ("ea=", "oa=", "n_eff=", "n_cases=")):
             flags = ("--column FIELD=COLUMN or --n-eff" if args.analysis == "h2"
                      else "--column1/--column2 FIELD=COLUMN or --n-eff1/--n-eff2")
-            message = f"{message.rstrip('. ')}. On the command line use {flags}."
+            message = message.rstrip()
+            if not message.endswith("."):
+                message += "."
+            message += f" On the command line use {flags}."
         print(f"pldsc: error: {message}", file=sys.stderr)
         return 2
     return 0

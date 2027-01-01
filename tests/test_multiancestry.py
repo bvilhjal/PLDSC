@@ -244,6 +244,13 @@ class ReferenceBiasTests(unittest.TestCase):
         x, y = R * n / n.mean(), L * n / n.mean()
         np.testing.assert_allclose([b.kappa, b.offset], np.polyfit(x, y, 1))
 
+    def test_offset_is_in_units_of_the_mean_sample_size(self):
+        # N = (1, 1, 4) has mean 2, so the regressor N R / 2 is (.5, 1, 6), and
+        # these true scores put N L / 2 exactly on the line 1 + x / 2.
+        # Scaling by the median N of 1 would double the offset.
+        b = single_reference_bias([2.5, 3., 2.], [1., 2., 3.], sample_sizes=[1, 1, 4])
+        np.testing.assert_allclose([b.kappa, b.offset], [0.5, 1.0], rtol=1e-14)
+
     def test_dataclass_passthrough(self):
         s = CrossAncestryScores(np.ones((1, 1, 3)), np.ones((1, 3), bool),
                                 np.ones((1, 3)), np.arange(3))

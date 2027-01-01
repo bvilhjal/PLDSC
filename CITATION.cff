@@ -36,6 +36,7 @@ references:
         given-names: Stephan
       - family-names: Yang
         given-names: Jian
+      - name: Schizophrenia Working Group of the Psychiatric Genomics Consortium
       - family-names: Patterson
         given-names: Nick
       - family-names: Daly

@@ -1,7 +1,9 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
+from pldsc import regression
 from pldsc.regression import ld_score_regression
 
 
@@ -53,13 +55,27 @@ class LdScoreRegressionTests(unittest.TestCase):
         self.assertTrue(0.7 < r.intercept_se / analytic[0] < 1.4)
         self.assertTrue(0.7 < r.slope_se / analytic[1] < 1.4)
 
-    def test_two_step_weighting_runs_and_downweights_high_ld(self):
-        rng = np.random.default_rng(np.random.PCG64(13))
-        x = rng.uniform(0, 40, 300)
-        y = 1.0 + 0.1 * x + rng.standard_normal(300) * (1 + 0.1 * x)
-        r = ld_score_regression(y, x, two_step=True)
-        self.assertIn("two-step", r.weighting)
-        self.assertTrue(np.isfinite(r.intercept) and np.isfinite(r.slope))
+    def test_two_step_weights_and_fixed_weight_jackknife(self):
+        x = np.arange(8.)
+        X = np.column_stack((np.ones_like(x), x))
+        # Residuals orthogonal to both columns leave this first fit exact.
+        pred = .5 + .25 * x
+        y = pred + np.array([1., -2., 1., 0., -1., 2., -1., 0.]) / 8
+        w = 1. / (2 * np.maximum(pred, 1.)**2)
+        with patch.object(regression, "_wls_beta", wraps=regression._wls_beta) as solve:
+            fit = ld_score_regression(y, x, two_step=True, n_blocks=4)
+        self.assertEqual(fit.weighting, "two-step")
+        # A common factor of two cancels from the coefficients and SEs.
+        np.testing.assert_array_equal(solve.call_args_list[1].args[2], w)
+
+        def direct(keep):
+            xtw = X[keep].T * w[keep]
+            return np.linalg.solve(xtw @ X[keep], xtw @ y[keep])
+
+        deletes = np.array([direct(x // 2 != b) for b in range(4)])
+        se = np.sqrt(3/4 * np.sum((deletes - deletes.mean(axis=0))**2, axis=0))
+        np.testing.assert_allclose([fit.intercept, fit.slope], direct(slice(None)), rtol=1e-13)
+        np.testing.assert_allclose([fit.intercept_se, fit.slope_se], se, rtol=1e-13)
 
     def test_requires_an_integer_and_at_least_two_blocks(self):
         x = np.arange(10.)

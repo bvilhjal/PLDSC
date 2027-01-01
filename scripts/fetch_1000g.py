@@ -20,6 +20,9 @@ What it fetches, and from where:
                `v5b` fallback is checked against the recorded EBI byte size,
                and against VCF_B_SHA256 where one exists, and accepted with
                a printed warning that numbers may differ in the last digits.
+               A checksum mismatch is fatal for the selected release.
+               Switching to a different release would hide an integrity
+               failure and change the input.
                Both are written to the expected local name
                `ALL.chrN.vcf.gz` (the docstring recipe in
                multiancestry_1000g_meta.py used a manual symlink for this).
@@ -62,6 +65,7 @@ import argparse
 import contextlib
 import gzip
 import hashlib
+from http.client import HTTPException
 import os
 import shutil
 import sys
@@ -173,7 +177,8 @@ def fetch(url, dest, expect, label=""):
     """Stream url to dest (resumable at file granularity, not byte ranges).
 
     `expect` lists recorded (kind, value) pairs, e.g. [("md5", "...")]; every
-    one must match, and a fetch without any is an error.
+    one must match, and a fetch without any is an error. An integrity failure
+    exits with a one-line diagnostic before publishing the download.
     """
     if not expect:
         raise ValueError(f"no recorded checksum for {os.path.basename(dest)}")
@@ -192,13 +197,13 @@ def fetch(url, dest, expect, label=""):
         for kind, value in expect:
             got = digest(tmp, kind)
             if got != value:
-                raise SystemExit(f"{kind} mismatch for {dest}: {got} != {value}")
+                raise SystemExit(f"{kind} mismatch for {label or dest}: {got} != {value}")
     print(f"  [done] {dest} ({os.path.getsize(dest) / 1e6:.0f} MB)")
     return dest
 
 
 def fetch_vcf(chrom):
-    """One autosome's phase-3 VCF, S3 v5a primary, EBI v5b fallback."""
+    """Fetch S3 v5a, with EBI v5b as a fallback for transfer failures."""
     dest = os.path.join(SCRATCH, f"ALL.chr{chrom}.vcf.gz")
     v5a = [("md5", VCF_A_MD5[chrom])]
     if chrom in VCF_A_SHA256:
@@ -207,7 +212,7 @@ def fetch_vcf(chrom):
         fetch(f"{S3}/{VCF_A.format(c=chrom)}", dest, v5a,
               label=f"chr{chrom} v5a (S3)")
         return
-    except Exception as e:                      # noqa: BLE001 - fall through
+    except (OSError, HTTPException) as e:
         print(f"  [warn] S3 v5a failed ({e}); trying the EBI v5b fallback")
     v5b = [("size", VCF_B_SIZE[chrom])]
     if chrom in VCF_B_SHA256:

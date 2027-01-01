@@ -1,7 +1,10 @@
-"""Dense LD-block validation, its NumPy fallback and the public docs."""
+"""LD-block validation, its NumPy fallback, packed LDpred3 factors and the public docs."""
 import importlib
+import warnings
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from pldsc import LowRankLD, ld_scores
 
@@ -91,6 +94,23 @@ def test_tiled_validator_matches_numpy_fallback(monkeypatch):
             np.testing.assert_array_equal(jit[1], numpy[1])
 
 
+def test_fortran_blocks_take_the_compiled_check_with_the_same_outcome(monkeypatch):
+    module = importlib.import_module("pldsc.ld_scores")
+    for label, block, _ in _dense_cases():
+        for compiled in (True, False):
+            expected = _outcome(monkeypatch, module, np.ascontiguousarray(block), compiled)
+            with monkeypatch.context() as patch:
+                if compiled:  # calling either fallback would raise TypeError
+                    patch.setattr(module, "_float_valid_numpy", None)
+                    patch.setattr(module, "_int8_valid_numpy", None)
+                got = _outcome(patch, module, np.asfortranarray(block), compiled)
+            assert got[0] == expected[0], label
+            if got[0] == "error":
+                assert got[1] == expected[1], label
+            else:
+                np.testing.assert_allclose(got[1], expected[1], rtol=1e-14, err_msg=label)
+
+
 def test_ld_scores_docstring_documents_bare_dense_matrix():
     assert "bare dense matrix" in ld_scores.__doc__
 
@@ -127,3 +147,130 @@ def test_float32_symmetry_tolerance_is_layout_independent(monkeypatch):
     for B in (block, block.T):
         for compiled in (False, True):
             assert _outcome(monkeypatch, module, B, compiled)[0] == "error"
+
+
+class _Staircase:
+    """Stand-in for LDpred3's LR8S factor: int8 rows, each with a float32 scale, decoded when read."""
+    dtype, ndim = np.dtype(np.float32), 2  # deliberately without itemsize
+
+    def __init__(self, codes, scale):
+        self.codes, self.scale, self.shape = codes, scale, codes.shape
+        self.array_calls = self.most_rows = 0
+
+    def __getitem__(self, key):
+        rows, cols = key if isinstance(key, tuple) else (key, slice(None))
+        out = self.codes[rows, cols] * self.scale[rows, None]
+        self.most_rows = max(self.most_rows, len(out))
+        return out
+
+    def __array__(self, dtype=None, copy=None):
+        self.array_calls += 1
+        return np.asarray(self[:], dtype=dtype)
+
+
+def _lr8s(U, kind="LR8S"):
+    return SimpleNamespace(U=U, scale=1.0, is_int8=False, kind=kind)
+
+
+def _dyadic_factor(m, rank):
+    """Codes below 8 and power-of-two scales: every sum in the scores is exact in float64."""
+    rng = np.random.default_rng(m + rank)
+    codes = rng.integers(-7, 8, (m, rank)).astype(np.int8)
+    return codes, np.float32(2.) ** -rng.integers(8, 10, m).astype(np.float32)
+
+
+def _dense_scores(codes, scale):
+    U = codes * np.asarray(scale, dtype=float)[..., None]
+    R = U @ U.T
+    np.fill_diagonal(R, 1.)
+    return (R ** 2).sum(axis=1)
+
+
+def test_packed_factor_is_decoded_by_tiles(monkeypatch):
+    # 1,030 rows and 517 columns end in partial tiles on both axes.
+    module = importlib.import_module("pldsc.ld_scores")
+    monkeypatch.setattr(module, "_LD_SCORE_WORK_BYTES", 1)
+    codes, scale = _dyadic_factor(1030, 517)
+    U = _Staircase(codes, scale)
+    np.testing.assert_array_equal(ld_scores([(_lr8s(U), np.arange(1030))]), _dense_scores(codes, scale))
+    assert U.array_calls == 0 and U.most_rows <= 512
+
+
+@pytest.mark.parametrize("value", [np.inf, np.nan])
+def test_packed_factor_is_checked_to_its_last_row(value):
+    codes, scale = _dyadic_factor(1030, 20)
+    scale[-1] = value
+    with np.errstate(invalid="ignore"), pytest.raises(ValueError, match="invalid low-rank factor values"):
+        ld_scores([(_lr8s(_Staircase(codes, scale)), np.arange(1030))])
+
+
+def test_packed_factor_row_norms_are_checked():
+    codes, scale = _dyadic_factor(1030, 20)
+    codes[-1], scale[-1] = 1, 1.
+    with pytest.raises(ValueError, match="row norm above one"):
+        ld_scores([(_lr8s(_Staircase(codes, scale)), np.arange(1030))])
+
+
+def test_int8_factor_labelled_lr8s_keeps_the_int8_check():
+    U = np.zeros((4, 2), dtype=np.int8)
+    U[3, 1] = -128
+    with pytest.raises(ValueError, match="invalid low-rank factor values"):
+        ld_scores([(_lr8s(U), np.arange(4))])
+
+
+def test_factor_that_only_converts_to_an_array_is_converted():
+    class ArrayOnly:
+        dtype, shape = np.dtype(np.float32), (8, 5)
+
+        def __array__(self, dtype=None, copy=None):
+            return (codes * scale[:, None]).astype(dtype or self.dtype)
+
+    codes, scale = _dyadic_factor(8, 5)
+    np.testing.assert_array_equal(ld_scores([(_lr8s(ArrayOnly()), np.arange(8))]), _dense_scores(codes, scale))
+
+
+@pytest.mark.parametrize("work_bytes", [1, 32 << 20])
+def test_ldpred3_quantized_factors_match_the_dense_scores(monkeypatch, work_bytes):
+    representation = pytest.importorskip("ldpred3.ld_repr")
+    if not hasattr(representation, "Staircase"):
+        pytest.skip("this LDpred3 has no LR8S blocks")
+    module = importlib.import_module("pldsc.ld_scores")
+    monkeypatch.setattr(module, "_LD_SCORE_WORK_BYTES", work_bytes)
+    codes, scale = _dyadic_factor(600, 517)
+    index = np.arange(600)
+    lr8 = representation.LowRankLD(codes, 600, scale=2. ** -9)
+    # The first 400 rows store columns 0 to 299, the others 200 to 516.
+    stairs = np.zeros_like(codes)
+    stairs[:400, :300], stairs[400:, 200:] = codes[:400, :300], codes[400:, 200:]
+    packed = representation.Staircase.from_steps(
+        np.r_[stairs[:400, :300].ravel(), stairs[400:, 200:].ravel()], [[400, 0, 300], [200, 200, 317]], scale, 517)
+    lr8s = representation.LowRankLD(packed, 600)
+    assert (lr8.kind, lr8s.kind) == ("LR8", "LR8S")
+    np.testing.assert_array_equal(ld_scores([(lr8, index)]), _dense_scores(codes, np.full(600, 2. ** -9)))
+    np.testing.assert_array_equal(ld_scores([(lr8s, index)]), _dense_scores(stairs, scale))
+
+
+def _stamped(construction, **attributes):
+    return SimpleNamespace(U=np.full((4, 2), 10, np.int8), scale=.05, is_int8=True,
+                           construction=construction, **attributes)
+
+
+@pytest.mark.parametrize("construction, attributes, expected", [
+    ("ppca-v1", {"kind": "LR8"}, 1), ("ppca-v1", {}, 1), ("ppca-v2", {"kind": "LR8"}, 0),
+    ("ppca-v3", {"kind": "LR8"}, 0), ("unknown", {"kind": "LR8"}, 0), ("ppca-v1", {"kind": "LR32"}, 0)])
+def test_old_lr8_rounding_warns_once_per_call(construction, attributes, expected):
+    blocks = [(_stamped(construction, **attributes), np.arange(4)),
+              (_stamped(construction, **attributes), np.arange(4, 8))]
+    for given in (blocks, iter(blocks)):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            scores = ld_scores(given)
+        np.testing.assert_allclose(scores, 1 + 3 * .5 ** 2)
+        assert [w.category for w in caught] == [UserWarning] * expected
+        assert all("0.11.40" in str(w.message) and w.filename == __file__ for w in caught)
+
+
+def test_dense_matrix_has_no_construction_to_warn_about():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        np.testing.assert_array_equal(ld_scores(np.eye(3)), np.ones(3))

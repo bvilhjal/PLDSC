@@ -20,11 +20,15 @@ Run from the repository root, on the maintainer's machine only::
     python scripts/build_ld_reference.py
 """
 import argparse
+from contextlib import contextmanager
 import gzip
 import hashlib
 import json
+import os
 import tarfile
+import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +41,20 @@ ARCHIVES = {
 USER_AGENT = "pldsc-build-ld-reference (+https://github.com/bvilhjal/PLDSC)"
 
 
+@contextmanager
+def staged(path):
+    """Publish a validated sibling file after the writer closes it."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.stem + ".",
+                                     suffix=path.suffix, delete=False) as out:
+        tmp = Path(out.name)
+    try:
+        yield tmp
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def fetch(name, md5_expected, cache_dir):
     """Return the cached archive path, downloading and MD5-checking if needed."""
     path = cache_dir / name
@@ -46,12 +64,14 @@ def fetch(name, md5_expected, cache_dir):
     url = RECORD.format(name=name)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     print(f"downloading {url}")
-    with urllib.request.urlopen(request, timeout=900) as response, path.open("wb") as out:
-        while chunk := response.read(1 << 20):
-            out.write(chunk)
-    md5 = hashlib.md5(path.read_bytes()).hexdigest()
-    if md5 != md5_expected:
-        raise ValueError(f"{name}: md5 {md5} does not match the Zenodo record")
+    with staged(path) as tmp:
+        md5 = hashlib.md5()
+        with urllib.request.urlopen(request, timeout=900) as response, tmp.open("wb") as out:
+            while chunk := response.read(1 << 20):
+                out.write(chunk)
+                md5.update(chunk)
+        if md5.hexdigest() != md5_expected:
+            raise ValueError(f"{name}: md5 {md5.hexdigest()} does not match the Zenodo record")
     return path
 
 
@@ -122,12 +142,6 @@ def main():
         raise ValueError("variant IDs longer than 16 characters would be truncated")
     out_dir.mkdir(parents=True, exist_ok=True)
     npz_path = out_dir / "hm3_eur.npz"
-    np.savez_compressed(
-        npz_path,
-        chrom=np.asarray(chrom, dtype="S2"), id=np.asarray(ids, dtype="S16"),
-        pos=np.asarray(pos, dtype=np.int32), a1=np.asarray(a1, dtype="S1"),
-        a2=np.asarray(a2, dtype="S1"), maf=np.asarray(maf, dtype=np.float32),
-        scores=np.asarray(scores, dtype=np.float32))
     provenance = {
         "name": "hm3-eur",
         "description": ("HapMap3 regression SNPs with 1000 Genomes Phase 3 EUR LD "
@@ -135,6 +149,7 @@ def main():
         "ancestry": "EUR",
         "genome_build": "GRCh37",
         "panel": "1000G EUR QC (489 individuals)",
+        "n_ref": 489,
         "n_variants": len(ids),
         "m_snps": m_snps,
         "m_snps_5_50": m_snps_5_50,
@@ -147,9 +162,21 @@ def main():
                       for name, md5 in ARCHIVES.items()},
         },
         "built_by": "scripts/build_ld_reference.py",
-        "bundle_sha256": hashlib.sha256(npz_path.read_bytes()).hexdigest(),
     }
-    (out_dir / "hm3_eur.json").write_text(json.dumps(provenance, indent=1) + "\n")
+    # Finish both files before publishing either. Publish provenance last,
+    # so readers can verify the exact bundle with its checksum.
+    with staged(out_dir / "hm3_eur.json") as tmp_json, staged(npz_path) as tmp_npz:
+        np.savez_compressed(
+            tmp_npz,
+            chrom=np.asarray(chrom, dtype="S2"), id=np.asarray(ids, dtype="S16"),
+            pos=np.asarray(pos, dtype=np.int32), a1=np.asarray(a1, dtype="S1"),
+            a2=np.asarray(a2, dtype="S1"), maf=np.asarray(maf, dtype=np.float32),
+            scores=np.asarray(scores, dtype=np.float32))
+        with zipfile.ZipFile(tmp_npz) as bundle:
+            if (bad_member := bundle.testzip()) is not None:
+                raise ValueError(f"invalid bundle member {bad_member}")
+        provenance["bundle_sha256"] = hashlib.sha256(tmp_npz.read_bytes()).hexdigest()
+        tmp_json.write_text(json.dumps(provenance, indent=1, allow_nan=False) + "\n")
     scores_arr = np.asarray(scores)
     print(f"wrote {npz_path} ({npz_path.stat().st_size / 1e6:.1f} MB): "
           f"{len(ids)} variants, m_snps={m_snps}, m_snps_5_50={m_snps_5_50}, "

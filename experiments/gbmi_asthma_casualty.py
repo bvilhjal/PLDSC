@@ -311,15 +311,30 @@ def largest_psd_bracket(rho, usable, rho_deleted=None):
     matrices = [rho]
     if rho_deleted is not None and np.all(np.isfinite(rho_deleted[:, usable])):
         matrices.extend(rho_deleted)
+    matrices = np.asarray(matrices)
+
+    def margin(r):
+        return np.linalg.eigvalsh(np.where(usable, matrices, r))[:, 0].min()
+
     def feasible(r):
-        return all(np.linalg.eigvalsh(np.where(usable, matrix, r))[0] >= -1e-12
-                   for matrix in matrices)
-    # The two usual lower sensitivity points need not be feasible for an
-    # arbitrary set of estimated correlations.
-    low = next((v for v in (0.8, 0.6, 0.0) if feasible(v)), None)
+        return margin(r) >= -1e-12
+
+    low = next((v for v in np.linspace(1., -1., 201) if feasible(v)), None)
     if low is None:
-        raise ValueError("no valid uniform bracket for the estimated correlations")
-    if feasible(1.0):
+        # The minimum eigenvalue is concave in the common entry. Find its
+        # maximum when a narrow feasible interval falls between grid points.
+        left, right = -1., 1.
+        for _ in range(64):
+            step = (right - left) / 3.
+            a, b = left + step, right - step
+            if margin(a) < margin(b):
+                left = a
+            else:
+                right = b
+        low = (left + right) / 2.
+        if not feasible(low):
+            raise ValueError("no valid uniform bracket for the estimated correlations")
+    if low == 1.0:
         return 1.0
     high = 1.0
     for _ in range(50):
@@ -328,7 +343,7 @@ def largest_psd_bracket(rho, usable, rho_deleted=None):
             low = mid
         else:
             high = mid
-    return max(0.0, low - 1e-10)
+    return float(low)
 
 
 def slope_full_and_deleted(S):
@@ -528,20 +543,24 @@ def main():
         return hE, hL, seE, ratio, jk_se(ratio, ratio_d), kap
 
     n_all = N[iA][idx]
+    primary, brackets = None, []
     if usable.all():
-        primary = casualty(rho_hat, n_all, "rho estimated")
-        brackets = []
+        if np.linalg.eigvalsh(rho_hat)[0] >= -1e-10:
+            primary = casualty(rho_hat, n_all, "rho estimated")
+        else:
+            print("  rho estimated: invalid correlation matrix; skipped")
     else:
-        primary = None
-        brackets = []
-        upper = largest_psd_bracket(rho_hat, usable, rho_deleted)
-        candidates = sorted(set((0.6, 0.8, upper)))
-        for r in candidates:
-            R = np.where(usable, rho_hat, r)
-            if np.linalg.eigvalsh(R)[0] < -1e-10:
-                print(f"  rho estimated where usable, else {r:.4f}: invalid correlation matrix; skipped")
-                continue
-            brackets.append((r, casualty(R, n_all, f"rho estimated where usable, else {r:.4f}")))
+        try:
+            upper = largest_psd_bracket(rho_hat, usable, rho_deleted)
+        except ValueError as e:
+            print(f"  Estimated-correlation brackets skipped ({e})")
+        else:
+            for r in sorted(set((0.6, 0.8, upper))):
+                R = np.where(usable, rho_hat, r)
+                if np.linalg.eigvalsh(R)[0] < -1e-10:
+                    print(f"  rho estimated where usable, else {r:.4f}: invalid correlation matrix; skipped")
+                    continue
+                brackets.append((r, casualty(R, n_all, f"rho estimated where usable, else {r:.4f}")))
     for r in RHO_BRACKET:
         R = np.full((A, A), r)
         np.fill_diagonal(R, 1.0)
@@ -557,21 +576,21 @@ def main():
             print("  Held-out chromosome pilot (fixed rho = 0.8):", result["summary"])
     R_used = rho_hat if usable.all() else np.where(usable, rho_hat, 0.8)
     if np.linalg.eigvalsh(R_used)[0] < -1e-10:
-        raise ValueError("central rho matrix is not positive semidefinite")
-    casualty(R_used, n_anc.sum(axis=0), "N_j = sum of strata N (sensitivity)")
+        print("  Central rho matrix is not positive semidefinite; skipping the N sensitivity and Table C4")
+    else:
+        casualty(R_used, n_anc.sum(axis=0), "N_j = sum of strata N (sensitivity)")
 
-    # Table C4 was added after the first run. It is post hoc and descriptive,
-    # not a rule.
-    L_used = meta_ld_scores(sub["scores"], om, rho=R_used)
-    f = np.array([h2_of[a][2] for a in ANC])
-    f = f / f.sum()
-    mix = float(sum(fa * h2_of[a][0] for fa, a in zip(f, ANC)))
-    mix_se = float(np.sqrt(sum((fa * h2_of[a][1]) ** 2 for fa, a in zip(f, ANC))))
-    print("\nTable C4 (post hoc). corr(N l_EUR, N L) on the casualty set = "
-          f"{np.corrcoef(n_all * lE, n_all * L_used)[0, 1]:.4f}, which makes C2 nearly "
-          "mechanical. The composition-weighted mean of the per-stratum h2, each on its own "
-          "ancestry's score (f = " + ", ".join(f"{a} {fa:.3f}" for a, fa in zip(ANC, f))
-          + f"), is {mix:.4f} (SE {mix_se:.4f}, strata treated as independent)")
+        # Table C4 is post hoc and descriptive.
+        L_used = meta_ld_scores(sub["scores"], om, rho=R_used)
+        f = np.array([h2_of[a][2] for a in ANC])
+        f = f / f.sum()
+        mix = float(sum(fa * h2_of[a][0] for fa, a in zip(f, ANC)))
+        mix_se = float(np.sqrt(sum((fa * h2_of[a][1]) ** 2 for fa, a in zip(f, ANC))))
+        print("\nTable C4 (post hoc). corr(N l_EUR, N L) on the casualty set = "
+              f"{np.corrcoef(n_all * lE, n_all * L_used)[0, 1]:.4f}, which makes C2 nearly "
+              "mechanical. The composition-weighted mean of the per-stratum h2, each on its own "
+              "ancestry's score (f = " + ", ".join(f"{a} {fa:.3f}" for a, fa in zip(ANC, f))
+              + f"), is {mix:.4f} (SE {mix_se:.4f}, strata treated as independent)")
 
     print("\nVerdicts")
     cells = [("rho estimated", primary)] if primary else [(f"bracket {r}", c) for r, c in brackets]

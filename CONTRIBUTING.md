@@ -8,7 +8,8 @@ python -m pip install -e ".[test,fast]"
 python -m pip install ruff
 ```
 
-This installs the public `allelign` package automatically. To develop
+This installs the public `allelign` package from PyPI; for liftover, see the
+[pinned install](docs/LDSC.md#use-your-own-files). To develop
 against a sibling checkout instead, install `../allelign` in editable mode
 first. Add the `plot` extra when working on plots.
 

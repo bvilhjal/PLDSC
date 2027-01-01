@@ -8,13 +8,14 @@ import inspect
 from os import PathLike
 from pathlib import Path
 import warnings
+import zlib
 
 import numpy as np
 import allelign
 
 from .ldsc import LDSCResult, ldsc_chi2_keep, ldsc_h2
 from .bivariate import LDSCRgResult, ldsc_rg_z
-from ._common import _as_float_array, _finite_control, reject_masked
+from ._common import _as_float_array, _finite_control, _require_bool, reject_masked
 
 
 @dataclass
@@ -39,14 +40,14 @@ def _input_errors(path):
     """Attach the input path to decompression and decoding errors."""
     try:
         yield
-    except (EOFError, gzip.BadGzipFile, UnicodeDecodeError) as exc:
+    except (EOFError, gzip.BadGzipFile, zlib.error, UnicodeDecodeError) as exc:
         raise ValueError(f"{path}: {exc}") from None
 
 
 def _reference(variants, ld_scores):
     if isinstance(variants, (str, PathLike)):
         with _input_errors(variants):
-            variants = allelign.read_variants(variants)
+            variants = allelign.read_variants(variants).freeze()
     for name in ("chrom", "pos", "id", "a1", "a2", "alternate_id"):
         col = getattr(variants, name, None)
         if name == "pos" or np.ma.isMaskedArray(col):
@@ -60,6 +61,9 @@ def _reference(variants, ld_scores):
     pos = np.asarray(variants.pos)
     if chrom.shape != scores.shape or pos.shape != scores.shape or not scores.size:
         raise ValueError("reference requires chromosome and position for every variant")
+    if pos.dtype.kind not in "iu" and (pos.dtype.kind != "f" or not np.isfinite(pos).all()
+                                      or np.any(pos != np.floor(pos))):
+        raise ValueError("reference positions must be finite integers")
     if np.any(pos <= 0):
         raise ValueError("reference positions must be positive")
     labels, inv = np.unique(chrom, return_inverse=True)
@@ -161,28 +165,39 @@ def _read(path, read_options):
     options = dict(read_options or {})
     for name, value in options.items():
         reject_masked(name, value)
+    # Inspect with the same indexed overrides as the reader. Only read_sumstats
+    # takes require_n, which controls missing data rather than column mapping.
+    mapping = {k: v for k, v in options.items() if k != "require_n"}
     try:
-        header, _ = allelign.detect_columns(path)
-    except (OSError, ValueError):
-        header = None          # allelign reports its own error when it reads the file
-    if header is not None:
-        _check_effective_n(path, header, options)
+        preflight = allelign.inspect_columns(path, **mapping)
+    except ValueError:
+        # A duplicate header can prevent even inspection. Check N independently
+        # before propagating the mapping error.
+        if Path(path).is_file():
+            opener = gzip.open if str(path).endswith((".gz", ".bgz", ".bgzip")) else open
+            with opener(path, "rt", encoding="utf-8-sig") as stream:
+                line = stream.readline().rstrip("\r\n")
+            delim = "\t" if "\t" in line else "," if "," in line else None
+            _check_effective_n(path, line.split(delim), options)
+        raise
+    header = preflight["header"]
+    _check_effective_n(path, header, options)
     try:
         ss = allelign.read_sumstats(path, **options)
     except ValueError as exc:
         if options.keys() & set(_EFFECT_FIELDS) or not Path(path).is_file():
             raise
-        try:
-            preflight = allelign.inspect_columns(path, **options)
-        except (OSError, ValueError):
-            raise exc from None
         missing = preflight["missing"]
         if "beta/or" not in missing or "ea" in missing or "oa" in missing:
             raise
         try:
-            return _read_ldsc_z(path, preflight["header"], options, drop_invalid=False)
+            return _read_ldsc_z(path, header, options, drop_invalid=False)
         except ValueError as munged_exc:
             raise ValueError(f"{exc}; nor is it a z-score file ({munged_exc})") from None
+    if (len(ss) and not options.keys() & set(_EFFECT_FIELDS)
+            and any(h.strip().upper() in _Z_COLUMNS for h in header) and not np.isfinite(ss.se).any()):
+        raise ValueError(f"{path}: BETA or OR has no finite SE. Supply SE or a usable P value, "
+                         "or use read_ldsc_munged to select signed Z explicitly.")
     return _balanced_n(ss, from_file=True)
 
 
@@ -301,15 +316,16 @@ def ldsc_h2_sumstats(sumstats, variants, ld_scores, *, m_snps, read_options=None
     rows. Fit options follow :func:`ldsc_h2`; ``chi2_cap=None`` defaults on
     normally and off with ``ldsc_compat=True``, where ``w_ld`` supplies
     optional separate over-counting scores per reference row.
+    Call ``variants.freeze()`` to reuse the matching index across fits.
     """
     m_snps = _finite_control("m_snps", m_snps, lower=1.0)
-    reject_masked("drop_ambiguous", drop_ambiguous)
-    reject_masked("chi2_cap", chi2_cap)
-    reject_masked("ldsc_compat", ldsc_compat)
-    variants, scores = _reference(variants, ld_scores)
-    w = _w_ld(w_ld, scores)
+    _require_bool("drop_ambiguous", drop_ambiguous)
+    _require_bool("ldsc_compat", ldsc_compat)
     if chi2_cap is None:
         chi2_cap = not ldsc_compat
+    _require_bool("chi2_cap", chi2_cap)
+    variants, scores = _reference(variants, ld_scores)
+    w = _w_ld(w_ld, scores)
     h, qc = _prepare(sumstats, variants, read_options, qc_options, drop_ambiguous, liftover)
     z = h.beta / h.se
     keep = ldsc_chi2_keep(z * z, h.n_eff)[0] if chi2_cap else np.ones(len(h), bool)
@@ -345,15 +361,16 @@ def ldsc_rg_sumstats(sumstats1, sumstats2, variants, ld_scores, *, m_snps,
     by allelign 0.3+. See ``docs/LDSC.md``
     for inputs, examples, and interpretation. ``liftover``, ``ldsc_compat``, ``w_ld`` and
     ``chi2_cap=None`` behave as in :func:`ldsc_h2_sumstats`.
+    Call ``variants.freeze()`` to reuse the matching index across traits and fits.
     """
     m_snps = _finite_control("m_snps", m_snps, lower=1.0)
-    reject_masked("drop_ambiguous", drop_ambiguous)
-    reject_masked("chi2_cap", chi2_cap)
-    reject_masked("ldsc_compat", ldsc_compat)
-    variants, scores = _reference(variants, ld_scores)
-    w = _w_ld(w_ld, scores)
+    _require_bool("drop_ambiguous", drop_ambiguous)
+    _require_bool("ldsc_compat", ldsc_compat)
     if chi2_cap is None:
         chi2_cap = not ldsc_compat
+    _require_bool("chi2_cap", chi2_cap)
+    variants, scores = _reference(variants, ld_scores)
+    w = _w_ld(w_ld, scores)
     h1, q1 = _prepare(sumstats1, variants, read_options1, qc_options1, drop_ambiguous, liftover)
     h2, q2 = _prepare(sumstats2, variants, read_options2, qc_options2, drop_ambiguous, liftover)
     label1, label2 = _label(sumstats1, "trait 1"), _label(sumstats2, "trait 2")

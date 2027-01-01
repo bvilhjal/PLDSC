@@ -27,7 +27,8 @@ class LDSCResult:
 
     h2: float                   # SNP heritability (regression slope on x = N*ell/M)
     h2_se: float                # block-jackknife standard error
-    intercept: float            # ~1 under a compatible, unconfounded model
+    intercept: float            # ~1 without confounding and with exact, matched LD
+    # Finite-reference LD-score error and LD mismatch can shift it. The jackknife SE omits both.
     intercept_se: float
     mean_chisq: float
     ratio: float                # (intercept - 1) / (mean_chisq - 1), NaN when mean_chisq <= 1
@@ -123,16 +124,45 @@ def _jackknife_bounds(m, n_blocks, ld_block_ids=None):
         stops = np.cumsum(sizes)
         return stops - sizes, stops
     reject_masked("ld_block_ids", ld_block_ids)
-    ids = np.asarray(ld_block_ids)
+    # A common dtype can silently merge 9 and "9", or round large integers
+    # in a list containing a float. Keep the original scalars until checked.
+    ids = np.asarray(ld_block_ids, dtype=None if isinstance(ld_block_ids, np.ndarray) else object)
     if ids.shape != (m,):
         raise ValueError("ld_block_ids must have one label per row")
-    starts = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
-    if np.unique(ids[starts]).size != starts.size:
+    if ids.dtype.kind in "fcMm" and np.any(ids != ids):
+        raise ValueError("ld_block_ids must not contain missing labels")
+    try:
+        if ids.dtype.kind == "O":
+            kind = None
+            for label in ids:
+                if label is None or label != label:
+                    raise ValueError("ld_block_ids must not contain missing labels")
+                current = np.dtype(type(label)).kind
+                if kind is not None and current != kind:
+                    raise ValueError("ld_block_ids must have a single label type")
+                kind = current
+        starts = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
+        distinct = len(set(ids[starts]))
+    except TypeError:
+        raise ValueError("ld_block_ids must contain nonmissing, hashable scalar labels") from None
+    if distinct != starts.size:
         raise ValueError("ld_block_ids must label contiguous runs of rows, one run per LD block")
     if starts.size > n_blocks:
         group = starts * n_blocks // m
         starts = starts[np.r_[True, group[1:] != group[:-1]]]
     return starts.astype(np.int64), np.r_[starts[1:], m].astype(np.int64)
+
+
+_SQRT_TINY = np.sqrt(np.finfo(float).tiny)
+
+
+def _scale_predictor(x):
+    """Keep x² out of the subnormal range for extreme M. Divide slopes and SEs by the scale."""
+    if x.size and x[0] < _SQRT_TINY:
+        scale = float(x.max())
+        if 0. < scale < _SQRT_TINY:
+            return x / scale, scale
+    return x, 1.
 
 
 def _varies(lo, hi):
@@ -356,7 +386,7 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
             UserWarning, stacklevel=3)
     M = float(m_snps if m_snps is not None else m)
 
-    x = N * ell / M               # slope on x is h2 directly
+    x, scale = _scale_predictor(N * ell / M)
     if constrain_intercept is None and not _varies(x.min(), x.max()):
         raise ValueError(
             "LD scores (times N) have no variation across variants, so the "
@@ -418,5 +448,5 @@ def _ldsc_h2(chisq, ld_scores, n_eff, *, m_snps, n_blocks, constrain_intercept,
 
     mean_chisq = float(chisq.mean())
     ratio = (intercept - 1.0) / (mean_chisq - 1.0) if mean_chisq > 1.0 else float("nan")
-    return LDSCResult(h2=float(h2), h2_se=h2_se, intercept=float(intercept),
+    return LDSCResult(h2=float(h2 / scale), h2_se=float(h2_se / scale), intercept=float(intercept),
                       intercept_se=int_se, mean_chisq=mean_chisq, ratio=ratio)

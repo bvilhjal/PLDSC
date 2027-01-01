@@ -205,16 +205,18 @@ def main():
         print(f"  chr{c}: {per[-1]['n_reference']} reference, {per[-1]['pos'].size} regression "
               f"variants, three arms scored ({time.time() - t:.0f}s)")
 
+    r0_pass = False
     if 22 in args.chroms:
         cache = os.path.join(GK.OUT, "chr22.npz")
         if os.path.exists(cache):
-            ref = np.load(cache, allow_pickle=False)["scores"]
+            with np.load(cache, allow_pickle=False) as scores:
+                ref = scores["scores"]
             mine = per[args.chroms.index(22)]["arms"]["A1"]["scores"]
             diff = float(np.abs(ref - mine).max()) if ref.shape == mine.shape else np.inf
-            ok = diff <= R0_TOL
+            r0_pass = diff <= R0_TOL
             print(f"\nR0: chr22 A1 scores vs cached kappa_gw scores, max |diff| = {diff:.2e} "
-                  f"-> {'PASS' if ok else 'FAIL'}")
-            if not ok:
+                  f"-> {'PASS' if r0_pass else 'FAIL'}")
+            if not r0_pass:
                 print("R0 FAILED: stopping; nothing below would be interpretable.")
                 return
         else:
@@ -243,16 +245,25 @@ def main():
         print(f"  S({alpha:+.2f}): {pi[0]:.3f} / {pi[1]:.3f}   (difference from A1 "
               f"{d[0]:+.3f} / {d[1]:+.3f})")
     if args.chroms == [22]:
-        verdict = "A1-ROBUST" if worst <= TOL else "A1-CONDITIONAL"
-        print(f"  R1: largest |difference| {worst:.3f} vs tolerance {TOL} -> {verdict}")
+        if r0_pass:
+            verdict = "A1-ROBUST" if worst <= TOL else "A1-CONDITIONAL"
+            print(f"  R1: largest |difference| {worst:.3f} vs tolerance {TOL} -> {verdict}")
+        else:
+            print("  R1: NOT EVALUATED (R0 did not pass)")
     if sorted(args.chroms) == list(range(1, 23)):
         got = (f"{base[0]:.3f}", f"{base[1]:.3f}")
+        r2_pass = got == TABLE6_A1
         print(f"  R2 precondition: A1 pi {got[0]} / {got[1]} vs Table 6 "
-              f"{TABLE6_A1[0]} / {TABLE6_A1[1]} -> {'PASS' if got == TABLE6_A1 else 'FAIL'}")
-        pi = penalty(arms, -0.38, sel, X)[0]
-        d = max(abs(pi[0] - base[0]), abs(pi[1] - base[1]))
-        print(f"  R2: S(-0.38) largest |difference| {d:.3f} vs tolerance {TOL} -> "
-              + ("caveat closed genome-wide" if d <= TOL else "companion row in Table 6"))
+              f"{TABLE6_A1[0]} / {TABLE6_A1[1]} -> {'PASS' if r2_pass else 'FAIL'}")
+        if not r2_pass:
+            print("  R2: NOT EVALUATED (Table 6 precondition failed)")
+        elif not r0_pass:
+            print("  R2: NOT EVALUATED (R0 did not pass)")
+        else:
+            pi = penalty(arms, -0.38, sel, X)[0]
+            d = max(abs(pi[0] - base[0]), abs(pi[1] - base[1]))
+            print(f"  R2: S(-0.38) largest |difference| {d:.3f} vs tolerance {TOL} -> "
+                  + ("caveat closed genome-wide" if d <= TOL else "companion row in Table 6"))
 
     print("\nTable AK3. pi for every ancestry and rho, EUR 0.75 + X, OLS / weighted (descriptive)")
     print(f"  {'arm':>8s} {'X':>4s} " + " ".join(f"{'rho=' + str(r):>15s}" for r in RHOS))

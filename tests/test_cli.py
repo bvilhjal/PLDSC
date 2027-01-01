@@ -1,5 +1,6 @@
 """End-to-end checks of command-line LDSC against the Python API."""
 import gzip
+import hashlib
 import inspect
 import json
 import os
@@ -58,6 +59,9 @@ def test_cli_fits_match_python_and_record_processing(gwas_files, tmp_path):
     assert out["qc"][0]["n_drop_lowMAF"] == 1
     assert out["options"]["read_options"][0]["n_eff"] == "N_EFF"
     assert out["options"]["ncores"] == 2
+    assert out["inputs"]["reference_sha256"] == hashlib.sha256(reference.read_bytes()).hexdigest()
+    assert out["inputs"]["ld_scores_sha256"] == hashlib.sha256(scores.read_bytes()).hexdigest()
+    assert "w_ld_scores_sha256" not in out["inputs"]
 
     target = tmp_path / "rg.json"
     run = _command("rg", "--sumstats1", one, "--sumstats2", two, "--n-eff2", "7000",
@@ -102,6 +106,72 @@ def test_cli_leaves_out_long_range_ld_by_default(gwas_files):
     assert kept.returncode == 0, kept.stderr
     out = json.loads(kept.stdout)
     assert out["long_range_ld"] is None and out["n_retained"] == 119
+
+
+@pytest.fixture
+def joined_gwas(tmp_path):
+    reference, scores, trait = (tmp_path / name for name in ("ref.bim", "ld.npy", "joined.tsv"))
+    ell = np.linspace(1., 5., 80)
+    np.save(scores, ell)
+    # One low-INFO row and one APOE row, at opposite ends of the LD range.
+    reference.write_text("".join(f"1 rs{i} 0 {100 + i} A C\n" for i in range(79))
+                         + "19 rs79 0 45412079 A C\n")
+    z = np.sqrt(1 + .22 * ell)
+    z[0], z[-1] = 2., 3.
+    trait.write_text("SNP A1 A2 BETA SE EAF EAF NEFF N_EFF INFO\n" + "".join(
+        f"rs{i} A C {v if i % 2 else -v} 1 .3 .4 50000 100000 {.8 if i == 0 else 1}\n"
+        for i, v in enumerate(z)))
+    return list(map(str, ["h2", "--sumstats", trait, "--reference", reference, "--ld-scores", scores,
+                          "--m-snps", 50000, "--column", "eaf=5", "--allow-low-coverage"]))
+
+
+def test_cli_indexed_eaf_still_requires_explicit_n(joined_gwas, capsys):
+    assert main(joined_gwas) == 2
+    error = capsys.readouterr().err
+    assert "multiple effective N columns" in error and "n_eff=... On the command line" in error
+    assert main([*joined_gwas, "--column", "n_eff=NEFF"]) == 0
+    assert json.loads(capsys.readouterr().out)["qc"][0]["sumstats_parse"]["n_eff_source"] == "column:neff"
+
+
+def test_cli_refuses_to_hash_a_replaced_reference(joined_gwas, monkeypatch, capsys):
+    read = allelign.read_variants
+    def replace_after_read(path):
+        variants = read(path)
+        Path(path).write_text("1 rs0 0 100 A C\n")
+        return variants
+    monkeypatch.setattr(allelign, "read_variants", replace_after_read)
+    assert main([*joined_gwas, "--column", "n_eff=NEFF"]) == 2
+    result = capsys.readouterr()
+    assert not result.out and "ref.bim: input changed" in result.err
+
+
+@pytest.mark.parametrize("flags", [("--include-apoe",), ("--min-info", ".9")], ids=["apoe", "info"])
+def test_cli_explicit_reference_filters_change_h2(joined_gwas, capsys, flags):
+    args = [*joined_gwas, "--column", "n_eff=NEFF"]
+    assert main(args) == 0
+    full = json.loads(capsys.readouterr().out)
+    assert main([*args, *flags]) == 0
+    filtered = json.loads(capsys.readouterr().out)
+    assert full["n_retained"] == 80 and filtered["n_retained"] == 79
+    assert filtered["long_range_ld"]["n_dropped"] == int(flags[0] == "--include-apoe")
+    assert filtered["qc"][0]["n_drop_lowINFO"] == int(flags[0] == "--min-info")
+    assert filtered["estimate"]["h2"] != pytest.approx(full["estimate"]["h2"])
+
+
+@pytest.mark.parametrize("flag,value,extra", [
+    ("--ncores", "0", []), ("--n-blocks", "0", []), ("--n-iter", "-1", []),
+    ("--n-blocks", "1", ["--ldsc-compat"]), ("--n-iter", "1", ["--ldsc-compat"]),
+    ("--m-snps", "0", []), ("--min-n-ratio", "0", []), ("--min-n-ratio", "1.1", []),
+    ("--min-maf", "-.1", []), ("--min-maf", ".51", []),
+    ("--min-info", "-.1", []), ("--min-info", "1.1", []), ("--min-info", "nan", []),
+])
+def test_cli_numeric_preflight_precedes_file_reads(capsys, flag, value, extra):
+    args = ["h2", "--sumstats", "missing.tsv", "--reference", "missing.bim", "--ld-scores", "missing.npy"]
+    if flag != "--m-snps":
+        args += ["--m-snps", "100"]
+    assert main([*args, flag, value, *extra]) == 2
+    error = capsys.readouterr().err
+    assert flag in error and "missing" not in error
 
 
 def test_cli_rejects_conflicting_inputs_and_writes_strict_json(gwas_files, tmp_path):
@@ -227,6 +297,7 @@ def test_cli_ldsc_compat_matches_python_and_requires_explicit_m(gwas_files, tmp_
     assert out["estimate"]["h2_se"] == pytest.approx(expected.estimate.h2_se)
     assert out["options"]["ldsc_compat"] is True and out["options"]["chi2_cap"] is False
     assert out["options"]["estimator"].startswith("ldsc-compatible (two-step")
+    assert out["inputs"]["w_ld_scores_sha256"] == hashlib.sha256(weights.read_bytes()).hexdigest()
     if filter_regions:
         assert out["long_range_ld"]["n_dropped"] == 20
     # r_g follows ldsc --rg, which is one-step unless --two-step is given.
@@ -294,18 +365,20 @@ def test_cli_fails_closed_on_low_coverage_build_and_out(gwas_files, tmp_path):
     assert est["gcov_se"] > 0 and len(est["h2_se"]) == 2 and all(v > 0 for v in est["h2_se"])
 
 
-def test_cli_explains_build_mismatch_and_small_reference(gwas_files, capsys):
+def test_cli_explains_build_mismatch_and_small_reference(gwas_files, capsys, monkeypatch):
     reference, scores, one, _, _ = gwas_files
     args = list(map(str, ["h2", "--sumstats", one, "--reference", reference, "--ld-scores", scores,
                          "--m-snps", "120", "--n-blocks", "8", "--reference-build", "GRCh37"]))
     assert main(args) == 2
     low = capsys.readouterr().err
-    assert main([*args, "--sumstats-build", "GRCh38"]) == 2
-    mismatch = capsys.readouterr().err
     assert "reference itself has fewer than --min-snps" in low and "adequate_coverage" not in low
-    assert "Lift the summary statistics" in mismatch
-    if "liftover" in inspect.signature(allelign.harmonize).parameters:
-        assert "omit --sumstats-build" in mismatch and "when automatic liftover is available" in mismatch
+    for version in ("0.3.0", "0.3.6", "0.3.10", "unknown"):
+        monkeypatch.setattr(allelign, "__version__", version)
+        assert main([*args, "--sumstats-build", "GRCh38"]) == 2
+        mismatch = capsys.readouterr().err
+        assert "Lift the summary statistics" in mismatch
+        available = "liftover" in inspect.signature(allelign.harmonize).parameters
+        assert ("omit --sumstats-build" in mismatch) == (available and version in ("0.3.6", "0.3.10"))
 
 
 def test_cli_prepare_scores_error_names_the_column_flags(gwas_files, tmp_path):
@@ -457,12 +530,19 @@ def test_score_matrix_names_flag(gwas_files, tmp_path, flag):
     assert flag in run.stderr and str(matrix) in run.stderr and "one-dimensional" in run.stderr
 
 
-@pytest.mark.parametrize("case", ["truncated-bim", "truncated-scores", "bad-gzip", "bad-unicode", "truncated-gwas"])
+@pytest.mark.parametrize("case", ["truncated-bim", "truncated-scores", "bad-gzip", "bad-unicode", "truncated-gwas",
+                                  "deflate-bim", "deflate-scores", "bad-zip"])
 def test_cli_read_errors_name_input(gwas_files, tmp_path, case):
     reference, scores, one, _, _ = gwas_files
-    if case == "truncated-bim":
+    invalid_block = gzip.compress(b"")[:10] + b"\x07"  # reserved DEFLATE block type
+    if case == "bad-zip":
+        bad = tmp_path / "bad.npy"
+        bad.write_bytes(b"PK\x03\x04broken")
+        run = _command("h2", "--sumstats", one, "--reference", reference, "--ld-scores", bad,
+                       "--m-snps", "120")
+    elif case in ("truncated-bim", "deflate-bim"):
         bad = tmp_path / "bad.bim.gz"
-        bad.write_bytes(gzip.compress(reference.read_bytes())[:-6])
+        bad.write_bytes(invalid_block if case == "deflate-bim" else gzip.compress(reference.read_bytes())[:-6])
         run = _command("h2", "--sumstats", one, "--reference", bad, "--ld-scores", scores,
                        "--m-snps", "120", "--include-long-range-ld-grch37")
     elif case == "truncated-gwas":
@@ -473,6 +553,7 @@ def test_cli_read_errors_name_input(gwas_files, tmp_path, case):
     else:
         bad = tmp_path / ("bad.tsv" if case == "bad-unicode" else "bad.tsv.gz")
         contents = {"truncated-scores": gzip.compress(b"CHR SNP BP L2\n6 rs0 1000000 2\n")[:-6],
+                    "deflate-scores": invalid_block,
                     "bad-gzip": b"not gzip", "bad-unicode": b"\xff"}[case]
         bad.write_bytes(contents)
         run = _command("prepare-scores", "--reference", reference, "--score-files", bad,
@@ -493,6 +574,8 @@ def test_cli_read_errors_name_cli_options(gwas_files, tmp_path, header, row):
     run = _command("h2", "--sumstats", path, "--reference", reference, "--ld-scores", scores, "--m-snps", "120")
     assert run.returncode == 2
     assert "On the command line use --column FIELD=COLUMN or --n-eff." in run.stderr
+    if "NEFF" in header:
+        assert "select one with n_eff=... On the command line" in run.stderr
 
 
 @pytest.mark.parametrize("competing_writer", [False, True])

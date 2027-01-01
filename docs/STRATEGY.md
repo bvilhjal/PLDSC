@@ -87,9 +87,10 @@ Table 3. Order of work; steps 7–8 come from report §10–11.
   its multi-ancestry meta. A 2026 bioRxiv preprint is now citable:
   *"LDSC regression-based heritability estimates can be biased when summary
   statistics are obtained from meta-analysis or imputed variants"*
-  (doi 10.64898/2026.07.05.736573, PMID 42465239) — it reports the phenomenon
-  and one magnitude (AD 0.265 → 0.160 with imputed variants) but, on the
-  available record, neither the composition-matched score MA2 nor the
+  (Dong et al., doi 10.64898/2026.07.05.736573, PMID 42465239). It reports
+  lower h² after meta-analysis and, separately, after adding imputed variants
+  (INFO > 0.9) to array variants (AD 0.265, SE 0.148 → 0.160, SE 0.041) but, on
+  the available record, neither the composition-matched score MA2 nor the
   panel-only κ. Popcorn and S-LDXR use cross-population LD for ancestry-specific
   summary statistics and distinguish effect scales. [Momin et al.](https://www.nature.com/articles/s41467-023-36281-x)
   estimate cross-ancestry genetic correlation from individual-level data.

@@ -1,5 +1,6 @@
 """Bounded-memory LD scores, adapted from LDpred3 (commit 2f5d108)."""
 from __future__ import annotations
+import warnings
 from dataclasses import dataclass
 import numpy as np
 from ._common import reject_masked
@@ -88,6 +89,8 @@ def _float_valid_numpy(a):
 
 
 def _dense_block_valid(a):
+    if a.flags.f_contiguous:
+        a = a.T  # the checks are symmetric, and these rows are contiguous
     if a.dtype == np.int8:
         if HAVE_NUMBA and a.flags.c_contiguous:
             return bool(_int8_valid_tiled(a))
@@ -132,12 +135,20 @@ class LowRankLD:
         """True when the factor is stored as int8."""
         return np.asarray(self.U).dtype == np.int8
 
-def _lowrank_ld_scores(R):
+def _decodes_float32_slices(R):
+    """Whether R.U, like LDpred3's LR8S factor, is packed and decodes the slices asked for."""
+    U = R.U
+    return (not isinstance(U, np.ndarray) and not R.is_int8
+            and getattr(U, "ndim", None) == 2 and getattr(U, "dtype", None) == np.float32
+            and hasattr(U, "shape") and hasattr(U, "__getitem__"))
+
+
+def _lowrank_ld_scores(R, diag):
     """Float64 contractions, tiled when widening the whole factor is costly.
 
     On the tiled path an int8 factor's unscaled Gram tiles are formed in
     float32, which is exact for the tile height used; accumulation, scaling
-    and the score pass stay float64.
+    and the score pass stay float64. ``diag`` holds the scaled squared row norms.
     """
     m, rank = R.U.shape
     scale = float(R.scale) if R.is_int8 else 1.0
@@ -172,7 +183,6 @@ def _lowrank_ld_scores(R):
                     R.U[start:start+512, b:b+512], dtype=float))
                 term = np.einsum("ij,ij->i", left @ gram, right)
                 score[start:start+512] += term * (scale**2 if a == b else 2 * scale**2)
-    diag = _row_sumsq(R.U) * scale**2
     score += 1.0 - diag**2
     return score
 
@@ -185,7 +195,9 @@ def ld_scores(blocks, *, n_ref=None):
     a bare dense matrix may be passed instead of a one-block list.
     Dense int8 blocks represent correlations scaled by 127; floating matrices
     contain correlations directly. A LowRankLD or LDpred3 LowRankLD factor is
-    contracted without forming its dense matrix. Scores omit between-block LD.
+    contracted without forming its dense matrix, and LDpred3's packed LR8S rows
+    are decoded a tile at a time. Scores omit between-block LD. LR8 blocks that
+    LDpred3 built before 0.11.40 (``construction="ppca-v1"``) give a UserWarning.
     ``n_ref`` optionally applies the conventional finite-reference correction.
     Calculate scores on the full variant map before subsetting regression rows.
     """
@@ -207,6 +219,7 @@ def ld_scores(blocks, *, n_ref=None):
         raise ValueError("at least one variant is required")
     result = np.empty(m)
     seen = np.zeros(m, dtype=bool)
+    warned_legacy = False
     for R, index in blocks:
         idx = np.asarray(index)
         if idx.ndim != 1 or idx.dtype.kind not in "iu" or not idx.size:
@@ -218,7 +231,8 @@ def ld_scores(blocks, *, n_ref=None):
         if hasattr(R, "U") and hasattr(R, "scale") and hasattr(R, "is_int8"):
             reject_masked("U", R.U)
             reject_masked("scale", R.scale)
-            U = np.asarray(R.U)
+            packed = _decodes_float32_slices(R)
+            U = R.U if packed else np.asarray(R.U)
             scale = float(R.scale)
             if U.ndim != 2 or U.shape[0] != k or not 1 <= U.shape[1] <= k:
                 raise ValueError("low-rank factor has invalid shape")
@@ -230,13 +244,27 @@ def ld_scores(blocks, *, n_ref=None):
                 if U.min() == -128:
                     raise ValueError("invalid low-rank factor values")
             else:
-                rows = max(1, min(512, (8 << 20) // max(1, U.shape[1] * U.itemsize)))
+                rows = max(1, min(512, (8 << 20) // (U.shape[1] * np.dtype(U.dtype).itemsize)))
+                diag = np.empty(k)
                 for start in range(0, k, rows):
-                    if not np.all(np.isfinite(U[start:start + rows])):
+                    part = np.asarray(U[start:start + rows])
+                    if not np.all(np.isfinite(part)):
                         raise ValueError("invalid low-rank factor values")
-            if np.max(_row_sumsq(U) * scale * scale) > 1.0 + 2e-5:
+                    if packed:
+                        diag[start:start + rows] = _row_sumsq(part)
+            if not packed:
+                # Whole: NumPy's summation order depends on the shape of a Fortran array.
+                diag = _row_sumsq(U) * scale**2
+            if np.max(diag) > 1.0 + 2e-5:
                 raise ValueError("low-rank factor has a row norm above one")
-            score = _lowrank_ld_scores(R)
+            if not warned_legacy and getattr(R, "construction", None) == "ppca-v1":
+                kind = getattr(R, "kind", None)
+                if kind == "LR8" or (kind is None and R.is_int8):
+                    warnings.warn("LR8 blocks stamped 'ppca-v1' were built before LDpred3 0.11.40, whose rounding "
+                                  "understated LD for some variants, so their LD scores can be too low. "
+                                  "Only a rebuild from the source LD corrects them.", UserWarning, stacklevel=2)
+                    warned_legacy = True
+            score = _lowrank_ld_scores(R, diag)
         else:
             reject_masked("LD block", R)
             arr = np.asarray(R)

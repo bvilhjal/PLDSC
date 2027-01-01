@@ -26,7 +26,8 @@ from importlib.resources import files
 
 import allelign
 import numpy as np
-from allelign._common import validate_boolean
+
+from ._common import _require_bool
 
 #: Bundled references by name, as (scores bundle, provenance) file names.
 _REFERENCES = {"hm3-eur": ("hm3_eur.npz", "hm3_eur.json")}
@@ -46,6 +47,7 @@ class LDReference:
     genome_build: str
     provenance: dict
     long_range_ld: dict | None = None  # regions left out, or None if kept
+    n_ref: int | None = None          # people in the LD reference panel
 
     def __repr__(self):
         return (f"LDReference({self.name!r}: {len(self.variants)} variants, "
@@ -67,15 +69,18 @@ def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_ap
     fits. At fixed regression weights, changing this count rescales h2.
     It does not change the variants summed into the LD scores or isolate
     the contribution of a causal subset. Loading reads only package
-    data, checks the recorded checksum and needs no network.
+    data, checks the recorded checksum and needs no network. The matching
+    columns of ``variants`` are read-only so fits can reuse their indices.
 
     By default, variants in allelign's long-range LD regions for the
     bundle's genome build (including the MHC) are left out of the
     regression set, and ``long_range_ld`` records how many; the variant
     counts are unchanged. ``include_long_range_ld=True`` keeps them.
     ``include_apoe=True`` adds the APOE region to the regions left out.
+    These two options are mutually exclusive.
     """
-    validate_boolean(include_long_range_ld=include_long_range_ld, include_apoe=include_apoe)
+    _require_bool("include_long_range_ld", include_long_range_ld)
+    _require_bool("include_apoe", include_apoe)
     if include_long_range_ld and include_apoe:
         raise ValueError("include_apoe has no effect when long-range LD regions are kept")
     if name not in _REFERENCES:
@@ -112,7 +117,7 @@ def load_ld_reference(name="hm3-eur", *, include_long_range_ld=False, include_ap
         long_range_ld = {"genome_build": build, "include_apoe": include_apoe,
                          "n_dropped": int(in_region.sum())}
     return LDReference(
-        name=name, variants=variants, scores=scores, maf=maf,
+        name=name, variants=variants.freeze(), scores=scores, maf=maf,
         m_snps=int(provenance["m_snps"]), m_snps_5_50=int(provenance["m_snps_5_50"]),
         ancestry=provenance["ancestry"], genome_build=provenance["genome_build"],
-        provenance=provenance, long_range_ld=long_range_ld)
+        provenance=provenance, long_range_ld=long_range_ld, n_ref=provenance.get("n_ref"))

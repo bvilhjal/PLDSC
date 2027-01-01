@@ -1,8 +1,10 @@
 """Small phased VCFs exercise the same cache as the download script."""
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import io
 from pathlib import Path
 import tarfile
+from threading import Event
 
 import numpy as np
 import pytest
@@ -57,17 +59,101 @@ def test_vcf_cache_parses_the_bytes_it_hashed(tmp_path, monkeypatch):
     _write_vcf(source, 101, "1|1")
     newer = tmp_path / "newer.vcf.gz"
     _write_vcf(newer, 102, "0|1")
-    makedirs = bench.os.makedirs
+    open_gzip = gzip.open
 
-    def publish_between_hash_and_parse(*args, **kwargs):
+    def publish_between_hash_and_parse(stream, *args, **kwargs):
         newer.replace(source)
-        makedirs(*args, **kwargs)
+        return open_gzip(stream, *args, **kwargs)
 
-    monkeypatch.setattr(bench.os, "makedirs", publish_between_hash_and_parse)
+    monkeypatch.setattr(bench.gzip, "open", publish_between_hash_and_parse)
     bench.parse_and_cache(22)
     _, pos_path, _ = bench.cache_paths(22)
     assert not newer.exists()
     np.testing.assert_array_equal(np.load(pos_path), [101])
+
+
+@pytest.mark.parametrize("gt", ["0/1", "1/1", ".|.", "./.", "0|1extra"])
+def test_vcf_cache_rejects_unsupported_genotypes(tmp_path, monkeypatch, gt):
+    bench = _bench(tmp_path, monkeypatch)
+    _write_vcf(bench.vcf_path(22), 101, gt)
+    with pytest.raises(ValueError, match="GT"):
+        bench.load_chrom(22)
+
+
+@pytest.mark.parametrize("member", ["positions", "samples"])
+def test_vcf_cache_rejects_mismatched_shapes(tmp_path, monkeypatch, member):
+    bench = _bench(tmp_path, monkeypatch)
+    source = Path(bench.vcf_path(22))
+    _write_vcf(source, 101, "1|1")
+    bench.parse_and_cache(22)
+    source.unlink()
+    _, positions, samples = bench.cache_paths(22)
+    if member == "positions":
+        np.save(positions, [101, 102])
+    else:
+        Path(samples).write_text("a\nb\nc")
+    with pytest.raises(ValueError, match="shape"):
+        bench.load_chrom(22)
+
+
+def test_vcf_cache_serializes_writers(tmp_path, monkeypatch):
+    bench = _bench(tmp_path, monkeypatch)
+    source, newer = Path(bench.vcf_path(22)), tmp_path / "newer.vcf.gz"
+    _write_vcf(source, 101, "1|1")
+    _write_vcf(newer, 202, "0|1")
+    paused, resume, second_started, second_done = (Event() for _ in range(4))
+    save = np.save
+
+    def pause_first_genotype_write(path, array):
+        save(path, array)
+        if array.shape == (2, 1) and array[1, 0] == 2:
+            paused.set()
+            assert resume.wait(10)
+
+    def write_second():
+        second_started.set()
+        bench.parse_and_cache(22)
+        second_done.set()
+
+    monkeypatch.setattr(bench.np, "save", pause_first_genotype_write)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(bench.parse_and_cache, 22)
+        try:
+            assert paused.wait(10)
+            newer.replace(source)
+            second = pool.submit(write_second)
+            assert second_started.wait(10)
+            overlapped = second_done.wait(.5)
+        finally:
+            resume.set()
+        first.result(timeout=10)
+        second.result(timeout=10)
+    source.unlink()
+    _, genotypes, positions = bench.load_chrom(22)
+    np.testing.assert_array_equal(positions, [202])
+    np.testing.assert_array_equal(genotypes, [[0], [1]])
+    assert not overlapped
+
+
+def test_interrupted_vcf_staging_preserves_previous_generation(tmp_path, monkeypatch):
+    bench = _bench(tmp_path, monkeypatch)
+    source = Path(bench.vcf_path(22))
+    _write_vcf(source, 101, "1|1")
+    bench.parse_and_cache(22)
+    cache = Path(bench.CACHE)
+    before = {p.name: p.read_bytes() for p in cache.iterdir()}
+    _write_vcf(source, 202, "0|1")
+    save = np.save
+
+    def interrupt_positions(path, array):
+        if array.ndim == 1:
+            raise OSError("interrupted position write")
+        save(path, array)
+
+    monkeypatch.setattr(bench.np, "save", interrupt_positions)
+    with pytest.raises(OSError, match="interrupted position write"):
+        bench.parse_and_cache(22)
+    assert {p.name: p.read_bytes() for p in cache.iterdir()} == before
 
 
 @pytest.mark.parametrize("existing", [False, True])
@@ -112,6 +198,23 @@ def test_writers_leave_each_others_staging_files(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         fetch_1000g.fetch("url", str(dest), [("size", "4")])
     assert sorted(tmp_path.iterdir()) == sorted([dest, cache, *others])
+
+
+def test_vcf_checksum_failure_stays_on_the_selected_release(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import fetch_1000g
+
+    urls = []
+    def invalid_download(url, **kwargs):
+        urls.append(url)
+        return io.BytesIO(b"corrupt")
+
+    monkeypatch.setattr(fetch_1000g, "SCRATCH", str(tmp_path))
+    monkeypatch.setattr(fetch_1000g.urllib.request, "urlopen", invalid_download)
+    with pytest.raises(SystemExit, match="md5 mismatch"):
+        fetch_1000g.fetch_vcf(22)
+    assert urls == [f"{fetch_1000g.S3}/{fetch_1000g.VCF_A.format(c=22)}"]
+    assert not list(tmp_path.iterdir())
 
 
 def test_unrestricted_scores_use_the_sample_gram(tmp_path, monkeypatch):

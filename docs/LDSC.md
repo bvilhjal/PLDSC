@@ -118,8 +118,12 @@ after conversion.
 
 UCSC replaced `hg19ToHg38.over.chain.gz` on 2026-12-15, and `allelign` 0.3.5
 and earlier reject the new file. With an empty chain cache, liftover then
-fails in both directions. Install `allelign` 0.3.6 or later, from GitHub until
-PyPI has it, or lift cross-build files beforehand.
+fails in both directions. PyPI serves 0.3.0. Install the version CI tests, or
+lift cross-build files beforehand:
+
+```bash
+python -m pip install "allelign @ git+https://github.com/bvilhjal/allelign.git@9a44000dec8e96f113fc0d750d09c463347de23c"
+```
 
 For a meta-analysis combining ancestries, the matched LD score incorporates
 study weights, relative heritabilities and cross-ancestry effect correlations.
@@ -170,12 +174,12 @@ For nonstandard column names, map each field with `--column` for h², or
 `--column1`/`--column2` independently for r_g:
 
 ```bash
-pldsc h2 --sumstats trait1.tsv.gz --reference reference.bim \
-  --ld-scores reference.ldscores.npy --m-snps 1000000 \
+pldsc h2 --sumstats gwas1.tsv.gz --reference panel.bim \
+  --ld-scores panel.ldscores.npy --m-snps 1000000 \
   --column beta=EFFECT --column se=STDERR --column n_eff=NEFF --out h2.json
 
-pldsc rg --sumstats1 trait1.tsv.gz --sumstats2 trait2.tsv.gz \
-  --reference reference.bim --ld-scores reference.ldscores.npy --m-snps 1000000 \
+pldsc rg --sumstats1 gwas1.tsv.gz --sumstats2 gwas2.tsv.gz \
+  --reference panel.bim --ld-scores panel.ldscores.npy --m-snps 1000000 \
   --column1 n_eff=NEFF --column2 n_cases=CASES --column2 n_controls=CONTROLS \
   --ncores 4 --out rg.json
 ```
@@ -249,6 +253,10 @@ print("common before chi-square filter:", rg.n_common,
       "removed by chi-square filter:", rg.n_chi2_dropped)
 ```
 
+For repeated fits against one in-memory reference, such as the bundle, you
+can call `ref.variants.freeze()` first. allelign then reuses its match index;
+the reference columns become read-only.
+
 The reference can also be a path to a `.bim` or `.pvar` file. If you load
 scores from another format, check variant identities and alleles, not just
 the vector length.
@@ -279,8 +287,7 @@ In COVID-HGI files, `all_inv_var_meta_effective` stores a quarter of the
 balanced effective size. When this column supplies N, PLDSC ensures the
 factor of four is applied exactly once and recorded in
 `sumstats_parse.n_eff_scale`. For an in-memory HGI table without that
-record, pass the original file so PLDSC can verify the scale. Refit any
-analysis that used the raw column as N. The χ² filter may also change.
+record, pass the original file so PLDSC can verify the scale.
 
 ## QC and variant selection
 
@@ -334,8 +341,12 @@ import numpy as np
 from pldsc import ld_scores
 
 R = np.array([[1.0, 0.3, 0.1], [0.3, 1.0, 0.2], [0.1, 0.2, 1.0]])
-scores = ld_scores(R, n_ref=1_000)  # n_ref is optional
+scores = ld_scores(R, n_ref=1_000)
 ```
+
+Pass `n_ref` for any sample LD matrix. Without it the scores are too large,
+and with a fixed intercept h² comes out low (about 8% for 489 people at
+N = 300,000 and h² = 0.25).
 
 For large data, pass disjoint `(matrix, indices)` blocks covering the full
 variant map, as dense float or scaled int8 matrices or as `LowRankLD`
@@ -375,6 +386,14 @@ scores; `ldsc_rg` takes LDpred3-standardized effects rather than GWAS betas.
 Without `m_snps` the array functions use the number of supplied rows and warn
 (`UserWarning`), since that is wrong whenever the scores sum over a larger
 set; the compat functions require it.
+
+`ldsc_h2`, `ldsc_rg` and `ldsc_rg_z` accept `ld_block_ids`, one label per row
+with each LD block a contiguous run; subset it with the other arrays. Jackknife
+blocks then never split an LD block. Without labels they are equal row ranges,
+which can understate SEs when there are few long LD blocks, as on a single
+chromosome or a small panel: in a simulation with 48 long blocks, the 95%
+interval for h² covered 69% without labels and 87% with them. The file
+wrappers, the CLI and compat mode do not take labels.
 
 ## LDSC equivalence
 
@@ -418,6 +437,11 @@ then refer to different rows. At cutoff 30 on the fixture, 304 of 3,000
 variants fell in different blocks in the two marginal fits. This affects
 the interpretation of the ratio jackknife SE.
 
+The two-step cutoff at χ² < 30 has a cost. With exact LD scores, N = 300,000
+and `M_5_50`, compat h² was about 1.5% low at mean χ² 2.5 (h² = 0.25) and 4%
+low at 3.9 (h² = 0.50). When mean χ² exceeds about 2, we recommend the default
+estimator, or `twostep=None` in `ldsc_h2_compat`.
+
 On equal inputs (`w_ld` equal to the regression scores, the same N and M, no
 χ² cap) the default estimator and ldsc's one-step fit agree to about 1e-4 in
 h², but their standard errors differ more: 0.0592 against 0.0512 with 200
@@ -457,6 +481,26 @@ the univariate intercept for h² and the cross-trait intercept for r_g, whose
 marginal intercepts stay free. A cross-trait intercept can reflect sample
 overlap, correlated confounding or model/reference mismatch, and on its own
 it does not separate these.
+
+### Intercepts with the bundled reference
+
+The `hm3-eur` scores are estimated from 489 people in 1000 Genomes. At biobank
+sample sizes, about 2–3% of mean χ² − 1 therefore appears in the intercepts
+without any confounding or sample overlap, and the jackknife SE leaves this
+out. The table gives the default estimator's expected values against UK Biobank
+LD (SBayesRC and VIPRS references; all variants causal, M = 9,997,231,
+r_g = 0.75).
+
+| N (each trait) | h² (each trait) | h² intercept − 1 | Cross-trait intercept |
+|--:|--:|--:|--:|
+| 50,000 | 0.25 | +0.003 to +0.004 | +0.002 to +0.003 |
+| 100,000 | 0.25 | +0.006 to +0.008 | +0.005 to +0.006 |
+| 300,000 | 0.25 | +0.019 to +0.023 | +0.014 to +0.017 |
+| 300,000 | 0.50 | +0.039 to +0.046 | +0.030 to +0.035 |
+| 1,000,000 | 0.25 | +0.068 to +0.078 | +0.052 to +0.059 |
+
+Up to N = 100,000 the h² bias is at most one SE. r_g is not biased (0.749 to
+0.750). These are simulations, not fits to real GWAS.
 
 With a free intercept the predictor must vary on the rows used to fit it.
 For h² check N times the LD score, and for covariance use the geometric

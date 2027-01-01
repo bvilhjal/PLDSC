@@ -18,8 +18,8 @@ suite is designed to close. Three chromosomes (22, 21, 10), a caching parser
       N=262), AFR and FULL,
       each requiring within-cohort variation and MAF >= 0.01.
 
-Caveats carried from the pilot: phase-3 calls are essentially complete, so any
-non-0/1 genotype is treated as homozygous reference; SNP sets are thinned
+Caveats carried from the pilot: the cache requires complete, phased
+biallelic calls; SNP sets are thinned
 (1-in-10 for chr22, 1-in-25 for chr21/10 -- GRM fodder only); P_c uses an
 intercept-only design (no covariates) throughout.
 
@@ -27,6 +27,7 @@ Run:  python experiments/realdata_1000g_benchmarks.py
 """
 from __future__ import annotations
 
+from contextlib import contextmanager, ExitStack
 import gzip
 import hashlib
 import re
@@ -34,9 +35,15 @@ from pathlib import Path
 import warnings
 import os
 import sys
+import tempfile
 import time
 
 import numpy as np
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -66,8 +73,39 @@ def cache_paths(chrom):
             os.path.join(CACHE, f"chr{chrom}_t{t}_samples.txt"))
 
 
+@contextmanager
+def chromosome_cache(chrom):
+    """Keep the cache generation stable through parsing and any caller reads."""
+    paths = cache_paths(chrom)
+    os.makedirs(CACHE, exist_ok=True)
+    lock = Path(CACHE) / f"chr{chrom}.lock"
+    if fcntl is not None:
+        # Keep the inode in place so every waiter acquires the same lock.
+        with lock.open("a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            _parse_and_cache(chrom, paths)
+            yield paths
+    else:
+        while True:
+            try:
+                lock.touch(exist_ok=False)
+                break
+            except FileExistsError:
+                time.sleep(0.05)
+        try:
+            _parse_and_cache(chrom, paths)
+            yield paths
+        finally:
+            lock.unlink()
+
+
 def parse_and_cache(chrom):
-    gp, pp, sp = cache_paths(chrom)
+    with chromosome_cache(chrom):
+        pass
+
+
+def _parse_and_cache(chrom, paths):
+    gp, pp, sp = paths
     source = Path(vcf_path(chrom))
     key = Path(gp + ".source")
     complete = all(os.path.isfile(p) for p in (gp, pp, sp))
@@ -86,7 +124,6 @@ def parse_and_cache(chrom):
         identity = f"sha256={digest.hexdigest()} {settings}"
         if complete and previous == identity:
             return
-        os.makedirs(CACHE, exist_ok=True)
         t0 = time.time()
         thin_every = THIN[chrom]
         kept_lines, pos = [], []
@@ -117,34 +154,55 @@ def parse_and_cache(chrom):
                 pos.append(int(line[tab + 1:p1]))
     n, m = len(samples), len(kept_lines)
     G = np.empty((n, m), dtype=np.float32)
+    dosages = {"0|0": 0.0, "0|1": 1.0, "1|0": 1.0, "1|1": 2.0}
     for j, line in enumerate(kept_lines):
         fields = line.rstrip("\n").split("\t")
-        col = np.empty(n, dtype=np.float32)
-        for i, gt in enumerate(fields[9:]):
-            c = gt[0:3]
-            col[i] = 2.0 if c == "1|1" else (1.0 if c in ("0|1", "1|0") else 0.0)
-        G[:, j] = col
+        if len(fields) != 9 + n or fields[8].split(":", 1)[0] != "GT":
+            raise ValueError(f"chr{chrom}:{pos[j]}: expected GT first in FORMAT and {n} sample fields")
+        try:
+            G[:, j] = [dosages[gt.split(":", 1)[0]] for gt in fields[9:]]
+        except KeyError as e:
+            raise ValueError(f"chr{chrom}:{pos[j]}: unsupported GT {e.args[0]!r}; expected a phased biallelic call") from None
     p = G.mean(0) / 2.0
     maf = np.minimum(p, 1 - p)
     keep = maf >= MAF_CACHE
     G, pos = G[:, keep], np.array(pos, dtype=np.int64)[keep]
-    # Invalidate the old identity before replacing any member of the trio.
-    key.write_text("building")
-    np.save(gp, G)
-    np.save(pp, pos)
-    with open(sp, "w") as fh:
-        fh.write("\n".join(samples))
-    key.write_text(identity)
+    # Stage all writes before invalidating the old generation. The marker
+    # refuses a partial generation if replacement stops before the new key.
+    with ExitStack() as cleanup:
+        staged = []
+        for path, value in ((key, "building"), (gp, G), (pp, pos), (sp, "\n".join(samples)), (key, identity)):
+            path = Path(path)
+            as_text = isinstance(value, str)
+            with tempfile.NamedTemporaryFile(mode="w" if as_text else "wb", dir=path.parent,
+                                             prefix=path.name + ".", delete=False) as fh:
+                cleanup.callback(Path(fh.name).unlink, missing_ok=True)
+                staged.append((fh.name, path))
+                if as_text:
+                    fh.write(value)
+                else:
+                    np.save(fh, value)
+        for tmp, dest in staged:
+            os.replace(tmp, dest)
     print(f"  [cache] chr{chrom}: {n_seen} SNP lines, kept {G.shape[1]} "
           f"(1-in-{thin_every}, MAF>={MAF_CACHE}), {time.time()-t0:.0f}s")
 
 
 def load_chrom(chrom):
-    parse_and_cache(chrom)
-    gp, pp, sp = cache_paths(chrom)
+    with chromosome_cache(chrom) as paths:
+        return read_cache(chrom, paths)
+
+
+def read_cache(chrom, paths):
+    """Read a stable cache under the caller's chromosome lock."""
+    gp, pp, sp = paths
     with open(sp) as fh:
-        samples = fh.read().split("\n")
-    return samples, np.load(gp), np.load(pp)
+        samples = fh.read().splitlines()
+    G, positions = np.load(gp), np.load(pp)
+    if positions.ndim != 1 or G.shape != (len(samples), len(positions)):
+        raise ValueError(f"chr{chrom}: cache shape mismatch: genotypes {G.shape}, "
+                         f"{len(samples)} samples, positions {positions.shape}")
+    return samples, G, positions
 
 
 def load_panel():

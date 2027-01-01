@@ -25,7 +25,10 @@ the ``twostep`` case. Checked through the ldsc CLI on these inputs on
 2026-11-23: r_g 0.3924 (0.0900) and 0.3284 (0.0895).
 """
 import argparse
+import os
+from pathlib import Path
 import sys
+import tempfile
 
 import numpy as np
 
@@ -75,7 +78,18 @@ def main():
                                       float(g.hsq1.tot), float(g.hsq2.tot), float(g.gencov.tot_se),
                                       float(g.hsq1.tot_se), float(g.hsq2.tot_se)])
         print(name, out[f"h2_{name}"], out[f"rg_{name}"])
-    np.savez_compressed(args.out, **out)
+    dest = Path(args.out)
+    if not dest.name.endswith(".npz"):
+        dest = dest.with_name(dest.name + ".npz")
+    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=dest.stem + ".",
+                                     suffix=".npz", delete=False) as fh:
+        tmp = Path(fh.name)
+    try:
+        np.savez_compressed(tmp, **out)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

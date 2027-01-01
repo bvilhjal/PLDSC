@@ -60,7 +60,10 @@ def main():
     trait2 = summary(z2, n2, np.arange(m) % 2 == 0)
     if args.out_dir:
         destination = Path(args.out_dir)
-        destination.mkdir(parents=True, exist_ok=False)
+        try:
+            destination.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            parser.exit(2, f"{destination} already exists. Choose a new --out-dir.\n")
         directory = nullcontext(destination)
     else:
         directory = TemporaryDirectory(prefix="pldsc-example-")
@@ -78,7 +81,7 @@ def main():
         h2 = ldsc_h2_sumstats(file1, bim, scores, m_snps=m, n_blocks=40)
         rg = ldsc_rg_sumstats(file1, file2, bim, scores, m_snps=m,
                               n_blocks=40, ncores=2)
-        print("Illustrative independent synthetic z scores; not a calibration study")
+        print("Synthetic z scores are independent across SNPs. This run illustrates the workflow.")
         print("Trait 1:", h2.estimate)
         print("Traits 1 and 2:", rg.estimate)
         print("Trait 1 QC:", h2.qc[0])

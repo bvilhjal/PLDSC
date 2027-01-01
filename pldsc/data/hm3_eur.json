@@ -4,6 +4,7 @@
  "ancestry": "EUR",
  "genome_build": "GRCh37",
  "panel": "1000G EUR QC (489 individuals)",
+ "n_ref": 489,
  "n_variants": 1190268,
  "m_snps": 9997231,
  "m_snps_5_50": 5961159,

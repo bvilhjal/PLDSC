@@ -35,7 +35,7 @@ INTERCEPT_FORMS = ("three", "shared")
 def fit(groups, starts):
     """Stacked WLS over equations with the same SNP order.
 
-    Require an identified three-intercept fit. A singular deletion
+    Require an identified full fit. A singular deletion
     invalidates the jackknife SE but leaves the full estimate intact.
     """
     p = groups[0][0].shape[1]
@@ -46,13 +46,12 @@ def fit(groups, starts):
         b += np.add.reduceat(Xw * y[:, None], starts, axis=0)
     At, bt = A.sum(0), b.sum(0)
     Ad, bd = At - A, bt - b
-    if p >= 5:
-        # Gram matrices square the condition number. Use their smallest
-        # eigenvalues only to screen for cancellation, never to declare rank.
-        gram = np.concatenate((At[None], Ad))
-        bound = 2 * len(X) * np.finfo(float).eps * np.trace(At)
-        if np.any(np.linalg.eigvalsh(gram)[:, 0] <= bound):
-            return _direct_fits(groups, starts)
+    # Gram matrices square the condition number. Screen for cancellation
+    # here and check rank on the weighted design.
+    gram = np.concatenate((At[None], Ad))
+    bound = 2 * len(X) * np.finfo(float).eps * np.trace(At)
+    if np.any(np.linalg.eigvalsh(gram)[:, 0] <= bound):
+        return _direct_fits(groups, starts)
     return np.linalg.solve(At, bt), np.linalg.solve(Ad, bd[..., None])[..., 0]
 
 
@@ -70,6 +69,8 @@ def _direct_fits(groups, starts):
         factors.append(np.linalg.qr(np.vstack(rows), mode="r"))
 
     def solve(parts):
+        if not parts:
+            return np.full(groups[0][0].shape[1], np.nan)
         R = np.vstack(parts)
         coef, _, rank, _ = np.linalg.lstsq(R[:, :-1], R[:, -1], rcond=None)
         return coef if rank == coef.size else np.full_like(coef, np.nan)
@@ -78,6 +79,18 @@ def _direct_fits(groups, starts):
     if np.isnan(full).any():
         raise np.linalg.LinAlgError("Z and Q design is rank deficient")
     return full, np.stack([solve(factors[:i] + factors[i + 1:]) for i in range(len(factors))])
+
+
+def finite_json(value):
+    """Represent unavailable estimates as JSON null."""
+    if isinstance(value, dict):
+        return {key: finite_json(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite_json(item) for item in value]
+    if isinstance(value, (float, np.floating)):
+        value = float(value)
+        return value if np.isfinite(value) else None
+    return value
 
 
 def correlation(g, hE, hF):

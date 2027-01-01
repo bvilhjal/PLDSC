@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._common import _as_float_array, _finite_control, reject_masked
+from ._common import _as_float_array, _finite_control, _require_bool, reject_masked
 
 
 FloatMatrix = NDArray[np.float64]
@@ -108,11 +108,17 @@ def effective_pair_df(
     eigenvalues on the residual subspace. An equicorrelated panel retains
     the independent-sample value.
 
+    The trace ratio approximates the mean of a ratio. It needs the squared
+    lengths of the projected genotype columns to be concentrated around their
+    mean, so it is less accurate when a few eigenvalues of ``Atilde``
+    dominate, as in a panel of a few large families.
+
     Parameters
     ----------
     relationship
-        Symmetric sample-by-sample relationship matrix (a GRM, or a pedigree
-        additive relationship matrix).
+        Symmetric positive-semidefinite sample-by-sample relationship matrix (a
+        GRM, or a pedigree additive relationship matrix). Symmetry is checked,
+        semidefiniteness is not: an indefinite matrix can return a plausible value.
     covariates
         Optional sample-aligned fixed covariates. An intercept is always added,
         matching :func:`local_ld_scores`.
@@ -268,8 +274,8 @@ def local_ld_scores(
 
     values = _as_genotype_matrix(genotypes, copy=True)
     positions, window_cm = _check_positions(positions_cm, values.shape[1], window_cm)
-    reject_masked("finite_sample_correction", finite_sample_correction)
-    reject_masked("include_self", include_self)
+    _require_bool("finite_sample_correction", finite_sample_correction)
+    _require_bool("include_self", include_self)
     if pair_df is not None and _finite_control("pair_df", pair_df) <= 0.0:
         raise ValueError("pair_df must be finite and positive")
 

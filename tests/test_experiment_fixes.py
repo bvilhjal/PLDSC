@@ -230,3 +230,126 @@ def test_parity_bench_names_effective_workers(monkeypatch, capsys):
     monkeypatch.setattr(numba.config, "NUMBA_NUM_THREADS", 1)
     bench.main()
     assert "bivariate (4 requested, 1 effective workers)" in capsys.readouterr().out
+
+
+@pytest.fixture
+def kappa_inputs(tmp_path, monkeypatch):
+    import multiancestry_genome_kappa as kappa
+
+    n = 12
+    a = len(kappa.ANCESTRIES)
+    diagonal = np.linspace(2., 4., n)
+    scores = np.broadcast_to(np.linspace(.5, 1., n) ** 2, (a, a, n)).copy()
+    scores[np.arange(a), np.arange(a)] = diagonal
+    data = dict(scores=scores, available=np.ones((a, n), dtype=bool),
+                variances=np.ones((a, n)), maf=np.full((a, n), .2), maf_full=np.full(n, .2),
+                n_reference=n, pos=np.arange(n))
+    monkeypatch.setattr(kappa, "OUT", str(tmp_path))
+    monkeypatch.setattr(kappa, "sha256", lambda p: kappa.CHECKSUMS[Path(p).suffix[1:]])
+    monkeypatch.setattr(kappa, "read_bim", lambda p: (data["pos"],))
+    monkeypatch.setattr(kappa, "read_superpops", lambda p: np.array(kappa.ANCESTRIES))
+    return kappa, data
+
+
+@pytest.mark.parametrize("chroms, g1, g2", [
+    ([1], False, False), ([10, 22], False, False),
+    ([10, 21, 22], False, True), (list(range(1, 23)), True, True),
+])
+def test_genome_verdicts_require_complete_chromosome_sets(kappa_inputs, monkeypatch, capsys, chroms, g1, g2):
+    kappa, data = kappa_inputs
+    path = Path(kappa.OUT) / "scores.npz"
+    np.savez(path, **data)
+    with np.load(path) as cache:
+        monkeypatch.setattr(kappa, "bigsnpr_chromosome", lambda *args: cache)
+        monkeypatch.setattr(kappa, "vcf_chromosome", lambda *args: cache)
+        jackknife = kappa.jackknife
+        monkeypatch.setattr(kappa, "jackknife", lambda *args: jackknife(*args, n_blocks=3))
+        monkeypatch.setattr(sys, "argv", ["kappa", "--chroms", *map(str, chroms)])
+        kappa.main()
+    output = capsys.readouterr().out
+    evaluated = ("G1: genome-wide rule-cell" in output, "G2: largest bridge" in output)
+    assert evaluated == (g1, g2)
+    assert ("G1: genome-wide rule-cell" if g1 else "G1: NOT EVALUATED (subset") in output
+    assert ("G2: largest bridge" if g2 else "G2: NOT EVALUATED") in output
+    assert "Chromosomes: " + ", ".join(map(str, chroms)) in output
+
+
+def test_genome_rejects_duplicate_chromosomes(kappa_inputs, monkeypatch):
+    kappa, _ = kappa_inputs
+    monkeypatch.setattr(sys, "argv", ["kappa", "--chroms", "1", "1"])
+    monkeypatch.setattr(kappa, "read_bim", lambda p: pytest.fail("read inputs with duplicate chromosomes"))
+    with pytest.raises(ValueError, match="duplicate"):
+        kappa.main()
+
+
+@pytest.mark.parametrize("chroms, control, base, expected", [
+    ([22], False, (.56, .56), "R1: NOT EVALUATED"),
+    ([22], True, (.56, .56), "A1-ROBUST"),
+    (list(range(1, 23)), True, (.56, .56), "R2: NOT EVALUATED"),
+    (list(range(1, 23)), True, (.737, .726), "caveat closed genome-wide"),
+])
+def test_alpha_verdicts_require_controls(kappa_inputs, monkeypatch, capsys, chroms, control, base, expected):
+    import multiancestry_alpha_kappa as alpha
+
+    kappa, data = kappa_inputs
+    a = len(alpha.ANC)
+    def chromosome(c, *_):
+        return dict(arms={arm: data for arm in ("A1", *alpha.ALPHAS)},
+                    sumsq={arm: np.full(a, data["n_reference"]) for arm in alpha.ALPHAS},
+                    n_reference=data["n_reference"], pos=data["pos"], chrom=np.full(data["pos"].size, c))
+
+    if control:
+        np.savez(Path(kappa.OUT) / "chr22.npz", scores=data["scores"])
+    monkeypatch.setattr(alpha, "chromosome", chromosome)
+    monkeypatch.setattr(alpha, "penalty", lambda *args, **kwargs: (base, base, (1., 1.)))
+    monkeypatch.setattr(sys, "argv", ["alpha", "--chroms", *map(str, chroms)])
+    alpha.main()
+    output = capsys.readouterr().out
+    assert expected in output
+    if not control:
+        assert "A1-ROBUST" not in output and "A1-CONDITIONAL" not in output
+    if base != (.737, .726):
+        assert "caveat closed genome-wide" not in output
+
+
+@pytest.mark.parametrize("b", [.7, -.7, .704])
+def test_uniform_correlation_bracket_finds_interior(b):
+    from gbmi_asthma_casualty import largest_psd_bracket
+
+    a = .999999 if b == .704 else .999
+    rho = np.array([[1., a, b], [a, 1., np.nan], [b, np.nan, 1.]])
+    usable = np.isfinite(rho)
+    # Nonnegative determinant bounds the free entry in a 3x3 correlation matrix.
+    upper = a * b + np.sqrt((1 - a ** 2) * (1 - b ** 2))
+    got = largest_psd_bracket(rho, usable)
+    assert got == pytest.approx(upper, abs=1e-8)
+    assert np.linalg.eigvalsh(np.where(usable, rho, got))[0] >= -1e-10
+
+
+def test_casualty_runs_fixed_sensitivity_without_a_uniform_bracket(tmp_path, monkeypatch, capsys):
+    import json
+    import gbmi_asthma_casualty as asthma
+    import score_shape
+
+    rng = np.random.default_rng(42)
+    a, n = len(asthma.ANC), 32
+    scores = np.tile(np.linspace(2., 4., n), (a, a, 1))
+    data = dict(M=n, rsid=np.arange(n), scores=scores, available=np.ones((a, n), dtype=bool),
+                variances=np.ones((a, n)), chrom=np.repeat([10, 22], n // 2))
+    z = np.sqrt(scores[0, 0] + rng.uniform(0., .1, (a + 1, n)))
+    shape_out = tmp_path / "shape.json"
+    monkeypatch.setattr(sys, "argv", ["asthma", "--shape-out", str(shape_out)])
+    monkeypatch.setattr(asthma, "sha256", lambda p: "")
+    monkeypatch.setattr(asthma, "SHA256", {})
+    monkeypatch.setattr(asthma, "load_scores", lambda **kwargs: data)
+    monkeypatch.setattr(asthma.GK, "regression_set", lambda d: np.ones(n, dtype=bool))
+    monkeypatch.setattr(asthma, "load_gbmi", lambda d: (z, np.full_like(z, 500.)))
+    monkeypatch.setattr(asthma, "Z_MIN", np.inf)
+    monkeypatch.setattr(asthma, "block_starts", lambda m: np.arange(0, m, 8))
+    def infeasible(*args):
+        raise ValueError("no valid uniform bracket for the estimated correlations")
+    monkeypatch.setattr(asthma, "largest_psd_bracket", infeasible)
+    monkeypatch.setattr(score_shape, "asthma_result", lambda *args: {"summary": "synthetic"})
+    asthma.main()
+    assert "all pairs rho = 0.8 (bracket)" in capsys.readouterr().out
+    assert json.loads(shape_out.read_text())["summary"] == "synthetic"

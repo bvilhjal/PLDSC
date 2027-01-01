@@ -61,6 +61,30 @@ def test_public_entry_points_dispatch_and_guard(ref):
     assert default.h2_se == pytest.approx(ldsc_h2(chisq, ell, N, m_snps=M, n_blocks=100).h2_se)
 
 
+def test_h2_compat_dispatch_defaults_to_200_blocks():
+    ell = np.linspace(1., 5., 400)
+    y = 1. + .2 * ell + np.random.default_rng(42).uniform(-.5, .5, ell.size)
+    args = y, ell, 10000
+    fit = ldsc_h2(*args, m_snps=10000, ldsc_compat=True)
+    assert fit == ldsc_h2_compat(*args, m_snps=10000, n_blocks=200)
+    assert fit.h2_se != pytest.approx(ldsc_h2_compat(*args, m_snps=10000, n_blocks=100).h2_se)
+
+
+@pytest.mark.parametrize("scale1,scale2", [(1., 1e156), (1e156, 1.), (1e156, 1e156)])
+def test_compat_rejects_overflow_before_constant_shortcut(scale1, scale2):
+    ell = np.arange(1., 9.)
+    with np.errstate(over="raise"), pytest.raises(ValueError, match="finite regression statistics"):
+        ldsc_rg_compat(ell * scale1, ell * scale2, ell, 10000, 10000, m_snps=10000, n_blocks=4)
+
+
+def test_compat_large_sample_sizes_preserve_self_correlation():
+    ell = np.tile([1., 2., 3., 5.], 4)
+    z = np.sqrt(1. + .25 * ell)
+    with np.errstate(over="raise"):
+        fit = ldsc_rg_compat(z, z, ell, 1e160, 1e160, m_snps=1e160, n_blocks=4)
+    np.testing.assert_allclose([fit.rg, fit.rg_se, fit.gcov], [1., 0., .25], rtol=0, atol=1e-14)
+
+
 def test_two_step_drops_large_chi_squares_from_the_intercept_only(ref):
     chisq = ref["z1"] ** 2
     assert np.sum(chisq >= 30) > 0
@@ -208,6 +232,20 @@ def test_balanced_marginal_in_both_stages_leaves_rg_undefined():
                          m_snps=10000, n_blocks=5, twostep=30)
     assert fit.h2[0] == 0.
     assert np.isnan(fit.rg) and np.isnan(fit.rg_se)
+
+
+def test_two_step_rounding_of_balanced_mean_does_not_identify_rg():
+    # Mean chi-square 1601/1536 at every level rounds down in binary64.
+    ell = np.repeat([1., 2., 3., 5.], 3)
+    z = np.tile([1., 33/32, 33/32], 4)
+    kw = dict(m_snps=2**20, n_blocks=4, twostep=30)
+    fit = ldsc_rg_compat(z, np.sqrt(1. + .25 * ell), ell, 2**20, 2**20, **kw)
+    assert fit.h2[0] == fit.h2_se[0] == 0.
+    assert np.isnan([fit.rg, fit.rg_se]).all()
+    # A coherent change of one ulp per LD unit still carries information.
+    eps = np.finfo(float).eps
+    tiny = ldsc_h2_compat(1. + eps * ell, ell, 2**20, **kw)
+    assert tiny.h2 == pytest.approx(eps, rel=1e-12, abs=0.)
 
 
 @pytest.mark.parametrize("cutoff", [None, 30.])

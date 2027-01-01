@@ -12,7 +12,7 @@ import warnings
 import numpy as np
 from ._numba import HAVE_NUMBA, _pinned_threads
 from ._common import _as_float_array, _as_n_vector, _finite_control, _integer_at_least, _require_bool
-from .ldsc import _identified_deletions, _jackknife_bounds, _varies, _weights, _wls
+from .ldsc import _identified_deletions, _jackknife_bounds, _scale_predictor, _varies, _weights, _wls
 from ._ldsc_kernels import _jackknife_fits, _jackknife_fits_par
 
 def _require_slope_information(x, constrain):
@@ -90,6 +90,7 @@ class LDSCRgResult:
     rg_se: float                # block-jackknife standard error
     gcov: float                 # genetic covariance (cross-trait slope)
     gcov_intercept: float       # sample overlap and/or correlated confounding
+    # Finite-reference LD-score error and LD mismatch can shift it. The jackknife SE omits both.
     h2: tuple                   # (h2_1, h2_2) marginal heritabilities
     constrain_intercept: float | None = None  # value passed to ldsc_rg, or None if free
     gcov_intercept_se: float = float("nan")  # delete-a-block SE, independent of rg validity
@@ -214,6 +215,9 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
     ``starts``/``stops`` are :func:`pldsc.ldsc._jackknife_bounds`.
     """
     m = x1.shape[0]
+    x1, scale1 = _scale_predictor(x1)
+    x2, scale2 = _scale_predictor(x2)
+    xc, scalec = _scale_predictor(xc)
 
     def fit(sel):
         # Gather each selected column exactly once. The jackknife calls this nb
@@ -250,8 +254,12 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
             "LDSC regression is singular; LD scores must vary when intercepts "
             "are estimated") from exc
 
-    rg = gcov / np.sqrt(h1 * h2) if h1 > 0.0 and h2 > 0.0 else float("nan")
+    def correlation(a, b, g):
+        if a > 0. and b > 0.:
+            return (g / scalec) / (np.sqrt(a / scale1) * np.sqrt(b / scale2))
+        return float("nan")
 
+    rg = correlation(h1, h2, gcov)
     nb = int(starts.size)
     rg_jk = []
     intercept_jk = []
@@ -286,8 +294,7 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
             h1_jk.append(hb1)
             h2_jk.append(hb2)
             gcov_jk.append(gb)
-            value = gb / np.sqrt(hb1 * hb2) if hb1 > 0.0 and hb2 > 0.0 else float("nan")
-            rg_jk.append(value)
+            rg_jk.append(correlation(hb1, hb2, gb))
 
     if nb >= 2 and not jackknife_valid:
         # Cross weights need both marginals. Each marginal needs only its own
@@ -313,12 +320,12 @@ def _rg_fit(chi1, chi2, cross, x1, x2, xc, ell_w, starts, stops, n_iter,
         values = np.asarray(values)
         return float(np.sqrt((nb - 1) / nb * np.sum((values - values.mean()) ** 2)))
 
-    return dict(rg=float(rg), gcov=float(gcov), intercept=float(ic),
-                h2=(float(h1), float(h2)), n_blocks=nb,
+    return dict(rg=float(rg), gcov=float(gcov / scalec), intercept=float(ic),
+                h2=(float(h1 / scale1), float(h2 / scale2)), n_blocks=nb,
                 rg_se=jackknife_se(rg_jk) if np.isfinite(rg) else float("nan"),
                 intercept_se=0.0 if constrain_intercept is not None else jackknife_se(intercept_jk),
-                gcov_se=jackknife_se(gcov_jk),
-                h2_se=(jackknife_se(h1_jk), jackknife_se(h2_jk)))
+                gcov_se=float(jackknife_se(gcov_jk) / scalec),
+                h2_se=(float(jackknife_se(h1_jk) / scale1), float(jackknife_se(h2_jk) / scale2)))
 
 
 def ldsc_rg_z(z1, z2, ld_scores, n_eff1, n_eff2, **kwargs):

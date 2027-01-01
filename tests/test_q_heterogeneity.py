@@ -1,11 +1,14 @@
 """Checks of the Cochran's Q simulation: exact scores, the rotation and the stacked fit."""
+import json
 import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 from q_heterogeneity_sim import BLOCK, draw_z, fit, jk_se, ld_scores  # noqa: E402
+from q_model import correlation, weights_vary, zq_design, zq_moments  # noqa: E402
 
 
 def panels(rng, blocks=3, n=(60, 75)):
@@ -77,9 +80,6 @@ def test_stacked_fit_recovers_exact_moments_and_deletes_whole_groups():
     np.testing.assert_allclose(dele[0], direct, atol=1e-8)
     assert jk_se(dele).shape == (4,)
 
-
-# ------------------------------------------------- intercept forms (q_model.py)
-from q_model import correlation, weights_vary, zq_design, zq_moments  # noqa: E402
 
 MINI = Path(__file__).resolve().parents[1] / "examples" / "mini" / "chr22_ldscores.npz"
 
@@ -229,3 +229,44 @@ def test_shared_intercepts_require_identified_covariance():
     np.testing.assert_allclose(point[-1], truth[-1], atol=1e-8)
     np.testing.assert_allclose(deleted[1:, -1], truth[-1], atol=1e-8)
     assert np.isnan(deleted[0, -1])
+
+
+@pytest.mark.parametrize("identified", [False, True])
+def test_z_only_design_checks_rank_for_points_and_deletions(identified):
+    rng = np.random.default_rng(42)
+    n = 120
+    starts = np.arange(0, n, 30)
+    u, v, perturbation = rng.uniform(1., 3., (3, n))
+    w = rng.uniform(.5, 1., n)
+    target = np.array([1., .3, .2, .15])
+    X = np.column_stack((np.ones(n), u, v, u + v))
+    if not identified:
+        with np.testing.assert_raises(np.linalg.LinAlgError):
+            fit([(X, X @ target, w)], starts)
+        return
+    X[:30, -1] += perturbation[:30]
+    fitted, deleted = fit([(X, X @ target, w)], starts)
+    np.testing.assert_allclose(fitted, target, atol=1e-8)
+    np.testing.assert_allclose(deleted[1:], np.tile(target, (3, 1)), atol=1e-8)
+    assert np.isnan(deleted[0]).all()
+    assert np.isnan(jk_se(deleted)).all()
+
+
+def test_simulation_json_uses_null_for_unavailable_results(tmp_path, monkeypatch):
+    import q_heterogeneity_sim as sim
+
+    xe, xf = panels(np.random.default_rng(8))
+    x = dict(E=xe, F=xf, Egen=xe, Fgen=xf, Eref=xe, Fref=xf)
+    sd = {key: np.ones(value.shape[0] * BLOCK) for key, value in x.items()}
+    monkeypatch.setattr(sim.GK, "read_superpops", lambda p: None)
+    monkeypatch.setattr(sim, "panel", lambda *args: (x, sd))
+    monkeypatch.setattr(sim, "part1_cell", lambda *args: {"rho": [float("nan"), float("inf"), -.5], "invalid": 2})
+    dest = tmp_path / "out.json"
+    monkeypatch.setattr(sys, "argv", ["sim", "--quick", "--out", str(dest), "--cells", "^P1 EUR-EAS share 0.85 rho 1.0 inf$"])
+    sim.main()
+
+    def reject_constant(token):
+        pytest.fail(f"invalid JSON token {token}")
+
+    result = json.loads(dest.read_text(), parse_constant=reject_constant)
+    assert result["P1 EUR-EAS share 0.85 rho 1.0 inf"] == {"rho": [None, None, -.5], "invalid": 2}

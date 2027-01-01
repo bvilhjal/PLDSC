@@ -61,12 +61,28 @@ warn if it lacks a source digest. See [CONTRIBUTING.md](../CONTRIBUTING.md)
 and each script for prerequisites. The committed aggregate bundle's
 provenance is in [examples/mini](../examples/mini).
 
+`q_heterogeneity_sim.py` and the GBMI drivers import their shared code from
+[q_model.py](q_model.py) (pooled statistic and Q) and
+[score_shape.py](score_shape.py) (comparison of two scores).
+
 ## Other investigations
 
 Report Appendix D describes the structure decomposition, annotation
 and relatedness studies and the concluded mixed-model estimator line, and
 Chapters 7–9 summarize them. The scripts remain here so that the recorded
 configurations can be inspected and rerun.
+
+Sections D.19 ([effective dimension](relatedness_d2_killtest.py)) and D.20
+([intercept sensitivity](d2_intercept_propagation.py)) need chromosomes 21 and
+22. D.20 skips its cross-chromosome control when the chr21 cache is absent, so
+build it first (see [CONTRIBUTING.md](../CONTRIBUTING.md) before replacing
+existing files):
+
+```bash
+python scripts/fetch_1000g.py --maps 22 --chrom 21 22 --panel --build-cache 21 22
+python experiments/relatedness_d2_killtest.py
+python experiments/d2_intercept_propagation.py
+```
 
 To repeat the three-chromosome comparison in Section D.17, run
 `python experiments/realdata_genome_loco.py` with thinned caches and

@@ -16,6 +16,8 @@ def test_bundled_hm3_eur_loads_with_recorded_counts():
     assert available_ld_references() == ["hm3-eur"]
     ref = load_ld_reference("hm3-eur", include_long_range_ld=True)
     assert ref.long_range_ld is None
+    assert ref.n_ref == ref.provenance["n_ref"] == 489
+    assert not ref.variants.id.flags.writeable
     assert len(ref.variants) == 1_190_268
     assert ref.scores.shape == ref.maf.shape == (len(ref.variants),)
     assert ref.m_snps == 9_997_231 and ref.m_snps_5_50 == 5_961_159
@@ -35,6 +37,7 @@ def test_bundled_hm3_eur_loads_with_recorded_counts():
 def test_bundled_rows_match_the_source_files():
     # Values read from LDscore.{1,22}.l2.ldscore.gz and 1000G.EUR.QC.{1,22}.frq.
     ref = load_ld_reference("hm3-eur")
+    assert not ref.variants.pos.flags.writeable
     ids = np.asarray(ref.variants.id)
     for snp, chrom, pos, a1, a2, maf, score in (
             ("rs3094315", "1", 752566, "G", "A", 0.1636, 80.826),
@@ -99,6 +102,7 @@ def test_cli_ld_reference_describes_the_bundle():
     out = json.loads(run.stdout)
     assert out["available"] == ["hm3-eur"]
     assert out["reference"]["name"] == "hm3-eur"
+    assert out["reference"]["n_ref"] == 489
     assert out["reference"]["m_snps"] == 9_997_231
     ids = out["reference"]["dropped_nonpositive_score_ids"]
     assert out["reference"]["n_dropped_nonpositive_score"] == len(ids) == 53
@@ -153,6 +157,7 @@ def test_cli_ld_reference_fit_matches_python(bundled_h2_result):
     assert out["estimate"]["h2"] == pytest.approx(expected.estimate.h2)
     assert out["n_retained"] == len(expected.reference_index) == 400
     assert out["inputs"]["ld_reference"]["name"] == "hm3-eur"
+    assert out["inputs"]["ld_reference"]["n_ref"] == reference.n_ref == 489
     assert out["inputs"]["reference"] is None
 
 

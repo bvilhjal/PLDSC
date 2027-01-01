@@ -298,14 +298,13 @@ def vcf_chromosome(c, thin):
     """The same scoring on the repo's VCF cache (2,504 samples, 1-in-thin SNPs)."""
     path = os.path.join(OUT, f"vcf_chr{c}_t{thin}.npz")
     B.THIN[c] = thin
-    B.parse_and_cache(c)
-    paths = (*B.cache_paths(c), B.PANEL)
-    data_sha = hashlib.sha256("".join(sha256(p) for p in paths).encode()).hexdigest()
-    cfg = config(data_sha, c)
-    d = cached(path, cfg)
-    if d is not None:
-        return d
-    samples, G, pos = B.load_chrom(c)
+    with B.chromosome_cache(c) as paths:
+        data_sha = hashlib.sha256("".join(sha256(p) for p in (*paths, B.PANEL)).encode()).hexdigest()
+        cfg = config(data_sha, c)
+        d = cached(path, cfg)
+        if d is not None:
+            return d
+        samples, G, pos = B.read_cache(c, paths)
     _, superpop = B.load_panel()
     sp = np.array([superpop[s] for s in samples])
     p = G.mean(0) / 2.0
@@ -382,6 +381,10 @@ def main():
                     help="compare segmented vs one whole-chromosome call on chr22")
     ap.add_argument("--figure", default=None, help="write the per-chromosome kappa profile")
     args = ap.parse_args()
+    chroms = set(args.chroms)
+    if len(chroms) != len(args.chroms):
+        raise ValueError("--chroms contains duplicate chromosomes")
+    genome_wide = chroms == set(range(1, 23))
     t0 = time.time()
     os.makedirs(OUT, exist_ok=True)
 
@@ -402,6 +405,7 @@ def main():
     D = pooled(ds, args.chroms)
     sel = regression_set(D)
     A = len(ANCESTRIES)
+    print("\nChromosomes: " + ", ".join(map(str, sorted(chroms))))
     print(f"\n{len(args.chroms)} chromosomes: {sum(int(d['n_reference']) for d in ds)} reference, "
           f"{D['pos'].size} regression variants; {sel.sum()} in the rule regression set "
           f"(EUR MAF >= {MAF_REGRESSION}, MHC excluded) ({time.time() - t0:.0f}s)")
@@ -411,7 +415,8 @@ def main():
     for a in range(A):
         print(f"{ANCESTRIES[a]:>5s} " + " ".join(f"{D['scores'][a, b][sel].mean():7.2f}" for b in range(A)))
 
-    print("\nTable GW2. kappa, genome-wide: OLS / LDSC-style weights (OLS offset share)")
+    scope = "genome-wide" if genome_wide else "pooled across selected chromosomes"
+    print(f"\nTable GW2. kappa, {scope}: OLS / LDSC-style weights (OLS offset share)")
     print(f"{'mix':>16s} " + " ".join(f"{'rho=' + str(r):>22s}" for r in RHOS))
     rule = {}
     for X in range(1, A):
@@ -476,8 +481,9 @@ def main():
 
     print("\nTable GW7. Bridge (G2): rule-cell kappa (OLS), this variant set vs the VCF cache")
     worst = 0.0
+    compared = set()
     for c, thin in BRIDGE.items():
-        if c not in args.chroms:
+        if c not in chroms:
             continue
         V = pooled([vcf_chromosome(c, thin)], [c])
         vs = regression_set(V)
@@ -488,15 +494,22 @@ def main():
             worst = max(worst, abs(kb - kv))
             cells.append(f"{ANCESTRIES[X]} {kb:.3f} vs {kv:.3f}")
         print(f"  chr{c} (VCF 1-in-{thin}, {vs.sum()} vs {cs.sum()} regression SNPs): " + ", ".join(cells))
+        compared.add(c)
 
-    ko, kw = rule["AFR"]
-    g1 = ko <= GATE and kw <= GATE
-    print(f"\nG1: genome-wide rule-cell AFR kappa {ko:.3f} (OLS) / {kw:.3f} (weighted) -> "
-          f"{'PASS' if g1 else 'FAIL'} (gate <= {GATE})")
-    print(f"G2: largest bridge |delta kappa| = {worst:.3f} -> "
-          + ("variant set does not matter at this tolerance" if worst <= BRIDGE_TOL
-             else "VARIANT-SET-SPECIFIC; the thinned-VCF run is required")
-          + f" (tolerance {BRIDGE_TOL})")
+    if genome_wide:
+        ko, kw = rule["AFR"]
+        g1 = ko <= GATE and kw <= GATE
+        print(f"\nG1: genome-wide rule-cell AFR kappa {ko:.3f} (OLS) / {kw:.3f} (weighted) -> "
+              f"{'PASS' if g1 else 'FAIL'} (gate <= {GATE})")
+    else:
+        print(f"\nG1: NOT EVALUATED (subset of {len(chroms)} chromosomes)")
+    if compared == set(BRIDGE):
+        print(f"G2: largest bridge |delta kappa| = {worst:.3f} -> "
+              + ("variant set does not matter at this tolerance" if worst <= BRIDGE_TOL
+                 else "VARIANT-SET-SPECIFIC; the thinned-VCF run is required")
+              + f" (tolerance {BRIDGE_TOL})")
+    else:
+        print(f"G2: NOT EVALUATED ({len(compared)} of {len(BRIDGE)} bridge chromosomes compared)")
     print(f"total {time.time() - t0:.0f}s")
 
 

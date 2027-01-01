@@ -108,8 +108,15 @@ def test_rho_must_be_a_correlation_matrix(rho, message):
 @pytest.mark.parametrize("switches", [{"include_long_range_ld": "False"}, {"include_long_range_ld": np.nan},
                                       {"include_long_range_ld": True, "include_apoe": 0}])
 def test_ld_reference_switches_are_booleans(switches):
-    with pytest.raises(ValueError, match="must be a boolean"):
+    with pytest.raises(ValueError, match="must be a Boolean"):
         load_ld_reference(**switches)
+
+
+@pytest.mark.parametrize("value", ["False", 1, None])
+def test_cross_score_correction_switch_is_boolean(value):
+    X = np.random.default_rng(3).integers(0, 3, (10, 2)).astype(float)
+    with pytest.raises(ValueError, match="finite_sample_correction must be a Boolean"):
+        cross_ancestry_ld_scores([X], [0, 1], finite_sample_correction=value)
 
 
 def test_unreported_sites_cannot_identify_a_slope():

@@ -9,14 +9,32 @@ version 1.0.
 
 ### Changed
 
-- CI checks out allelign at `39a76b0` (0.3.6), which accepts UCSC's new
+- CI checks out allelign at `9a44000` (0.3.8), which accepts UCSC's new
   hg19-to-hg38 chain, so liftover works without a cached copy. The `core-floor` job runs the
   full test suite and a smoke check of the installed command.
+- `pldsc._numba` exports its workqueue lock so that ldpred3 can share it.
+- `ld_scores` validates LR8S factors in a single pass and Fortran-ordered
+  blocks faster, and warns on `ppca-v1` factors.
+- The bundled reference records `n_ref=489`.
+- The CLI checks options before reading data and records SHA-256 hashes of
+  explicit input files.
+- Docs give the intercept bias of the bundled reference at biobank N, the h²
+  bias of `--ldsc-compat` and the pinned allelign install command.
 - Declaring `--sumstats-build` with a matching `--reference-build` or bundled
   `--ld-reference` disables automatic liftover.
 
 ### Fixed
 
+- The multiple-effective-N refusal also applies when an override resolves an
+  unrelated duplicate column.
+- `ld_block_ids` rejects missing and mixed-type labels.
+- `standardize` rejects missing codes and dosages outside `[0, 2]`, and
+  sumstats/genotype Boolean switches reject non-Boolean values.
+- A corrupt `.npz` or compressed input exits with status 2.
+- The source distribution includes the CLI test helper.
+- Research drivers withhold genome-wide/alpha verdicts when prerequisites are
+  missing or fail, `q_model` checks rank on four-column designs, and the 1000G
+  VCF cache parser rejects unphased/missing genotypes and serializes builds.
 - `ldsc_chi2_keep` validates shapes and requires positive, finite,
   non-Boolean `n_eff`.
 - The CLI requires one-dimensional score arrays, reports a truncated `.gz`

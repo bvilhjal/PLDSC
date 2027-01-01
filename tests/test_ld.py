@@ -268,6 +268,16 @@ class BaselineHardeningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least 3 samples"):
             local_ld_scores(self.G[:2], self.pos)
 
+    def test_rejects_switches_that_are_not_boolean(self):
+        for name in ("finite_sample_correction", "include_self"):
+            for value in ("False", 1, None):
+                with self.subTest(name=name, value=value):
+                    with self.assertRaisesRegex(ValueError, f"{name} must be a Boolean"):
+                        local_ld_scores(self.G, self.pos, **{name: value})
+            np.testing.assert_array_equal(
+                local_ld_scores(self.G, self.pos, **{name: np.False_}),
+                local_ld_scores(self.G, self.pos, **{name: False}))
+
     def test_rejects_position_count_mismatch(self):
         with self.assertRaisesRegex(ValueError, "one value per variant"):
             local_ld_scores(self.G, self.pos[:5])

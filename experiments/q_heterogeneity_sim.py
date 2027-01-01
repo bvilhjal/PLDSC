@@ -90,7 +90,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import multiancestry_genome_kappa as GK  # noqa: E402
-from q_model import correlation, fit, pair_correlation, zq_design  # noqa: E402
+from q_model import correlation, finite_json, fit, pair_correlation, zq_design  # noqa: E402
 
 BLOCK, N_JK, H2, SEED, PI_SPARSE = 250, 200, 0.3, 20261120, 0.02
 CRIT = 1.6448536269514722
@@ -390,8 +390,8 @@ def main():
             key = cell
         if args.cells and not re.search(args.cells, label):
             return
-        res[label] = fn(*a, np.random.default_rng([SEED, key]), **k)
-        print(f"[{time.time() - t0:5.0f}s] {label}: {json.dumps(res[label])}", flush=True)
+        res[label] = finite_json(fn(*a, np.random.default_rng([SEED, key]), **k))
+        print(f"[{time.time() - t0:5.0f}s] {label}: {json.dumps(res[label], allow_nan=False)}", flush=True)
 
     def setup(a, b, split_rng=None):
         X, sd = panel(sp, a, b, chroms, split_rng)
@@ -447,7 +447,7 @@ def main():
         run(f"P1 EUR-AFR share 0.85 rho {rho} inf", part1_cell, P, 0.85, rho, "inf", reps)
     if args.out:
         with open(args.out, "w") as fh:
-            json.dump(res, fh, indent=1)
+            json.dump(finite_json(res), fh, indent=1, allow_nan=False)
     print(f"done in {time.time() - t0:.0f}s")
 
 

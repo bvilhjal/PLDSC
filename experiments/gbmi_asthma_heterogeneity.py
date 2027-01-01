@@ -69,7 +69,7 @@ from scipy.stats import chi2
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gbmi_asthma_casualty as G  # noqa: E402
-from q_model import correlation, fit, pair_correlation, zq_design  # noqa: E402
+from q_model import correlation, finite_json, fit, pair_correlation, zq_design  # noqa: E402
 
 N_JK, GWS = 200, 29.716785
 
@@ -277,7 +277,7 @@ def main():
           f"both ceilings {both:.3f} ({c['corrected_both_ceilings']['se']:.3f}); corrected minus naive {both - naive:.3f} ({c['corrected_minus_naive']['se']:.3f})")
     if args.out:
         with open(args.out, "w") as fh:
-            json.dump(out, fh, indent=1)
+            json.dump(finite_json(out), fh, indent=1, allow_nan=False)
     print(f"done in {time.time() - t0:.0f}s")
 
 

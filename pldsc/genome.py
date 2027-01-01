@@ -34,14 +34,12 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._common import _as_float_array, _integer_at_least, reject_masked
+from ._common import _as_float_array, _integer_at_least, _require_bool, reject_masked
 from .ld import _check_positions, _windowed_squared_scores
 
 FloatMatrix = NDArray[np.float64]
 FloatVector = NDArray[np.float64]
 
-
-# ------------------------------------------------------------------ scaling
 
 def standardize(genotypes: ArrayLike) -> FloatMatrix:
     """HWE-standardize a 0/1/2 genotype matrix (samples x variants).
@@ -49,10 +47,14 @@ def standardize(genotypes: ArrayLike) -> FloatMatrix:
     Column ``j`` becomes ``(g_j - 2 p_j) / sqrt(2 p_j (1 - p_j))`` with
     ``p_j = mean(g_j) / 2``. Monomorphic columns (zero variance) are left
     centered-only to avoid division by zero; callers should mask them out.
+    Genotypes must be complete: a value outside [0, 2], such as a -9 missing
+    code, or a non-finite one raises ``ValueError``.
     """
     G = _as_float_array("genotypes", genotypes)
     if G.ndim != 2:
         raise ValueError("genotypes must be a 2-D samples-by-variants matrix")
+    if not np.all((G >= 0.0) & (G <= 2.0)):  # also false for NaN
+        raise ValueError("genotypes must be finite allele counts or dosages between 0 and 2")
     p = G.mean(axis=0) / 2.0
     scale = np.sqrt(2.0 * p * (1.0 - p))
     scale = np.where(scale == 0.0, 1.0, scale)
@@ -72,8 +74,6 @@ def unit_columns(X: ArrayLike) -> tuple[FloatMatrix, NDArray[np.bool_]]:
     dead = norms <= tol
     return X / np.where(dead, 1.0, norms), dead
 
-
-# --------------------------------------------------------------- operators
 
 def grm_eigh(X: ArrayLike) -> tuple[FloatVector, FloatMatrix]:
     """Eigendecomposition of the GRM ``K = X X^T / M`` (ascending eigenvalues).
@@ -127,7 +127,11 @@ def pc_whitener(w: ArrayLike, U: ArrayLike, h2: float) -> FloatMatrix:
 
 
 def hard_projection(X: ArrayLike, U: ArrayLike, k: int) -> FloatMatrix:
-    """cov-LDSC-style residualization off the top-``k`` GRM eigenvectors."""
+    """cov-LDSC-style residualization off the top-``k`` GRM eigenvectors.
+
+    The columns of ``U`` must be in order of ascending eigenvalue, as
+    :func:`grm_eigh` returns them; the last ``k`` are projected out.
+    """
     X = _as_float_array("X", X)
     U = _as_float_array("U", U)
     reject_masked("k", k)
@@ -136,8 +140,6 @@ def hard_projection(X: ArrayLike, U: ArrayLike, k: int) -> FloatMatrix:
     Uk = U[:, ::-1][:, :k]
     return X - Uk @ (Uk.T @ X)
 
-
-# ------------------------------------------------------------- LD scores
 
 def brute_full_scores(Xn: ArrayLike, block: int = 1000) -> FloatVector:
     """Genome-wide per-SNP sum of squared correlations, by brute force.
@@ -185,12 +187,10 @@ def windowed_scores(
     omits the diagonal. Banded work is O(M N * variants per window).
     """
     Xn = _as_float_array("Xn", Xn)
-    reject_masked("include_self", include_self)
+    _require_bool("include_self", include_self)
     coord, window = _check_positions(coord, Xn.shape[1], window)
     return _windowed_squared_scores(Xn, coord, window, include_self=include_self)
 
-
-# ---------------------------------------------------------- structure share
 
 def structure_share(ordinary: ArrayLike, whitened: ArrayLike) -> float:
     """Fraction of the mean LD score removed by a whitening operator.
@@ -208,8 +208,6 @@ def structure_share(ordinary: ArrayLike, whitened: ArrayLike) -> float:
         raise ValueError("mean ordinary LD score is zero")
     return float((fo - whitened.mean()) / fo)
 
-
-# --------------------------------------------------------------- genetic map
 
 def read_plink_genetic_map(path: str) -> tuple[FloatVector, FloatVector]:
     """Read a plink-format genetic map: columns ``chrom . cM bp``.
@@ -248,8 +246,9 @@ def interpolate_cm(
     ``map_bp`` / ``map_cm`` are a plink-format genetic map for one chromosome
     (strictly increasing ``map_bp``). Linear interpolation inside the map;
     outside the map range the rate of the nearest flanking interval is
-    extrapolated (constant-rate shoulders), never clamped flat, so distinct SNPs
-    beyond the last map marker keep distinct cM and windows stay well defined.
+    extrapolated (constant-rate shoulders). Distinct SNPs beyond the last map
+    marker keep distinct cM unless that interval has zero rate, as at the end of
+    some published maps; they then all take the end marker's cM.
     """
     bp = _as_float_array("bp", bp)
     map_bp = _as_float_array("map_bp", map_bp)

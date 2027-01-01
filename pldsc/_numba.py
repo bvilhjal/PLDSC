@@ -1,5 +1,10 @@
 """Optional Numba acceleration; NumPy remains the reference fallback."""
 from contextlib import contextmanager
+import threading
+
+# Numba's workqueue is process-wide and non-reentrant. Downstream callers
+# such as LDpred3 must use this same lock for parallel launches.
+WORKQUEUE_LOCK = threading.Lock()
 
 try:
     import numba
@@ -12,7 +17,6 @@ if HAVE_NUMBA:
     import functools
     import hashlib
     import inspect
-    import threading
     from pathlib import Path
     import types
 
@@ -41,9 +45,6 @@ if HAVE_NUMBA:
     def _jit_parallel(function):
         kernel = _compile(function, True)
 
-        # Numba's fallback workqueue layer (all a macOS pip wheel gets) aborts
-        # the process when two Python threads launch parallel kernels at once,
-        # so launches are serialised there, as in LDpred3.
         @functools.wraps(function)
         def launch(*args):
             if _serialise_parallel_launch():
@@ -52,7 +53,7 @@ if HAVE_NUMBA:
             return kernel(*args)
         return launch
 
-    _launch_lock = threading.Lock()
+    _launch_lock = WORKQUEUE_LOCK
 
     def _serialise_parallel_launch():
         """True on ``workqueue``, and before the first launch fixes the layer."""

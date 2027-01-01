@@ -61,20 +61,24 @@ For real data, check four things before interpreting an estimate:
   is 1.677 times the MAF 5–50% count (5,961,159) used in published `ldsc`
   analyses. At fixed regression weights, h² scales with M and M cancels in
   the genetic correlation. In `--ldsc-compat` mode, clipping can also change
-  the weights. For the published convention use `--ldsc-compat --m-snps 5961159`.
+  the weights. For the published count use `--m-snps 5961159`; adding
+  `--ldsc-compat` also switches to `ldsc`'s estimator.
 - The command line refuses runs with fewer than 200,000 regression SNPs
   (`--min-snps`, `--allow-low-coverage`) and, when `--sumstats-build` is
   given, a build that differs from the reference's. When builds are
   undeclared, allelign 0.3 or later can retry alignment after lifting
   coordinates to the reference build. Check the alignment log for
-  `liftover` and the match counts. UCSC replaced its hg19-to-hg38 chain on
-  2026-12-15, so without a cached chain liftover needs `allelign` 0.3.6 or
-  later, from GitHub until PyPI has it. With an older version, lift such files
-  to the reference build beforehand.
+  `liftover` and the match counts. The PyPI `allelign` may be unable to
+  lift over without a cached chain; see
+  [the fix](docs/LDSC.md#use-your-own-files).
 - Check the sample-size source in the QC log, especially for case-control
   traits. PLDSC reads signed Z files, including ldsc `munge_sumstats` output,
-  and converts COVID-HGI `all_inv_var_meta_effective` to balanced N. Refit
-  analyses that used the raw column as N. See [the LDSC guide](docs/LDSC.md#use-your-own-files).
+  and converts COVID-HGI `all_inv_var_meta_effective` to balanced N. See
+  [the LDSC guide](docs/LDSC.md#use-your-own-files).
+
+At biobank sample sizes, the bundled reference raises both intercepts above
+their null values without any confounding or overlap
+([size of the bias](docs/LDSC.md#intercepts-with-the-bundled-reference)).
 
 The QC and alignment logs show what was dropped and why. For a GWAS that
 pools ancestries, a single-population reference can change the scale of h²
